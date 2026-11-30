@@ -145,6 +145,20 @@ class PublishingTest(ShipperCase):
         self.shipper().poll()  # a new process, as after a restart
         self.assertEqual([e["command"] for e in self.entries()], ["uptime", "id", "w"])
 
+    def test_entries_after_a_waiting_event_are_published_once(self):
+        cut = execve(1, 900, 1, 9, "/usr/bin/id", ["id"])
+        shipper = self.shipper()
+        self.append(cut[:2] + [login(2, 501, 9)])
+        shipper.poll()
+        shipper.poll()
+        self.append(execve(3, 902, 1, 9, "/usr/bin/w", ["w"]))
+        shipper.poll()
+        self.append(cut[2:])
+        shipper.poll()
+        shipper.poll()
+        self.assertEqual([e["kind"] for e in self.entries()], ["login", "command", "command"])
+        self.assertEqual([e["command"] for e in self.entries()][1:], ["w", "id"])
+
     def test_reboot_forgets_sessions(self):
         self.append([login(1, 500, 7)])
         shipper = self.shipper()

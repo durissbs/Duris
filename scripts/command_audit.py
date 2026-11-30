@@ -417,10 +417,8 @@ class Shipper:
             self.pending.setdefault(serial, (start, []))[1].append((record_type, fields))
 
     def _finish(self, serial: int, start: int | None, handle) -> None:
-        if serial in self.skip:
-            self.skip.discard(serial)
-            return
-        handle()
+        if serial not in self.skip:
+            handle()
         if start is not None:
             self.handled.append((start, serial))
 
@@ -444,7 +442,8 @@ class Shipper:
                 del self.pending[serial]
         starts = [start for start, _ in self.pending.values() if start is not None]
         resume = min(starts, default=offset + len(complete))
-        self.skip |= {serial for start, serial in self.handled if start >= resume}
+        # Everything finished after `resume` is read again next time; skip it then.
+        self.skip = {serial for start, serial in self.handled if start >= resume}
         return resume
 
     def check_boot(self, boot_id: str) -> None:
