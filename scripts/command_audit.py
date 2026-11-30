@@ -355,7 +355,8 @@ class Shipper:
             return
         method, fingerprint = self.login_method(int(fields["pid"]), when)
         if method == "publickey":
-            key = self.key_names.get(fingerprint, "unlisted key")
+            # The short fingerprint ties the entry to one key, whatever its name.
+            key = f"{self.key_names.get(fingerprint, 'unlisted key')} · {fingerprint[:15]}"
         elif method:
             key = method
         else:

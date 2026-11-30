@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import command_audit as audit  # noqa: E402
 
 KEY = b"k" * 32
-FINGERPRINT = "SHA256:abcDEF123"
+FINGERPRINT = "SHA256:abcDEF123xyz456"
 NOW = int(datetime.datetime.now(datetime.UTC).timestamp())
 
 
@@ -56,7 +56,7 @@ class ShipperCase(unittest.TestCase):
 
     def shipper(self) -> audit.Shipper:
         return audit.Shipper(self.log, self.out, self.dir / "state.json", KEY,
-                             {FINGERPRINT: "Claude (aibot)"}, 31,
+                             {FINGERPRINT: "Claude AI agent (aibot)"}, 31,
                              login_method=lambda pid, when: ("publickey", FINGERPRINT) if pid == 500 else ("", ""),
                              auditd_check=lambda: self.auditd)
 
@@ -77,10 +77,18 @@ class PublishingTest(ShipperCase):
         self.shipper().poll()
         entries = self.entries()
         self.assertEqual([e["kind"] for e in entries], ["login", "command"])
-        self.assertEqual(entries[0]["key"], "Claude (aibot)")
+        self.assertEqual(entries[0]["key"], "Claude AI agent (aibot) · SHA256:abcDEF12")
         self.assertEqual(entries[1]["command"], "ls -la ~/duris")
-        self.assertEqual(entries[1]["key"], "Claude (aibot)")
+        self.assertEqual(entries[1]["key"], "Claude AI agent (aibot) · SHA256:abcDEF12")
         self.assertEqual(entries[1]["account"], "root")
+
+    def test_unlisted_key_is_still_identified_by_fingerprint(self):
+        shipper = audit.Shipper(self.log, self.out, self.dir / "state.json", KEY, {}, 31,
+                                login_method=lambda pid, when: ("publickey", "SHA256:zzzzzzzz9999"),
+                                auditd_check=lambda: True)
+        self.append([login(1, 500, 7)])
+        shipper.poll()
+        self.assertEqual(self.entries()[0]["key"], "unlisted key · SHA256:zzzzzzzz")
 
     def test_typed_commands_are_published_but_not_what_they_start(self):
         self.append([login(1, 501, 8)]

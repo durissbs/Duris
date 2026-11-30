@@ -64,12 +64,15 @@ if [[ ! -s $state/private/keys.tsv ]]; then
         echo "# SHA256 fingerprint<TAB>name shown on the public log"
         for keys in /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys; do
             [[ -f $keys ]] || continue
-            # "256 SHA256:... comment (ED25519)": the name is the comment before any @host.
-            ssh-keygen -lf "$keys" | awk '{
+            # "256 SHA256:... comment (ED25519)": the name is the whole comment
+            # (user@machine identifies the device), and the publisher adds the short
+            # fingerprint. The AI agent's key is named for what it is.
+            account=$(basename "$(dirname "$(dirname "$keys")")")
+            ssh-keygen -lf "$keys" | awk -v account="$account" '{
                 name = ""
                 for (i = 3; i < NF; i++) name = name (name ? " " : "") $i
-                sub(/@.*/, "", name)
-                printf "%s\t%s\n", $2, (name ? name : "unnamed key")
+                if (name == "aibot") name = "Claude AI agent (aibot)"
+                printf "%s\t%s\n", $2, (name ? name : "unnamed key for " account)
             }' || echo "warning: could not read every key in $keys" >&2
         done
     } >"$state/private/keys.tsv"

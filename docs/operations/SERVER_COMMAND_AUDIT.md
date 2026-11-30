@@ -27,7 +27,7 @@ not commands typed in the game.
 
 | Kind | When |
 |------|------|
-| `login` | Someone logged in. Names the account and the SSH key, by the names in `keys.tsv`. A login with no SSH key (cron, console) says so. |
+| `login` | Someone logged in. Names the account and the SSH key: its name from `keys.tsv` (the key's comment, such as `adamr@DESKTOP-VB19AB9`; the AI agent's `aibot` key is shown as `Claude AI agent (aibot)`) and its short fingerprint, for example `adamr@DESKTOP-VB19AB9 · SHA256:Ab3dE9xK`. The fingerprint ties every entry to one key even if names change or repeat; a key missing from `keys.tsv` shows as `unlisted key · SHA256:…`. A login with no SSH key (cron, console) says so. |
 | `command` | A command someone ran: the text of a one-shot `ssh host 'command'`, each line typed at an interactive shell (including a root shell from `sudo -i`), each command a shell script runs (including scripts started by those), an `exec` typed at a prompt or written in a script, an `scp` or `sftp` transfer. |
 | `notice` | The server booted, auditd stopped or started again, or audit records were lost before they were read. |
 
@@ -96,8 +96,8 @@ It installs auditd, creates the `duris-audit` system user, sets
 `log_group = duris-audit`, keeps up to 10 × 50 MB of audit log and on a full
 disk drops the oldest audit files instead of stopping, and loads the rules. It
 creates `/var/lib/duris-audit/private/hmac.key` and `keys.tsv` (fingerprints
-and names of every key in the accounts' `authorized_keys`, named by the key
-comment), installs the root-owned publisher and its unit, and starts it.
+and names of every key in the accounts' `authorized_keys`, named by the full key
+comment, with `aibot` shown as `Claude AI agent (aibot)`), installs the root-owned publisher and its unit, and starts it.
 
 It also installs `/etc/ssh/sshd_config.d/10-duris-no-forwarding.conf`
 (`AllowTcpForwarding no`, `AllowStreamLocalForwarding no`, `PermitTunnel no`),
