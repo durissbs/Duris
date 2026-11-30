@@ -410,7 +410,7 @@ class Shipper:
         # root inside every login. It is part of logging in, not the user's doing.
         banner = (previous or parent or (OTHER, False))[1] or (
             previous is None and parent is None and int(syscall["uid"]) == 0
-            and int(syscall["auid"]) != 0 and "/etc/update-motd.d" in argv
+            and int(syscall["auid"]) != 0 and any("/etc/update-motd.d" in arg for arg in argv)
         )
         self.procs[(session, pid)] = (kind, banner)
         if len(self.procs) > 200_000:
