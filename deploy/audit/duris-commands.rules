@@ -1,0 +1,10 @@
+# Public server command log (scripts/command_audit.py publishes from these records).
+# Records every program started inside a login session: ssh, console, cron, and
+# everything run through su or sudo, which keep the original login id. Services
+# started by systemd have no login id and are left out.
+-a always,exit -F arch=b64 -S execve,execveat -F auid!=unset -k duris_cmd
+-a always,exit -F arch=b32 -S execve,execveat -F auid!=unset -k duris_cmd
+
+# Lock the rules: changing or removing them now needs a reboot, and a reboot
+# shows on the public log.
+-e 2

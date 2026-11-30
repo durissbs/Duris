@@ -1,0 +1,27 @@
+[Unit]
+Description=Publish the commands run on this server (public audit log)
+Wants=auditd.service
+After=auditd.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=@DURIS_USER@
+Group=@DURIS_USER@
+# adm reads the audit log (log_group in auditd.conf) and sshd's login lines in the journal.
+SupplementaryGroups=adm systemd-journal
+ExecStart=/usr/bin/python3 @DURIS_ROOT@/scripts/command_audit.py \
+    --output-dir @DURIS_HOME@/.local/share/duris-audit/log \
+    --state @DURIS_HOME@/.local/state/duris-audit/state.json \
+    --hmac-key @DURIS_HOME@/.config/duris-audit/hmac.key \
+    --keys @DURIS_HOME@/.config/duris-audit/keys.tsv
+Restart=always
+RestartSec=10s
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+SyslogIdentifier=duris-command-audit
+
+[Install]
+WantedBy=multi-user.target
