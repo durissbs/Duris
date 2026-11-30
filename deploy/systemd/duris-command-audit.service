@@ -1,0 +1,33 @@
+[Unit]
+Description=Publish the commands run on this server (public audit log)
+Wants=auditd.service
+After=auditd.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# A dedicated account, so the accounts being audited can neither change this
+# program (a root-owned copy) nor signal it or rewrite what it publishes.
+User=duris-audit
+Group=duris-audit
+# duris-audit reads the audit log (log_group in auditd.conf); systemd-journal
+# reads sshd's login lines.
+SupplementaryGroups=systemd-journal
+ExecStart=/usr/bin/python3 /usr/local/lib/duris-audit/command_audit.py \
+    --output-dir /var/lib/duris-audit/public \
+    --state /var/lib/duris-audit/private/state.json \
+    --hmac-key /var/lib/duris-audit/private/hmac.key \
+    --keys /var/lib/duris-audit/private/keys.tsv
+Restart=always
+RestartSec=10s
+# Published files are world-readable so the website can serve them.
+UMask=0022
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/duris-audit
+ProtectHome=true
+SyslogIdentifier=duris-command-audit
+
+[Install]
+WantedBy=multi-user.target
