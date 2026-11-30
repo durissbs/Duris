@@ -9,6 +9,10 @@ import subprocess
 
 from _paths import ROOT, HARNESS_STUBS, extract_function, source
 
+# The maintained configuration must match the restored pre-#824 mitigation.
+assert re.findall(r'^damage\.reduction\.shadowShield=(.*)$',
+                  (ROOT / 'lib/duris.properties').read_text(), re.M) == ['0.550']
+
 prelude = r'''
 #include "core/prototypes.h"
 #include "item/named_set_effects.h"
@@ -424,7 +428,7 @@ int main() {
     affect_to_char(&earth, &shadow);
     assert(physical_skin_path(&ordinary, &earth, 200, PHSDAM_NOREDUCE) == 200);
     assert(earth.affected->modifier == 2);
-    assert(physical_skin_path(&ordinary, &earth, 200) == int((200 - 46) * double(shadow_shield_melee_share())));
+    assert(physical_skin_path(&ordinary, &earth, 200) == 84);
     assert(earth.affected->modifier == 1);
     assert(physical_skin_path(&ordinary, &earth, 50) == 4);
     assert(!affected_by_spell(&earth, SPELL_SHADOW_SHIELD));
