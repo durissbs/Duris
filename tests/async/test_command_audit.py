@@ -118,10 +118,13 @@ class PublishingTest(ShipperCase):
         self.assertIsInstance(managers, dict)
 
     def test_login_banner_is_not_published(self):
-        motd = ["/usr/bin/env", "-i", "PATH=/usr/bin", "run-parts", "--lsbsysinit", "/etc/update-motd.d"]
+        # pam_motd's command, as recorded on production
+        motd = ("/usr/bin/env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin "
+                "run-parts --lsbsysinit /etc/update-motd.d > /run/motd.dynamic.new")
         self.append([login(1, 500, 7)]
-                    + execve(2, 600, 499, 7, "/usr/bin/env", motd, uid=0, auid=1001)
-                    + execve(3, 600, 499, 7, "/usr/bin/run-parts", motd[3:], uid=0, auid=1001)
+                    + execve(2, 600, 499, 7, "/usr/bin/dash", ["/bin/sh", "-c", motd], uid=0, auid=1001)
+                    + execve(3, 600, 499, 7, "/usr/bin/env", motd.split()[:7], uid=0, auid=1001)
+                    + execve(8, 600, 499, 7, "/usr/bin/run-parts", motd.split()[3:6], uid=0, auid=1001)
                     + execve(4, 601, 600, 7, "/usr/bin/dash", ["/bin/sh", "/etc/update-motd.d/50-landscape"], uid=0, auid=1001)
                     + execve(5, 602, 601, 7, "/usr/bin/uname", ["uname", "-r"], uid=0, auid=1001)
                     + execve(6, 700, 499, 7, "/usr/bin/bash", ["bash", "-c", "sudo whoami"], uid=1001, auid=1001)
