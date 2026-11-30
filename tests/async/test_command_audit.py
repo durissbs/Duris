@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -51,11 +52,13 @@ class ShipperCase(unittest.TestCase):
         self.log = self.dir / "audit.log"
         self.log.write_text("")
         self.out = self.dir / "out"
+        self.auditd = True
 
     def shipper(self) -> audit.Shipper:
         return audit.Shipper(self.log, self.out, self.dir / "state.json", KEY,
                              {FINGERPRINT: "Claude (aibot)"}, 31,
-                             login_method=lambda pid, when: ("publickey", FINGERPRINT) if pid == 500 else ("", ""))
+                             login_method=lambda pid, when: ("publickey", FINGERPRINT) if pid == 500 else ("", ""),
+                             auditd_check=lambda: self.auditd)
 
     def append(self, lines: list[str]) -> None:
         with open(self.log, "a") as log:
@@ -114,6 +117,58 @@ class PublishingTest(ShipperCase):
         self.assertEqual([e["command"] for e in self.entries()], ["id"])
 
 
+    def test_exec_typed_at_a_prompt_is_published(self):
+        self.append(execve(1, 700, 1, 8, "/usr/bin/bash", ["-bash"])
+                    + execve(2, 700, 1, 8, "/usr/bin/python3", ["python3", "-c", "import os"])
+                    # exec inside the one-shot text is covered by the text itself
+                    + execve(3, 710, 1, 8, "/usr/bin/bash", ["bash", "-c", "exec id"])
+                    + execve(4, 710, 1, 8, "/usr/bin/id", ["id"]))
+        self.shipper().poll()
+        self.assertEqual([e["command"] for e in self.entries()], ["-bash", "python3 -c 'import os'", "exec id"])
+
+    def test_script_lines_are_published_but_not_what_programs_start(self):
+        self.append(execve(1, 700, 1, 8, "/usr/bin/bash", ["bash", "-lc", "./tidy.sh"])
+                    # the kernel runs the script's interpreter in the same process
+                    + execve(2, 700, 1, 8, "/usr/bin/bash", ["/bin/bash", "./tidy.sh"])
+                    + execve(3, 701, 700, 8, "/usr/bin/rm", ["rm", "-rf", "/srv/evidence"])
+                    + execve(4, 702, 700, 8, "/usr/bin/make", ["make"])
+                    + execve(5, 703, 702, 8, "/usr/bin/sh", ["/bin/sh", "-c", "g++ -c a.c"])
+                    + execve(6, 704, 703, 8, "/usr/bin/g++", ["g++", "-c", "a.c"]))
+        self.shipper().poll()
+        self.assertEqual([e["command"] for e in self.entries()], ["./tidy.sh", "rm -rf /srv/evidence", "make"])
+
+    def test_event_cut_by_a_restart_is_published_once(self):
+        cut = execve(1, 900, 1, 9, "/usr/bin/id", ["id"])
+        self.append(cut[:2] + execve(2, 901, 1, 9, "/usr/bin/uptime", ["uptime"]))
+        self.shipper().poll()
+        self.append(cut[2:] + execve(3, 902, 1, 9, "/usr/bin/w", ["w"]))
+        self.shipper().poll()  # a new process, as after a restart
+        self.assertEqual([e["command"] for e in self.entries()], ["uptime", "id", "w"])
+
+    def test_reboot_forgets_sessions(self):
+        self.append([login(1, 500, 7)])
+        shipper = self.shipper()
+        shipper.check_boot("boot-a")
+        shipper.poll()
+        shipper.check_boot("boot-b")
+        self.append(execve(2, 600, 1, 7, "/usr/bin/id", ["id"]))  # session 7 again, login missed
+        shipper.poll()
+        self.assertEqual(self.entries()[-1]["key"], "unknown")
+
+    def test_auditd_stopping_and_starting_is_published(self):
+        shipper = self.shipper()
+        shipper.poll()
+        self.auditd = False
+        shipper.poll()
+        shipper.poll()
+        self.auditd = True
+        shipper.poll()
+        self.assertEqual([e["command"] for e in self.entries()], [
+            "auditd is not running: commands are not being recorded.",
+            "auditd is running again: commands are recorded.",
+        ])
+
+
 class ChainTest(ShipperCase):
     def test_entries_chain_across_restarts_and_rotation(self):
         self.append(execve(1, 10, 1, 3, "/usr/bin/id", ["id"]))
@@ -132,6 +187,23 @@ class ChainTest(ShipperCase):
             self.assertEqual(entry["prev"], previous)
             self.assertEqual(entry["hash"], audit.entry_hash(entry))
             previous = entry["hash"]
+
+    def test_files_follow_write_order_when_audit_times_are_older(self):
+        yesterday = NOW - 86400
+        shipper = self.shipper()
+        shipper.notice("The server booted.")
+        # the backlog from before the boot carries yesterday's audit times
+        self.append([line.replace(f"audit({NOW}.", f"audit({yesterday}.")
+                     for line in execve(1, 10, 1, 3, "/usr/bin/id", ["id"])])
+        shipper.poll()
+        days = sorted(self.out.glob("*.jsonl"))
+        self.assertEqual(len(days), 1)
+        entries = self.entries()
+        self.assertEqual([e["seq"] for e in entries], [1, 2])
+        self.assertEqual(entries[1]["prev"], entries[0]["hash"])
+        self.assertTrue(entries[1]["time"].startswith(
+            datetime.datetime.fromtimestamp(yesterday, datetime.UTC).strftime("%Y-%m-%d")))
+        self.assertEqual(self.shipper().seq, 2)
 
     def test_lost_rotation_is_published(self):
         self.append(execve(1, 10, 1, 3, "/usr/bin/id", ["id"]))
@@ -173,6 +245,17 @@ class RedactionTest(unittest.TestCase):
             "echo Hunter2 | sudo -S true": "Hunter2",
             "gh auth login --with-token ghp_" + "a1" * 18: "ghp_" + "a1" * 18,
             "export KEYVAL=" + "Zx9" * 12: "Zx9" * 12,
+            "mysql -u root -p'Hunter2' duris": "Hunter2",
+            "MYSQL_PWD=Hunter2 mysql duris": "Hunter2",
+            "curl -u admin:Hunter2 https://x": "Hunter2",
+            "wget --user=admin:Hunter2 https://x": "Hunter2",
+            "sshpass -p Hunter2 ssh root@h": "Hunter2",
+            "redis-cli -a Hunter2 ping": "Hunter2",
+            """curl -d '{"password":"Hunter2"}' https://x""": "Hunter2",
+            "python3 -c \"login(password = 'Hunter2')\"": "Hunter2",
+            "echo 'root:Hunter2' | chpasswd": "Hunter2",
+            "htpasswd -b .htpasswd admin Hunter2": "Hunter2",
+            "htpasswd -cb .htpasswd admin Hunter2": "Hunter2",
         }
         for command, secret in cases.items():
             with self.subTest(command=command):
@@ -207,6 +290,18 @@ class RedactionTest(unittest.TestCase):
     def test_control_characters_and_length_are_limited(self):
         self.assertEqual(audit.clean("a\x1b[31mb\nc", KEY), "a?[31mb\nc")
         self.assertTrue(audit.clean("y" * 5000, KEY).endswith("…[truncated]"))
+
+    def test_a_token_cut_by_truncation_is_dropped(self):
+        cut = audit.clean("x " * 1998 + "Hunter2Hunter2" + " more" * 200, KEY)
+        self.assertTrue(cut.endswith("x …[truncated]"))
+        self.assertNotIn("Hunter", cut)
+
+    def test_adversarial_input_is_redacted_quickly(self):
+        for text in ["--" + "pass" * 32000, "PASS" * 32000, "-----BEGIN RSA PRIVATE KEY-----" * 4000,
+                     "x" + "A" * 128000, "curl -u " + "a" * 128000]:
+            start = time.monotonic()
+            audit.clean(text, KEY)
+            self.assertLess(time.monotonic() - start, 1.0, text[:20])
 
 
 if __name__ == "__main__":

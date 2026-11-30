@@ -120,7 +120,7 @@ Colorization:
 | Document | Purpose |
 |----------|---------|
 | [LOGIN_STATS.md](operations/LOGIN_STATS.md) | Immutable login snapshots, nightly JSON export, user-service setup and local verification. |
-| [SERVER_COMMAND_AUDIT.md](operations/SERVER_COMMAND_AUDIT.md) | Public log of every command run on the production server: auditd rules, secret hashing, hash chain and root setup. |
+| [SERVER_COMMAND_AUDIT.md](operations/SERVER_COMMAND_AUDIT.md) | Public log of every command run on the production server: auditd rules, the isolated publisher, secret hashing, hash chain and root setup. |
 | [RUNBOOK.md](operations/RUNBOOK.md) | Startup, migration, backup, restore, recovery, reconciliation, and the release boundary. |
 | [PRODUCTION_UPDATE_INVENTORY.md](operations/PRODUCTION_UPDATE_INVENTORY.md) | Post-pull production steps, immutable migrations, content imports, installed jobs, and conditional legacy tools. |
 | [CONFIGURATION.md](operations/CONFIGURATION.md) | Runtime variables, Redis, listeners, proxy handling, and diagnostics. |
