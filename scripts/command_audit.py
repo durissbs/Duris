@@ -262,11 +262,14 @@ def ssh_login_method(pid: int, when: int) -> tuple[str, str]:
 
 
 def auditd_running() -> bool:
-    try:
-        pid = int(Path("/run/auditd.pid").read_text().strip())
-        return Path(f"/proc/{pid}/comm").read_text().strip() == "auditd"
-    except (OSError, ValueError):
-        return False
+    """Whether an auditd process exists. Ubuntu's auditd writes no pid file."""
+    for comm in Path("/proc").glob("[0-9]*/comm"):
+        try:
+            if comm.read_text().strip() == "auditd":
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def entry_hash(entry: dict) -> str:
@@ -411,7 +414,9 @@ class Shipper:
         record_type, serial, when, fields = record
         if record_type == "LOGIN":
             self._finish(serial, start, lambda: self.handle_login(when, fields))
-        elif record_type == "EOE":
+        elif record_type == "EOE" or (record_type == "PROCTITLE" and serial in self.pending):
+            # auditd's log files carry no EOE record; PROCTITLE is the last
+            # record of every syscall event. EOE is honoured where it appears.
             first, records = self.pending.pop(serial, (start, []))
             self._finish(serial, first, lambda: self.handle_exec(when, records))
         elif record_type in ("SYSCALL", "EXECVE", "CWD"):
