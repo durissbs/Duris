@@ -42,7 +42,8 @@ def execve(serial: int, pid: int, ppid: int, ses: int, exe: str, argv: list[str]
         f"type=EXECVE {stamp} argc={len(argv)} {args}",
         f"type=CWD {stamp} cwd={encode(cwd)}",
         f'type=PATH {stamp} item=0 name="{exe}"',
-        f"type=EOE {stamp}",
+        # auditd's log files end a syscall event with PROCTITLE and write no EOE.
+        f"type=PROCTITLE {stamp} proctitle={argv[0].encode().hex().upper()}",
     ]
 
 
@@ -102,6 +103,16 @@ class PublishingTest(ShipperCase):
         commands = [e["command"] for e in self.entries() if e["kind"] == "command"]
         self.assertEqual(commands, ["-bash", "make -C src", "sudo -i", "apt-get install auditd"])
         self.assertEqual(self.entries()[0]["key"], "no SSH login (cron or console)")
+
+    def test_an_event_ended_by_eoe_is_published(self):
+        lines = execve(1, 800, 1, 9, "/usr/bin/id", ["id"])
+        lines[-1] = f"type=EOE msg=audit({NOW}.000:1): "
+        self.append(lines)
+        self.shipper().poll()
+        self.assertEqual([e["command"] for e in self.entries()], ["id"])
+
+    def test_auditd_is_found_without_a_pid_file(self):
+        self.assertIsInstance(audit.auditd_running(), bool)
 
     def test_hex_and_split_arguments_are_decoded(self):
         lines = execve(1, 800, 1, 9, "/usr/bin/echo", ["echo", "héllo world"])
