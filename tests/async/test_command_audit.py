@@ -54,12 +54,13 @@ class ShipperCase(unittest.TestCase):
         self.log.write_text("")
         self.out = self.dir / "out"
         self.auditd = True
+        self.services: dict[int, str] = {}
 
     def shipper(self) -> audit.Shipper:
         return audit.Shipper(self.log, self.out, self.dir / "state.json", KEY,
                              {FINGERPRINT: "Claude AI agent (aibot)"}, 31,
                              login_method=lambda pid, when: ("publickey", FINGERPRINT) if pid == 500 else ("", ""),
-                             auditd_check=lambda: self.auditd)
+                             scan=lambda: (self.auditd, self.services))
 
     def append(self, lines: list[str]) -> None:
         with open(self.log, "a") as log:
@@ -86,7 +87,7 @@ class PublishingTest(ShipperCase):
     def test_unlisted_key_is_still_identified_by_fingerprint(self):
         shipper = audit.Shipper(self.log, self.out, self.dir / "state.json", KEY, {}, 31,
                                 login_method=lambda pid, when: ("publickey", "SHA256:zzzzzzzz9999"),
-                                auditd_check=lambda: True)
+                                scan=lambda: (True, {}))
         self.append([login(1, 500, 7)])
         shipper.poll()
         self.assertEqual(self.entries()[0]["key"], "unlisted key · SHA256:zzzzzzzz")
@@ -111,8 +112,45 @@ class PublishingTest(ShipperCase):
         self.shipper().poll()
         self.assertEqual([e["command"] for e in self.entries()], ["id"])
 
-    def test_auditd_is_found_without_a_pid_file(self):
-        self.assertIsInstance(audit.auditd_running(), bool)
+    def test_process_scan_runs_without_a_pid_file(self):
+        running, managers = audit.scan_processes()
+        self.assertIsInstance(running, bool)
+        self.assertIsInstance(managers, dict)
+
+    def test_login_banner_is_not_published(self):
+        motd = ["/usr/bin/env", "-i", "PATH=/usr/bin", "run-parts", "--lsbsysinit", "/etc/update-motd.d"]
+        self.append([login(1, 500, 7)]
+                    + execve(2, 600, 499, 7, "/usr/bin/env", motd, uid=0, auid=1001)
+                    + execve(3, 600, 499, 7, "/usr/bin/run-parts", motd[3:], uid=0, auid=1001)
+                    + execve(4, 601, 600, 7, "/usr/bin/dash", ["/bin/sh", "/etc/update-motd.d/50-landscape"], uid=0, auid=1001)
+                    + execve(5, 602, 601, 7, "/usr/bin/uname", ["uname", "-r"], uid=0, auid=1001)
+                    + execve(6, 700, 499, 7, "/usr/bin/bash", ["bash", "-c", "sudo whoami"], uid=1001, auid=1001)
+                    + execve(7, 700, 499, 7, "/usr/bin/sudo", ["sudo", "whoami"], uid=1001, auid=1001))
+        self.shipper().poll()
+        self.assertEqual([e["command"] for e in self.entries()], ["", "sudo whoami"])
+
+    def test_services_publish_only_what_is_typed_in_a_shell(self):
+        self.services = {4: "durissbs"}
+        self.append(
+            # a timer's script and what it runs
+            execve(1, 800, 12092, 4, "/usr/bin/bash", ["/bin/bash", "deploy/scripts/durisweb-watchdog"], auid=1001)
+            + execve(2, 801, 800, 4, "/usr/bin/curl", ["curl", "http://127.0.0.1:7770/health"], auid=1001)
+            # the website's admin terminal: an interactive shell and a typed command
+            + execve(3, 900, 850, 4, "/usr/bin/bash", ["bash", "-i"], auid=1001)
+            + execve(4, 901, 900, 4, "/usr/bin/git", ["git", "pull"], auid=1001))
+        self.shipper().poll()
+        entries = self.entries()
+        self.assertEqual([e["command"] for e in entries], ["git pull"])
+        self.assertEqual(entries[0]["key"], "systemd services (durissbs)")
+
+    def test_skipping_incomplete_events_is_published(self):
+        lines = []
+        for serial in range(1, 1003):
+            lines += execve(serial, 10_000 + serial, 1, 9, "/usr/bin/id", ["id"])[:2]
+        self.append(lines)
+        self.shipper().poll()
+        self.assertEqual([e["command"] for e in self.entries()],
+                         ["Audit records were lost: 2 incomplete events were skipped."])
 
     def test_hex_and_split_arguments_are_decoded(self):
         lines = execve(1, 800, 1, 9, "/usr/bin/echo", ["echo", "héllo world"])
@@ -186,7 +224,7 @@ class PublishingTest(ShipperCase):
         shipper.check_boot("boot-b")
         self.append(execve(2, 600, 1, 7, "/usr/bin/id", ["id"]))  # session 7 again, login missed
         shipper.poll()
-        self.assertEqual(self.entries()[-1]["key"], "unknown")
+        self.assertEqual(self.entries()[-1]["key"], "unknown key (login not recorded)")
 
     def test_auditd_stopping_and_starting_is_published(self):
         shipper = self.shipper()
@@ -195,6 +233,7 @@ class PublishingTest(ShipperCase):
         shipper.poll()
         shipper.poll()
         self.auditd = True
+        self.services: dict[int, str] = {}
         shipper.poll()
         self.assertEqual([e["command"] for e in self.entries()], [
             "auditd is not running: commands are not being recorded.",
