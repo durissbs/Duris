@@ -29,12 +29,22 @@ not commands typed in the game.
 |------|------|
 | `login` | Someone logged in. Names the account and the SSH key: its name from `keys.tsv` (the key's comment, such as `adamr@DESKTOP-VB19AB9`; the AI agent's `aibot` key is shown as `Claude AI agent (aibot)`) and its short fingerprint, for example `adamr@DESKTOP-VB19AB9 · SHA256:Ab3dE9xK`. The fingerprint ties every entry to one key even if names change or repeat; a key missing from `keys.tsv` shows as `unlisted key · SHA256:…`. A login with no SSH key (cron, console) says so. |
 | `command` | A command someone ran: the text of a one-shot `ssh host 'command'`, each line typed at an interactive shell (including a root shell from `sudo -i`), each command a shell script runs (including scripts started by those), an `exec` typed at a prompt or written in a script, an `scp` or `sftp` transfer. |
-| `notice` | The server booted, auditd stopped or started again, or audit records were lost before they were read. |
+| `notice` | The server booted, auditd stopped or started again, or audit records were lost before they were read (including incomplete events that had to be skipped). |
 
 Each entry has the account that logged in (`account`), the SSH key name
 (`key`), the account the command ran as (`user`, for example `root` after
 `sudo`), the working directory, and the time the command ran. IP addresses are
 never published.
+
+**Services and the login banner:** the systemd user manager that runs the
+MUD, the website and their timers has a login session of its own, which every
+service inherits. In that session only commands typed into an interactive
+shell are published, labelled `systemd services (<account>)`: this covers the
+website's admin terminal, while the scripts timers run all day are left out.
+Ubuntu's login banner (the `/etc/update-motd.d` scripts sshd runs as root in
+every login) is part of logging in and is not published. A command from a
+session whose login was not recorded (one opened before the log started) shows
+`unknown key (login not recorded)`.
 
 **Not published:** what programs other than shells start (the compiler under
 `make`, a Python program's subprocesses), what is typed inside an interactive

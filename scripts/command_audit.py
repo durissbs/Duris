@@ -17,6 +17,12 @@ Kinds of entry:
   notice   the server booted, auditd stopped or started, or audit records
            were lost before being read
 
+Two kinds of session activity are left out on purpose. Ubuntu's login banner
+(the /etc/update-motd.d scripts sshd runs as root in every login) is part of
+logging in. A systemd user manager has a session of its own that its services
+and timers inherit; there only commands typed into an interactive shell (such
+as the website's admin terminal) are published, labelled `systemd services`.
+
 Secrets in commands are replaced with [secret:<tag>]. The tag is a keyed hash
 (HMAC-SHA256 with the key in --hmac-key): the same secret always gets the same
 tag, and without the key a tag can be neither reversed nor confirmed by
@@ -261,15 +267,26 @@ def ssh_login_method(pid: int, when: int) -> tuple[str, str]:
     return "", ""
 
 
-def auditd_running() -> bool:
-    """Whether an auditd process exists. Ubuntu's auditd writes no pid file."""
-    for comm in Path("/proc").glob("[0-9]*/comm"):
+def scan_processes() -> tuple[bool, dict[int, str]]:
+    """(whether auditd runs, audit session -> account for each systemd user manager).
+
+    Ubuntu's auditd writes no pid file, so look for the process. A user
+    manager (`systemd --user`) gets a login session from PAM, and every user
+    service and timer it runs inherits that session.
+    """
+    running, managers = False, {}
+    for process in Path("/proc").glob("[0-9]*"):
         try:
-            if comm.read_text().strip() == "auditd":
-                return True
-        except OSError:
+            comm = (process / "comm").read_text().strip()
+            if comm == "auditd":
+                running = True
+            elif comm == "systemd" and b"--user" in (process / "cmdline").read_bytes():
+                session = int((process / "sessionid").read_text())
+                if session != UNSET_ID:
+                    managers[session] = user_name(int((process / "loginuid").read_text()))
+        except (OSError, ValueError):
             continue
-    return False
+    return running, managers
 
 
 def entry_hash(entry: dict) -> str:
@@ -281,7 +298,7 @@ def entry_hash(entry: dict) -> str:
 class Shipper:
     def __init__(self, audit_log: Path, output_dir: Path, state_path: Path,
                  hmac_key: bytes, key_names: dict[str, str], keep_days: int,
-                 login_method=ssh_login_method, auditd_check=auditd_running):
+                 login_method=ssh_login_method, scan=scan_processes):
         self.audit_log = audit_log
         self.output_dir = output_dir
         self.state_path = state_path
@@ -289,7 +306,9 @@ class Shipper:
         self.key_names = key_names
         self.keep_days = keep_days
         self.login_method = login_method
-        self.auditd_check = auditd_check
+        self.scan = scan
+        # Audit sessions of systemd user managers: services and timers, not logins.
+        self.services: dict[int, str] = {}
         self.state = self._load_state()
         self.seq, self.last_hash, self.last_day = self._chain_tail()
         # serial -> (byte offset of its first line in the current log, or None
@@ -299,9 +318,10 @@ class Shipper:
         # restart they are read again and must not be published twice.
         self.skip: set[int] = set(self.state["skip"])
         self.handled: list[tuple[int, int]] = []  # (start offset, serial) during one read
-        # (session, pid) -> kind of the program that process last ran. Not saved:
-        # after a restart, commands already running count as new.
-        self.procs: dict[tuple[int, int], str] = {}
+        # (session, pid) -> (kind of the program that process last ran, whether
+        # it belongs to the login banner). Not saved: after a restart, commands
+        # already running count as new.
+        self.procs: dict[tuple[int, int], tuple[str, bool]] = {}
 
     def _load_state(self) -> dict:
         state = {"inode": None, "offset": 0, "boot_id": None, "sessions": {}, "skip": [], "auditd": True}
@@ -386,23 +406,40 @@ class Shipper:
 
         previous = self.procs.get((session, pid))
         parent = self.procs.get((session, ppid))
-        self.procs[(session, pid)] = kind
+        # Ubuntu's login banner: sshd's PAM session runs /etc/update-motd.d as
+        # root inside every login. It is part of logging in, not the user's doing.
+        banner = (previous or parent or (OTHER, False))[1] or (
+            previous is None and parent is None and int(syscall["uid"]) == 0
+            and int(syscall["auid"]) != 0 and "/etc/update-motd.d" in argv
+        )
+        self.procs[(session, pid)] = (kind, banner)
         if len(self.procs) > 200_000:
             for old in list(self.procs)[:100_000]:
                 del self.procs[old]
         if previous is not None:
             # The process ran exec. `bash -c 'ls'` becoming ls was already shown
             # as text; `exec cmd` typed at a prompt or written in a script was not.
-            publish = previous in (INTERACTIVE, SCRIPT)
+            started_by = previous[0]
+            publish = started_by in (INTERACTIVE, SCRIPT)
         else:
             # What sshd or cron started (no logged parent), and what an
             # interactive shell or a script started.
-            publish = parent in (None, INTERACTIVE, SCRIPT)
-        if not publish:
+            started_by = parent[0] if parent else None
+            publish = started_by in (None, INTERACTIVE, SCRIPT)
+        service_account = self.services.get(session)
+        if service_account is not None:
+            # Services and timers run their scripts all day; publish only what
+            # someone types into a shell there, such as the website's admin terminal.
+            publish = started_by == INTERACTIVE
+        if banner or not publish:
             return
+        if service_account is not None:
+            key = f"systemd services ({service_account})"
+        else:
+            key = self.state["sessions"].get(str(session), "unknown key (login not recorded)")
         self.publish(
             when, "command", account=user_name(int(syscall["auid"])),
-            key=self.state["sessions"].get(str(session), "unknown"),
+            key=key,
             user=user_name(int(syscall["uid"])), cwd=clean(cwd, self.hmac_key),
             command=clean(command_text(kind, shell_command, argv), self.hmac_key), session=session,
         )
@@ -444,8 +481,10 @@ class Shipper:
             self.read_line(raw.decode("utf-8", "replace"), position if resumable else None)
             position += len(raw)
         if len(self.pending) > 1000:
-            for serial in sorted(self.pending)[:-1000]:
+            dropped = sorted(self.pending)[:-1000]
+            for serial in dropped:
                 del self.pending[serial]
+            self.notice(f"Audit records were lost: {len(dropped)} incomplete events were skipped.")
         starts = [start for start, _ in self.pending.values() if start is not None]
         resume = min(starts, default=offset + len(complete))
         # Everything finished after `resume` is read again next time; skip it then.
@@ -459,8 +498,8 @@ class Shipper:
                 self.notice("The server booted.")
             self.state["boot_id"] = boot_id
 
-    def check_auditd(self) -> None:
-        running = self.auditd_check()
+    def check_processes(self) -> None:
+        running, self.services = self.scan()
         if running != self.state["auditd"]:
             self.notice("auditd is running again: commands are recorded." if running
                         else "auditd is not running: commands are not being recorded.")
@@ -473,7 +512,7 @@ class Shipper:
         self.notice(f"Audit records were lost: {why}")
 
     def poll(self) -> None:
-        self.check_auditd()
+        self.check_processes()
         stat = self.audit_log.stat()
         inode, offset = self.state["inode"], self.state["offset"]
         if inode is not None and inode != stat.st_ino:
