@@ -132,6 +132,21 @@ class PublishingTest(ShipperCase):
         self.shipper().poll()
         self.assertEqual([e["command"] for e in self.entries()], ["", "sudo whoami"])
 
+    def test_banner_subshell_pipelines_are_not_published_but_later_root_commands_are(self):
+        motd = "run-parts --lsbsysinit /etc/update-motd.d > /run/motd.dynamic.new"
+        self.append([login(1, 500, 7)]
+                    + execve(2, 600, 499, 7, "/usr/bin/dash", ["/bin/sh", "-c", motd], uid=0, auid=1001)
+                    + execve(3, 601, 600, 7, "/usr/bin/dash", ["/bin/sh", "/etc/update-motd.d/97-overlayroot"], uid=0, auid=1001)
+                    # `$(grep … | sort -r)`: forked by a subshell the log never shows
+                    + execve(4, 603, 602, 7, "/usr/bin/grep", ["grep", "overlayroot", "/proc/mounts"], uid=0, auid=1001)
+                    + execve(5, 604, 602, 7, "/usr/bin/sort", ["sort", "-r"], uid=0, auid=1001)
+                    # the session itself starts as the user
+                    + execve(6, 700, 499, 7, "/usr/bin/bash", ["bash", "-c", "id"], uid=1001, auid=1001)
+                    # a root shell the publisher never saw start (opened before it ran)
+                    + execve(7, 801, 800, 7, "/usr/bin/systemctl", ["systemctl", "stop", "auditd"], uid=0, auid=1001))
+        self.shipper().poll()
+        self.assertEqual([e["command"] for e in self.entries()], ["", "id", "systemctl stop auditd"])
+
     def test_services_publish_only_what_is_typed_in_a_shell(self):
         self.services = {4: "durissbs"}
         self.append(

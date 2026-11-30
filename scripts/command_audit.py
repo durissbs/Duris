@@ -309,6 +309,9 @@ class Shipper:
         self.scan = scan
         # Audit sessions of systemd user managers: services and timers, not logins.
         self.services: dict[int, str] = {}
+        # Logins whose banner is running: from pam_motd's start until the
+        # user's own first process (pam_motd runs before the session starts).
+        self.banner_sessions: set[int] = set()
         self.state = self._load_state()
         self.seq, self.last_hash, self.last_day = self._chain_tail()
         # serial -> (byte offset of its first line in the current log, or None
@@ -406,12 +409,22 @@ class Shipper:
 
         previous = self.procs.get((session, pid))
         parent = self.procs.get((session, ppid))
+        uid, auid = int(syscall["uid"]), int(syscall["auid"])
         # Ubuntu's login banner: sshd's PAM session runs /etc/update-motd.d as
         # root inside every login. It is part of logging in, not the user's doing.
+        # Its scripts' $(a | b) pipelines run in forked subshells the log never
+        # sees, so during the banner a root process without a logged parent is
+        # part of it too.
+        unlogged_root = previous is None and parent is None and uid == 0 and auid != 0
+        if unlogged_root and any("/etc/update-motd.d" in arg for arg in argv):
+            self.banner_sessions.add(session)
+            if len(self.banner_sessions) > 1000:
+                self.banner_sessions.clear()
         banner = (previous or parent or (OTHER, False))[1] or (
-            previous is None and parent is None and int(syscall["uid"]) == 0
-            and int(syscall["auid"]) != 0 and any("/etc/update-motd.d" in arg for arg in argv)
+            unlogged_root and session in self.banner_sessions
         )
+        if uid == auid:
+            self.banner_sessions.discard(session)
         self.procs[(session, pid)] = (kind, banner)
         if len(self.procs) > 200_000:
             for old in list(self.procs)[:100_000]:
