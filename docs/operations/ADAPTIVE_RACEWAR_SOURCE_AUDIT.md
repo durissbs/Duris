@@ -31,7 +31,7 @@ rewrites without leaving an event row.
 | Zones | 25% | `zone_touch_outcome`, `zone_touch_outcome_participant` | **Not in payload** | Needs payload field and column; stone zones only |
 | Population | 20% | `session_audit_outcome` (login/logout) | **Not stored** | Online time only; idle time not in MariaDB |
 | Naval PvP | 8% | Text log (`LOG_SHIP`) and current `ships` row | Ship `race` (current) | **No event record — must be added** |
-| Cargo | 7% | `divine_trade` command (after-images only) | **Not in payload** | **No trade record — must be added** |
+| Cargo | 7% | Generic `wallet_spend` for purchases; none for sales | **None** | **No trade record — must be added** |
 | Progression | 10% | `epic_ledger` (final award, `reason_type`) | **Not stored** | Final epics ready; base epics not stored |
 | Economy | diagnostic | `currency_ledger`, `auction_ledger`, `collector_ledger`, `item_ownership_ledger` | `currency_ledger` has none | Partial; merchant and enhancement not distinct |
 | Retention | diagnostic | `session_audit_outcome` | Via `account_characters` (current) | Ready for cohorts and return rates |
@@ -99,10 +99,12 @@ rewrites without leaving an event row.
   then logs `"%s's ship sunk by %s."` to `LOG_SHIP` and `statuslog`. No database event
   is written; `queue_ship_save()` only rewrites the current `ships` row
   (`src/sql/sql_player.c`: owner, class, `frags`, `race`, `money`, …).
-- Cargo sales go through the `divine_trade` critical command (`pid`, `ship_id`,
-  `ship_owner_pid`, before/after slots), but only after-images are kept
-  (`ship_slots`, `ship_cargo_prices`, `divine_trade_state`); there is no per-trade row
-  with price or profit.
+- Ordinary cargo purchases (`buy_cargo`, `buy_contra` in `src/ships/ship_shop.c`) are
+  charged through the currency ledger as a generic `wallet_spend`; sales
+  (`sell_cargo_slot`, `sell_contra_slot`) add money with `ADD_MONEY` and leave no
+  record. Only trades under an active divine cargo boon use the `divine_trade`
+  critical command, which keeps after-images only. Each hold slot remembers what its
+  load cost (`val1`), so a sale's exact profit is known when it happens.
 - Ship PvP epics appear in `epic_ledger` as `ship_pvp_award`.
 - **Fix:** add a `ship_sink_event` row (ship id, owner pid and faction, attacker ship,
   owner pid and faction, NPC flag, frags, salvage, bounty) queued with the existing async
@@ -161,8 +163,8 @@ rewrites without leaving an event row.
    `combat_outcome_participant`; `difficulty` on `zone_touch_outcome`. Combat already has
    the values; zone touch and session audit need a payload version bump.
 2. `ship_sink_event` table and an async insert in `sink_ship()`; a `cargo_trade` row (buy or
-   sale, faction, ship, cargo type, quantity, amount) written in the existing `divine_trade`
-   transaction, scored as gross sale receipts with net profit as a diagnostic.
+   sale, faction, ship, cargo type, quantity, amount, cost basis) queued at each settled
+   trade, scored as gross sale receipts with net profit as a diagnostic.
 3. XP gains (requested and applied) persisted per player for Phase 2.
 4. Hourly scorer job (read-only queries plus a `racewar_score` history table), using the
    existing pure policy.

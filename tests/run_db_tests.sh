@@ -159,6 +159,7 @@ epic_transaction $DB tests/async/run_epic_transaction_schema_mysql.sh
 hardcore_death $DB python3 tests/async/run_mysql_hardcore_death_journey.py --server SERVER_BINARY
 bank_restart $DB python3 tests/async/run_mysql_bank_restart_journey.py SERVER_BINARY
 session_audit $DB tests/async/run_session_audit_schema_mysql.sh
+racewar_score_job $DB tests/async/run_racewar_score_job_mysql.sh
 collector_repository tests/async/run_collector_repository_schema_mysql.sh
 output_preferences tests/async/run_output_preferences_mysql.sh
 epic_zone_seed_mysql python3 tests/async/run_epic_zone_seed_mysql.py --image mysql:8.0

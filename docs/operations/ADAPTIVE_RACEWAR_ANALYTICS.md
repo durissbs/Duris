@@ -2,6 +2,73 @@
 
 Status: implementation contract plus the pure scoring policy in `scripts/racewar_scoring.py` (tests: `tests/async/test_racewar_scoring.py`). Nothing calls it yet: no telemetry, storage, scheduler or reporting is implemented, and nothing may be enabled or deployed until the gates below are met.
 
+## Phase 1 as built
+
+Phase 1 implements the trimmed scope in
+[ADAPTIVE_RACEWAR_SOURCE_AUDIT.md](ADAPTIVE_RACEWAR_SOURCE_AUDIT.md#proposed-phase-1-scope-814-hours).
+Nothing below changes gameplay.
+
+- **Facts.** Migration `0063_racewar_analytics_facts` stores faction and level on
+  combat participants, zone-touch participants and logins/logouts, base epics on
+  combat participants and difficulty on zone touches, each as committed. Combat
+  takes them from the outcome; zone touches and logins read the character's saved
+  row inside the same transaction. New tables: `ship_sink_event` and `cargo_trade`
+  (queued beside the event, not transactional, so a crash can drop a row),
+  `xp_gain_hour` (flushed hourly and at shutdown/copyover; a crash loses the
+  unflushed hour) and `racewar_score`.
+- **Scoring.** `scripts/racewar_score_job.py` runs hourly
+  (`deploy/systemd/duris-racewar-score.{service,timer}`) and scores each completed UTC
+  hour over the trailing seven days with `scripts/racewar_scoring.py`. Weights: land
+  PvP 30, zones 25, population 20, naval PvP 8, cargo 7, progression 10.
+- **Simplifications against the contract below.** Population is online minutes
+  (idle included), a login without a later event counts at most 8 hours; repeat
+  caps use character pairs, not account pairs; progression is base XP from
+  `xp_gain_hour` (epic awards carry no faction); "complete" means the window starts
+  after collection began, with the 10-sample and 80%-weight rules guarding sparse
+  data; there is no separate outbox, checkpoint or replay worker, because the source
+  rows are already immutable and deduplicated.
+- **Staff view.** `world racewar` (trusted staff) shows the latest hour: score,
+  coverage, hypothetical tier, progress toward the next tier and each domain. There is
+  no public output in Phase 1.
+
+### Enabling
+
+1. Apply migrations through `0063` and deploy the server built from this change.
+2. Create a scoring account with read access to the facts and write access to scores:
+
+   ```sql
+   CREATE USER 'duris_racewar'@'127.0.0.1' IDENTIFIED BY '<password>';
+   GRANT SELECT ON <db>.combat_outcome TO 'duris_racewar'@'127.0.0.1';
+   GRANT SELECT ON <db>.combat_outcome_participant TO 'duris_racewar'@'127.0.0.1';
+   GRANT SELECT ON <db>.zone_touch_outcome TO 'duris_racewar'@'127.0.0.1';
+   GRANT SELECT ON <db>.zone_touch_outcome_participant TO 'duris_racewar'@'127.0.0.1';
+   GRANT SELECT ON <db>.session_audit_outcome TO 'duris_racewar'@'127.0.0.1';
+   GRANT SELECT ON <db>.ship_sink_event TO 'duris_racewar'@'127.0.0.1';
+   GRANT SELECT ON <db>.cargo_trade TO 'duris_racewar'@'127.0.0.1';
+   GRANT SELECT ON <db>.xp_gain_hour TO 'duris_racewar'@'127.0.0.1';
+   GRANT SELECT ON <db>.season_reset_state TO 'duris_racewar'@'127.0.0.1';
+   GRANT SELECT, INSERT ON <db>.racewar_score TO 'duris_racewar'@'127.0.0.1';
+   ```
+
+3. Put `RACEWAR_SCORE_DB_DATABASE`, `RACEWAR_SCORE_DB_USER` and
+   `RACEWAR_SCORE_DB_PASSWORD` in `~/.config/duris/racewar-score.env` (mode 0600), then
+   install and start the timer as for [login statistics](LOGIN_STATS.md):
+
+   ```sh
+   cp ~/duris/deploy/systemd/duris-racewar-score.{service,timer} ~/.config/systemd/user/
+   systemctl --user daemon-reload
+   systemctl --user enable --now duris-racewar-score.timer
+   ```
+
+Scores become available once seven days of faction-tagged data exist. To stop
+scoring, disable the timer; collection itself is cheap and has no switch.
+
+Verification: `python3 tests/async/test_racewar_scoring.py`,
+`python3 tests/async/test_racewar_score_job.py` and
+`tests/async/run_racewar_score_job_mysql.sh` (scores seeded facts on a disposable
+MariaDB); the combat, zone-touch and session-audit harnesses in `make test-db` check the
+captured factions.
+
 ## Objective
 Retain players on disadvantaged factions without enforcing equality, penalising the winning faction or altering PvP outcomes. Phase 1 is observation only. No reward, price, mob, ship, combat, frag cap or boon adjustments.
 
@@ -49,7 +116,7 @@ Initial source audit: docs/telemetry/ACTIVITY.md and SESSION_STATE.md describe e
 Persist event-time faction, eligibility and stable non-reused account identity; no retrospective attribution from current character, owner or account state. Account-level activity uses union of eligible non-idle intervals, split at faction, season and UTC boundaries; monotonic duration, UTC labels only. Reuse typed classifier v1: keepalive, automatic combat, following and spam do not extend activity; unknown time is not active. Cap crash intervals at confirmed frontier; preserve gap flags. Bot presence is observed activity, not proof of human engagement. Exclude NPC/staff/exempt actors consistently from scores. Preserve eligible mixed-group participants and allocate exactly one completion across their factions proportionally, using stable encounter/reset identity; record attempts separately. Keep difficulty version and positive configured difficulty weight at completion, never infer from current area. Ship loss is one settled incident with owner/captain/attacker faction snapshots, cause and ship ID; separate destruction, repair, ownership transfer, cargo sale and cargo delivery. Record actual signed ledger deltas, gross receipts and attributable cost basis separately; net profit unknown if cost basis unavailable. Transfers do not create wealth or equipment. Naval outcomes must not also contribute to land PvP; store provenance and classify once. XP/epic facts preserve base award and final award separately.
 
 ### Scoring policy v1 (provisional, observation only)
-Use six independently interpretable nonnegative domain measures: validated land frag credit (cap each ordered account pair at 1 credited frag equivalent per UTC day for scoring only); difficulty-weighted unique equipment-zone clears (fractional group credit, cap each zone/faction at one completion equivalent per UTC day for scoring only); union active account minutes; naval validated PvP ship-win credit (one incident distributed among eligible victorious factions, cap ordered opposing account pair at one incident equivalent per UTC day; ambiguous attacker identity excluded); gross cargo sale receipts (net trading profit is signed, so it is a diagnostic); base epic awards. Store all uncapped raw observations, including XP, cargo and losses, as diagnostics for later policy replay. No signed or mixed-unit values enter this version. Caps are provisional policy parameters, not gameplay restrictions. Within each domain share = faction eligible measure / both factions' total; counterpart = 1 minus share. Zero combined total is unavailable. Require healthy bilateral source coverage across the whole window, no unresolved gaps or backlog, and at least 10 distinct eligible source outcomes combined for each event domain (population: at least 10 combined active accounts). Zero on one side is valid if collection is demonstrably healthy on both. Require at least 80% configured weight available and healthy population domain; otherwise score/recommendation unavailable. Renormalize available weights by their sum; compute exact rational or checked fixed-point values, compare unrounded thresholds, report coverage and missing categories. `scripts/racewar_scoring.py` hard-codes these v1 defaults (weights excepted); making them configurable belongs to the pending scoring gate. Store immutable versioned policy/config and fact cutoff; replay with explicitly selected version and no live state mutation. Revisions reset streaks. These numerical defaults require empirical calibration; do not use them to apply gameplay bonuses.
+Use six independently interpretable nonnegative domain measures: validated land frag credit (cap each ordered account pair at 1 credited frag equivalent per UTC day for scoring only); difficulty-weighted unique equipment-zone clears (fractional group credit, cap each zone/faction at one completion equivalent per UTC day for scoring only); union active account minutes; naval validated PvP ship-win credit (one incident distributed among eligible victorious factions, cap ordered opposing account pair at one incident equivalent per UTC day; ambiguous attacker identity excluded); gross cargo sale receipts (net trading profit is signed, so it is a diagnostic); base XP before modifiers. Store all uncapped raw observations, including XP, cargo and losses, as diagnostics for later policy replay. No signed or mixed-unit values enter this version. Caps are provisional policy parameters, not gameplay restrictions. Within each domain share = faction eligible measure / both factions' total; counterpart = 1 minus share. Zero combined total is unavailable. Require healthy bilateral source coverage across the whole window, no unresolved gaps or backlog, and at least 10 distinct eligible source outcomes combined for each event domain (population: at least 10 combined active accounts). Zero on one side is valid if collection is demonstrably healthy on both. Require at least 80% configured weight available and healthy population domain; otherwise score/recommendation unavailable. Renormalize available weights by their sum; compute exact rational or checked fixed-point values, compare unrounded thresholds, report coverage and missing categories. `scripts/racewar_scoring.py` hard-codes these v1 defaults (weights excepted); making them configurable belongs to the pending scoring gate. Store immutable versioned policy/config and fact cutoff; replay with explicitly selected version and no live state mutation. Revisions reset streaks. These numerical defaults require empirical calibration; do not use them to apply gameplay bonuses.
 
 ### Scheduling and failure semantics
 Use UTC hour slots, half-open windows [end-duration,end), clipped to season start and explicitly labelled partial. Seven-day recommendation requires a full seven-day window. Evaluate only completed slots behind verified source watermarks; missing or late facts invalidate affected slots rather than silently changing past published results. Store revisions for corrected historical reports. Live recommendation uses a unique season/policy/hour key and transactional row lock or compare-and-swap for score, streak and recommendation publication. Scheduler and manual refresh share this path; retry of same slot is idempotent. Historical replay is isolated. Require 24 consecutive valid hourly observations for escalation and 48 for recovery; missing slots, policy change or ambiguous evidence reset streaks, not backfill them. One transition per rolling 24h; move only one tier toward target; return through neutral before switching beneficiary, with fresh streak. Unavailable status exposes no current recommendation; persist last valid internal state with timestamp, never advertise stale state. Test exact threshold boundaries and simultaneous refresh/restart.

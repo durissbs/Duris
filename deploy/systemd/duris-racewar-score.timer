@@ -1,0 +1,12 @@
+[Unit]
+Description=Hourly Duris racewar balance scoring
+
+[Timer]
+# After the game's hourly XP flush; the job scores only hours that ended 10 minutes ago.
+OnCalendar=*-*-* *:13:00 UTC
+Persistent=true
+RandomizedDelaySec=2min
+Unit=duris-racewar-score.service
+
+[Install]
+WantedBy=timers.target
