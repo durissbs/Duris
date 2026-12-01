@@ -29242,7 +29242,8 @@ Zone EXP: double (200%) NPC combat EXP for eight real hours.
 Damage, tanking, healing, melee and kill shares qualify in your designated zone.
 Quest, resurrection, PvP and other non-combat EXP do not qualify.
 Everything you would normally earn is doubled, including rest, racial and
-other bonuses. Final award caps and remaining EXP storage still apply.
+other bonuses. The per-award cap applies before doubling, so it never
+reduces the boon. Remaining EXP storage still applies.
 With TOGGLE EXP enabled, kill EXP lines show (Divine Boon +N) when a positive
 Divine contribution survives rounding and caps. Other combat contributions
 are combined into one Divine Boon message per game tick. The number counts
@@ -29308,7 +29309,8 @@ Zone EXP: double (200%) NPC combat EXP for eight real hours.
 Damage, tanking, healing, melee and kill shares qualify in your designated zone.
 Quest, resurrection, PvP and other non-combat EXP do not qualify.
 Everything you would normally earn is doubled, including rest, racial and
-other bonuses. Final award caps and remaining EXP storage still apply.
+other bonuses. The per-award cap applies before doubling, so it never
+reduces the boon. Remaining EXP storage still applies.
 With TOGGLE EXP enabled, kill EXP lines show (Divine Boon +N) when a positive
 Divine contribution survives rounding and caps. Other combat contributions
 are combined into one Divine Boon message per game tick. The number counts

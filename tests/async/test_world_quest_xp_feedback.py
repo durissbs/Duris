@@ -160,8 +160,11 @@ bool aggressive_to_basic(P_char, P_char) { return false; }
 float get_epic_bonus(P_char, int) { return epic_percent; }
 double get_epic_bonus_precise(P_char, int) { return epic_percent; }
 std::vector<int> boon_events;
-void check_boon_completion(P_char, P_char, double, int option) {
+double boon_none_data = -1;
+void check_boon_completion(P_char, P_char, double data, int option) {
     boon_events.push_back(option);
+    if (option == BOPT_NONE)
+        boon_none_data = data;
 }
 void update_achievements(P_char, P_char, int, int) {}
 void add_bloodlust(P_char, P_char) {}
@@ -624,7 +627,12 @@ int main() {
     reset();
     new_exp_table[21] = 3L * (static_cast<long>(INT_MAX) + 1);
     assert(gain_exp(&player, nullptr, INT_MAX, EXP_BOON) == 100000);
-    for (int kind : {EXP_BOON, EXP_QUEST, EXP_WORLD_QUEST}) {
+    // A boon payout is a share of an award that already passed the dial and rest.
+    reset();
+    earned_multiplier = 1e8;
+    rested_tag = TAG_WELLRESTED;
+    assert(gain_exp(&player, nullptr, 100, EXP_BOON) == 100);
+    for (int kind : {EXP_QUEST, EXP_WORLD_QUEST}) {
         reset();
         earned_multiplier = 1e8;
         assert(gain_exp(&player, nullptr, 100, kind) == 3333);
@@ -1270,7 +1278,7 @@ int main() {
     nexus_percent = 0.1;
     assert(gain_exp(&player, &mob, 101, EXP_KILL) == 166); // One final floor.
     reset_divine();
-    assert(gain_exp(&player, &mob, 10000, EXP_KILL) == 3333); // Existing cap.
+    assert(gain_exp(&player, &mob, 10000, EXP_KILL) == 6666); // The boon doubles the capped award.
     reset_divine();
     player.points.curr_exp = global_exp_limit;
     gain_exp(&player, &mob, 100, EXP_KILL);
@@ -1321,6 +1329,34 @@ int main() {
     assert(gain_exp(&player, &mob, 101, EXP_DAMAGE) == 404);
     assert(other.points.curr_exp == 67); // floor(101/3 + 101/3), not 66 or 134.
     other.group = nullptr;
+    // Without Divine, the attacker's rest must not leak into the tank's share either.
+    reset_divine();
+    divine_enabled = false;
+    player.group = other.group = &tank_group;
+    other.points.curr_exp = 0;
+    mob.specials.fighting = &other;
+    in_test_group = true;
+    rested_tag = TAG_WELLRESTED;
+    rested_only = &player;
+    gain_exp(&player, &mob, 101, EXP_DAMAGE);
+    assert(other.points.curr_exp == 33); // floor(101/3), not 67.
+    other.group = nullptr;
+    // Melee on a much lower mob earns a fractional share, not zero.
+    reset_divine();
+    divine_enabled = false;
+    mob.player.level = 10;
+    assert(gain_exp(&player, &mob, 100, EXP_MELEE) > 0);
+    // Legacy boons see the credited (rested, capped) award, and their payout is
+    // not rested or dialled a second time.
+    reset_divine();
+    divine_enabled = false;
+    rested_tag = TAG_WELLRESTED;
+    earned_multiplier = 2;
+    boon_none_data = -1;
+    assert(gain_exp(&player, &mob, 10000, EXP_KILL) == 3333);
+    assert(boon_none_data == 3333);
+    player.points.curr_exp = 0;
+    assert(gain_exp(&player, nullptr, 3333, EXP_BOON) == 3333);
     reset_divine();
     player.group = other.group = &tank_group;
     other.points.curr_exp = 0;
@@ -1385,13 +1421,13 @@ int main() {
     assert(gain_exp(&player, &mob, 100, EXP_KILL) == 0);
     assert(player.points.curr_exp == 0);
     reset_divine();
-    earned_multiplier = 1e100;
-    assert(gain_exp(&player, &mob, 100, EXP_KILL) == 0);
-    assert(player.points.curr_exp == 0);
+    earned_multiplier = 1e100; // Oversized but finite: capped, then doubled, never discarded.
+    assert(gain_exp(&player, &mob, 100, EXP_KILL) == 6666);
+    assert(player.points.curr_exp == 6666);
     reset_divine();
-    exp_mods[EXPMOD_GLOBAL] = 1e30f; // Overflow before the old kill log's cast.
-    assert(gain_exp(&player, &mob, 100, EXP_KILL) == 0);
-    assert(player.points.curr_exp == 0);
+    exp_mods[EXPMOD_GLOBAL] = 1e30f; // Oversized before the kill log's cast.
+    assert(gain_exp(&player, &mob, 100, EXP_KILL) == 6666);
+    assert(player.points.curr_exp == 6666);
 
     // Feedback uses the credited doubling on the precise path, not the
     // off/on difference that also includes legacy float rounding. Each source
@@ -1409,8 +1445,8 @@ int main() {
             int expected = 200, bonus = 100;
             if (scenario == 1) { divine_enabled = false; expected = 100; bonus = 0; }
             if (scenario == 2) player.specials.act2 = 0;
-            if (scenario == 3) { new_exp_table[21] = 300; expected = 100; bonus = 0; }
-            if (scenario == 4) { new_exp_table[21] = 450; expected = 150; bonus = 50; }
+            if (scenario == 3) { new_exp_table[21] = 300; expected = 200; bonus = 100; } // Cap binds the ordinary award, not the boon.
+            if (scenario == 4) { new_exp_table[21] = 150; expected = 100; bonus = 50; }
             if (scenario == 5) { player.points.curr_exp = global_exp_limit - 100; expected = 100; bonus = 0; }
             if (scenario == 6) { player.points.curr_exp = global_exp_limit - 150; expected = 150; bonus = 50; }
             if (scenario == 7) { player.points.curr_exp = global_exp_limit; expected = bonus = 0; }

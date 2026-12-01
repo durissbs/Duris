@@ -1429,7 +1429,7 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 	if (victim != nullptr)
 		progression_modifier_flags |= TELEMETRY_PROGRESSION_MODIFIER_VICTIM;
 
-	if (type == EXP_RESURRECT)
+	if (type == EXP_RESURRECT || type == EXP_BOON)
 	{
 		;
 	}
@@ -1483,7 +1483,8 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 					gain_exp_amount<double>(tank, victim, tank_share,
 								EXP_TANKING, true);
 				else
-					gain_exp(tank, victim, experience_integer(XP), EXP_TANKING);
+					gain_exp(tank, victim, experience_integer(tank_share),
+						 EXP_TANKING);
 			}
 		}
 
@@ -1622,9 +1623,10 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 		apply_exp_modifier(XP, exp_mods[EXPMOD_MELEE]);
 		// debug("melee 1 exp gain (%d)", (int)XP);
 		// Little exp flow from fighting small mobs
-		const int melee_share = GET_LEVEL(victim) < GET_LEVEL(ch) - 5 ?
-						2 / (1 + (GET_LEVEL(ch) - GET_LEVEL(victim) + 5)) :
-						(GET_LEVEL(victim) - 1) / 5 + 1;
+		const double melee_share =
+			GET_LEVEL(victim) < GET_LEVEL(ch) - 5 ?
+				2.0 / (1 + (GET_LEVEL(ch) - GET_LEVEL(victim) + 5)) :
+				(GET_LEVEL(victim) - 1) / 5 + 1;
 		XP *= melee_share;
 		// debug("melee 2 exp gain (%d)", (int)XP);
 		XP = gain_global_exp_modifiers(ch, XP);
@@ -1732,9 +1734,7 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 				     check_nexus_bonus(ch, experience_integer(XP), NEXUS_BONUS_EXP);
 			// debug("kill 7 exp gain (%d)", (int)XP);
 		}
-		if (!std::isfinite(XP) ||
-		    (divine &&
-		     (XP < 0 || static_cast<double>(XP) > std::numeric_limits<int>::max())))
+		if (!std::isfinite(XP))
 			return 0;
 		// Don't log what an Immortal would've gotten.
 		if (GET_LEVEL(ch) < MINLVLIMMORTAL)
@@ -1753,11 +1753,6 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 			// Level difference mods.
 			apply_exp_modifier(XP, exp_level_percent_modifier(ch, victim) / 100.);
 			// debug("kill 8 exp gain (%d)", (int)XP);
-		}
-		if (!kill_bonus)
-		{
-			check_boon_completion(ch, victim, XP, BOPT_MOB);
-			check_boon_completion(ch, victim, XP, BOPT_RACE);
 		}
 	}
 	else if (type == EXP_WORLD_QUEST)
@@ -1788,38 +1783,35 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 	}
 
 	// Server-wide experience dial on everything earned outside PvP.
-	if (XP > 0 && !pvp && type != EXP_RESURRECT)
+	if (XP > 0 && !pvp && type != EXP_RESURRECT && type != EXP_BOON)
 	{
 		progression_modifier_flags |= TELEMETRY_PROGRESSION_MODIFIER_DIFFICULTY_EARNED;
 		XP *= difficulty_multiplier(DIFFICULTY_EXP_EARNED);
 	}
 
-	// A Divine Boon doubles everything earned above, bonuses included. Feedback
-	// attributes only the doubling, using the SAME precision path without it;
-	// the legacy float path can differ by 1 XP even before Divine.
-	const bool pre_divine_representable = std::isfinite(XP) && XP >= 0 &&
-					      static_cast<double>(XP) <=
-						      std::numeric_limits<int>::max();
-	const int pre_divine_xp = divine && pre_divine_representable ? experience_integer(XP) : 0;
-	if (divine)
-		XP *= 2;
-	// All paths reject nonfinite amounts; Divine also retains its strict budget.
-	if (!std::isfinite(XP) ||
-	    (divine && (XP < 0 || static_cast<double>(XP) > std::numeric_limits<int>::max())))
+	if (!std::isfinite(XP))
 		return 0;
-	const int computed_xp = experience_integer(XP);
-	int XP_final = computed_xp;
-	// debug("check 3 xp (%d)", XP_final);
+	const bool doubled = divine && XP > 0;
+	const int computed_xp = experience_integer(doubled ? XP * 2 : XP);
 	// Resses from Gods may restore more than 1/3 level (ie for liches).
 	if (type != EXP_RESURRECT)
 	{
-		const int range = static_cast<int>(std::clamp<long>(
+		const Amount range = static_cast<Amount>(std::clamp<long>(
 			new_exp_table[GET_LEVEL(ch) + 1] / 3, 0, std::numeric_limits<int>::max()));
-		// debug("check 4 xp (%d)", XP_final);
-		XP_final = BOUNDED(-range, XP_final, range);
-		if (XP_final != computed_xp)
+		// debug("check 4 xp (%d)", (int)XP);
+		if (XP > range || XP < -range)
+		{
+			XP = std::clamp(XP, -range, range);
 			progression_modifier_flags |= TELEMETRY_PROGRESSION_MODIFIER_FINAL_CAP;
+		}
 	}
+	// A Divine Boon doubles the capped award, bonuses included, so the
+	// per-award cap never eats into the boon.
+	const int pre_divine_xp = experience_integer(XP);
+	if (doubled)
+		XP *= 2;
+	int XP_final = experience_integer(XP);
+	// debug("check 3 xp (%d)", XP_final);
 
 	// XP may be banked while a frag cap prevents levelling. Keep only the global
 	// cumulative ceiling and the signed player-storage limit. A 64-bit intermediate
@@ -1850,17 +1842,14 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 	}
 	const int after_exp = GET_EXP(ch);
 	int divine_credited_xp = 0;
-	if (divine && credited_xp > 0 && pre_divine_representable)
+	if (divine && credited_xp > 0)
 	{
-		const int range = static_cast<int>(std::clamp<long>(
-			new_exp_table[GET_LEVEL(ch) + 1] / 3, 0, std::numeric_limits<int>::max()));
-		const int pre_divine_capped = BOUNDED(-range, pre_divine_xp, range);
 		const std::int64_t ceiling =
 			std::min<std::int64_t>(global_exp_limit, std::numeric_limits<int>::max());
 		const std::int64_t remaining =
 			std::max<std::int64_t>(0, ceiling - static_cast<std::int64_t>(before_exp));
 		const int pre_divine_credited =
-			static_cast<int>(std::min<std::int64_t>(pre_divine_capped, remaining));
+			static_cast<int>(std::min<std::int64_t>(pre_divine_xp, remaining));
 		divine_credited_xp = std::max(0, credited_xp - pre_divine_credited);
 	}
 	(void)telemetry_runtime_game_progression(
@@ -1934,10 +1923,13 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 
 	// Check boon exp modifier
 	// This is a exp bonus for any exp gotten in zone?
-	if (type != EXP_BOON && type != EXP_DEATH && type != EXP_RESURRECT)
+	if (type == EXP_KILL && !kill_bonus)
 	{
-		check_boon_completion(ch, victim, experience_integer(XP), BOPT_NONE);
+		check_boon_completion(ch, victim, credited_xp, BOPT_MOB);
+		check_boon_completion(ch, victim, credited_xp, BOPT_RACE);
 	}
+	if (credited_xp > 0 && type != EXP_BOON && type != EXP_DEATH && type != EXP_RESURRECT)
+		check_boon_completion(ch, victim, credited_xp, BOPT_NONE);
 
 	// Send GMCP update for exp change (exp is in char_vitals)
 	gmcp_char_vitals(ch);

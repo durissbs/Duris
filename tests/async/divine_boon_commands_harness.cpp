@@ -169,7 +169,7 @@ int main()
 	assert(shown.find("&+R[4] +50% PvP Epic Points&n") != string::npos);
 	assert(shown.find("Experience boons double all combat XP earned in the zone.") !=
 	       string::npos);
-	assert(shown.find("Normal XP caps still apply.") != string::npos);
+	assert(shown.find("It doubles your award after the normal per-kill cap.") != string::npos);
 	assert(shown.find("&+RNative coloured dungeon&n") != string::npos);
 	assert(shown.find("Frags against Evil racewar") != string::npos);
 	assert(shown.find("&+CSource&n") != string::npos &&

@@ -264,7 +264,7 @@ void do_divine_boon(P_char ch, char *argument, int /*cmd*/)
 		send_to_char("&+YRotation update awaiting durable confirmation.&n\r\n", ch);
 	player_next_hour(ch, *state, now);
 	send_to_char("&+LExperience boons double all combat XP earned in the zone.&n\r\n"
-		     "&+LNormal XP caps still apply.&n\r\n",
+		     "&+LIt doubles your award after the normal per-kill cap.&n\r\n",
 		     ch);
 	send_to_char("&+LBenefits are automatic. Type HELP DIVINE BOONS for rules.&n\r\n", ch);
 }
