@@ -24,6 +24,7 @@
 #include <cerrno>
 #include <chrono>
 #include <climits>
+#include <cmath>
 #include <cstring>
 #include <limits>
 #include <mysql.h>
@@ -401,7 +402,8 @@ bool combat_outcome_repository_execute(MYSQL *connection, const critical_command
 			    connection,
 			    "INSERT INTO combat_outcome_participant(operation_id,participant_index,pid,"
 			    "role,flags,frag_delta,epic_delta,wallet_delta_copper,frag_after,"
-			    "frag_revision,epic_revision,wallet_revision,bank_revision) VALUES(UNHEX('" +
+			    "frag_revision,epic_revision,wallet_revision,bank_revision,racewar,level,"
+			    "epic_base) VALUES(UNHEX('" +
 				    operation + "')," + std::to_string(index) + "," +
 				    std::to_string(entry.pid) + "," +
 				    std::to_string(static_cast<uint8_t>(entry.role)) + "," +
@@ -411,7 +413,13 @@ bool combat_outcome_repository_execute(MYSQL *connection, const critical_command
 				    std::to_string(entry.wallet_delta_copper) + "," +
 				    std::to_string(state.frags) + "," +
 				    std::to_string(state.frag_revision) + "," +
-				    std::to_string(state.epic_revision) + ",0,0)"))
+				    std::to_string(state.epic_revision) + ",0,0," +
+				    std::to_string(entry.racewar) + "," +
+				    std::to_string(entry.level) + "," +
+				    std::to_string(std::isfinite(entry.epic_base) ?
+							   entry.epic_base :
+							   0.0) +
+				    ")"))
 			return false;
 		result->participants[index] = { .pid = entry.pid,
 						.frags = state.frags,

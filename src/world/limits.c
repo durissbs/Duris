@@ -44,6 +44,7 @@
 #include "persistence/persistence_checkpoint.h"
 #include "magic/spells.h"
 #include "sql/sql.h"
+#include "sql/sql_async.h"
 #include "item/trophy.h"
 #include "world/weather.h"
 #include "net/ws_handlers.h"
@@ -51,7 +52,10 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
+#include <string>
 #include <type_traits>
+#include <utility>
 #include "abilities/abilities.h"
 
 /*
@@ -1320,6 +1324,59 @@ static int experience_integer(double amount)
 					   static_cast<double>(std::numeric_limits<int>::max())));
 }
 
+// Racewar analytics: XP each mortal gained in the current UTC hour, keyed by PID and
+// faction, before (requested) and after (applied) the game's modifiers. Observation
+// only; written as one batch when the hour ends and at shutdown or copyover.
+namespace
+{
+struct xp_hour_tally
+{
+	uint32_t gains = 0;
+	int64_t requested = 0;
+	int64_t applied = 0;
+};
+std::map<std::pair<int, int>, xp_hour_tally> xp_hour_tallies;
+time_t xp_hour_start = 0;
+} // namespace
+
+void flush_racewar_xp(bool include_current_hour)
+{
+	const time_t hour = time(nullptr) / 3600 * 3600;
+	if (xp_hour_tallies.empty() || (!include_current_hour && xp_hour_start == hour))
+		return;
+	std::string sql = "INSERT INTO xp_gain_hour(hour_start,pid,racewar,gains,requested_xp,"
+			  "applied_xp) VALUES";
+	const char *separator = "";
+	for (const auto &[key, tally] : xp_hour_tallies)
+	{
+		sql += sql_format("%s(FROM_UNIXTIME(%lld),%d,%d,%u,%lld,%lld)", separator,
+				  static_cast<long long>(xp_hour_start), key.first, key.second,
+				  tally.gains, static_cast<long long>(tally.requested),
+				  static_cast<long long>(tally.applied));
+		separator = ",";
+	}
+	sql += " ON DUPLICATE KEY UPDATE gains=gains+VALUES(gains),"
+	       "requested_xp=requested_xp+VALUES(requested_xp),applied_xp=applied_xp+VALUES(applied_xp)";
+	(void)sql_queue("%s", sql.c_str());
+	xp_hour_tallies.clear();
+}
+
+static void tally_racewar_xp(P_char ch, int64_t requested, int64_t applied)
+{
+	if (IS_NPC(ch) || GET_LEVEL(ch) >= MINLVLIMMORTAL)
+		return;
+	const time_t hour = time(nullptr) / 3600 * 3600;
+	if (hour != xp_hour_start)
+	{
+		flush_racewar_xp(true);
+		xp_hour_start = hour;
+	}
+	auto &tally = xp_hour_tallies[{ GET_PID(ch), GET_RACEWAR(ch) }];
+	++tally.gains;
+	tally.requested += requested;
+	tally.applied += applied;
+}
+
 template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, const Amount value,
 						      int type, bool divine, int rested_percent = 0)
 {
@@ -1841,6 +1898,7 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 			static_cast<std::int64_t>(before_exp), static_cast<std::int64_t>(after_exp),
 			static_cast<std::uint16_t>(GET_LEVEL(ch)), progression_modifier_flags,
 			TELEMETRY_QUALITY_NONE));
+	tally_racewar_xp(ch, static_cast<int64_t>(value), credited_xp);
 	// Mortals see only XP actually credited; staff retain the hypothetical award log.
 	display_gain(ch, GET_LEVEL(ch) >= MINLVLIMMORTAL ? XP_final : credited_xp, type,
 		     divine_credited_xp);

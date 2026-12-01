@@ -18,6 +18,7 @@
 #include "sql/sql_player.h"
 #include "persistence/critical_command_repository.h"
 #include <cstdlib>
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -446,6 +447,42 @@ catch (const std::bad_alloc &)
 	logit(LOG_SHIP, "Divine trade reconciliation deferred: memory unavailable");
 }
 
+// Racewar analytics: record a settled divine trade as the ordinary trades are recorded,
+// one row per slot. A sale's payment covers all its slots, so it is split by crates.
+static void record_divine_cargo_trade(const divine_trade_payload &p)
+{
+	if (p.market_after.empty() || p.slots_before.size() != p.slots_after.size())
+		return;
+	const bool sale = p.action == divine_trade_action::sale;
+	const bool contraband = p.market_after.front().goods == divine_trade_goods::contraband;
+	const int port = p.market_after.front().port;
+	int64_t sold_crates = 0;
+	for (const auto &before : p.slots_before)
+		sold_crates += std::max(0, before.values[0]);
+	int64_t unpaid = p.payment;
+	int64_t uncounted = sold_crates;
+	for (size_t index = 0; index < p.slots_after.size(); ++index)
+	{
+		const auto &before = p.slots_before[index];
+		const auto &after = p.slots_after[index];
+		if (!sale)
+		{
+			const int loaded =
+				after.values[0] -
+				(before.slot_type == after.slot_type ? before.values[0] : 0);
+			record_cargo_trade(p.pid, p.ship_id, false, contraband, after.item_index,
+					   port, loaded, -p.payment, 0);
+			continue;
+		}
+		const int crates = std::max(0, before.values[0]);
+		const int64_t amount = uncounted > 0 ? unpaid * crates / uncounted : 0;
+		unpaid -= amount;
+		uncounted -= crates;
+		record_cargo_trade(p.pid, p.ship_id, true, contraband, before.item_index, port,
+				   crates, amount, before.values[1]);
+	}
+}
+
 void divine_trade_runtime_completions(const critical_completion *results, size_t count)
 {
 	for (size_t i = 0; i < count; ++i)
@@ -552,6 +589,7 @@ void divine_trade_runtime_completions(const critical_completion *results, size_t
 				update_crew(ship);
 				update_ship_status(ship);
 			}
+			record_divine_cargo_trade(p);
 			statuslog(56, "%s", pending->audit.c_str());
 			logit(LOG_SHIP, "%s", pending->audit.c_str());
 			if (ch && ch->only.pc->divine_trade_payment_pending)
