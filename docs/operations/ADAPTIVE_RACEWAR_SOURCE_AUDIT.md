@@ -30,7 +30,8 @@ rewrites without leaving an event row.
 | Land PvP | 30% | `combat_outcome`, `combat_outcome_participant`, `combat_frag_ledger` | In command payload, **not stored** | Ready after one column |
 | Zones | 25% | `zone_touch_outcome`, `zone_touch_outcome_participant` | **Not in payload** | Needs payload field and column; stone zones only |
 | Population | 20% | `session_audit_outcome` (login/logout) | **Not stored** | Online time only; idle time not in MariaDB |
-| Naval | 15% | Text log (`LOG_SHIP`) and current `ships` row | Ship `race` (current) | **No event record — must be added** |
+| Naval PvP | 8% | Text log (`LOG_SHIP`) and current `ships` row | Ship `race` (current) | **No event record — must be added** |
+| Cargo | 7% | `divine_trade` command (after-images only) | **Not in payload** | **No trade record — must be added** |
 | Progression | 10% | `epic_ledger` (final award, `reason_type`) | **Not stored** | Final epics ready; base epics not stored |
 | Economy | diagnostic | `currency_ledger`, `auction_ledger`, `collector_ledger`, `item_ownership_ledger` | `currency_ledger` has none | Partial; merchant and enhancement not distinct |
 | Retention | diagnostic | `session_audit_outcome` | Via `account_characters` (current) | Ready for cohorts and return rates |
@@ -159,14 +160,17 @@ rewrites without leaving an event row.
    `zone_touch_outcome_participant` and `session_audit_outcome`; `epic_base` on
    `combat_outcome_participant`; `difficulty` on `zone_touch_outcome`. Combat already has
    the values; zone touch and session audit need a payload version bump.
-2. `ship_sink_event` table and an async insert in `sink_ship()`.
-3. Hourly scorer job (read-only queries plus a `racewar_score` history table), using the
+2. `ship_sink_event` table and an async insert in `sink_ship()`; a `cargo_trade` row (buy or
+   sale, faction, ship, cargo type, quantity, amount) written in the existing `divine_trade`
+   transaction, scored as gross sale receipts with net profit as a diagnostic.
+3. XP gains (requested and applied) persisted per player for Phase 2.
+4. Hourly scorer job (read-only queries plus a `racewar_score` history table), using the
    existing pure policy.
-4. Staff command to show the latest score, domain coverage and hypothetical tier; public
+5. Staff command to show the latest score, domain coverage and hypothetical tier; public
    output limited to "monitoring on/off".
-5. Focused tests: migration rerun, repository writes with faction, scorer against a
+6. Focused tests: migration rerun, repository writes with faction, scorer against a
    disposable MariaDB.
 
 Deferred beyond this scope (listed in the contract, not needed to observe for 7–14 days):
-idle-aware activity in MariaDB, XP persistence, cargo profit, merchant/enhancement
+idle-aware activity in MariaDB, merchant/enhancement
 reasons, outbox/checkpoint machinery, coarse public bands, load testing.
