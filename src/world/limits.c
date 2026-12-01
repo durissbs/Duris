@@ -1067,38 +1067,34 @@ void update_exp_table()
 }
 
 template <typename Amount, typename Modifier>
-static void apply_exp_modifier(Amount &amount, Amount *eligible_base, Modifier factor)
+static void apply_exp_modifier(Amount &amount, Modifier factor)
 {
 	double multiplier = factor;
 	if constexpr (std::is_same_v<Amount, double> && std::is_same_v<Modifier, float>)
 		multiplier = divine_boon_modifier(factor);
 	amount *= multiplier;
-	if (eligible_base)
-		*eligible_base *= std::min(1.0, multiplier);
 }
 
-template <typename Amount> Amount gain_exp_modifiers_race_only(P_char ch, P_char victim, Amount XP,
-							       Amount *eligible_base = nullptr)
+template <typename Amount> Amount gain_exp_modifiers_race_only(P_char ch, P_char victim, Amount XP)
 {
 	const int victim_race = victim ? tutorial_mobile_mechanics_race(victim) : RACE_NONE;
 	// debug("Gain exp race (%d) Start.", (int)XP);
 
 	if (ch && GET_RACE(ch) >= 1 && GET_RACE(ch) <= LAST_RACE)
 	{
-		apply_exp_modifier(XP, eligible_base, racial_exp_mods[GET_RACE(ch)]);
+		apply_exp_modifier(XP, racial_exp_mods[GET_RACE(ch)]);
 	}
 	// debug("Gain exp ch (%d) Start.", (int)XP);
 	if (victim && victim_race >= 1 && victim_race <= LAST_RACE)
 	{
-		apply_exp_modifier(XP, eligible_base, racial_exp_mod_victims[victim_race]);
+		apply_exp_modifier(XP, racial_exp_mod_victims[victim_race]);
 	}
 	// debug("Gain exp victim (%d) Start.", (int)XP);
 	// debug("Gain exp race End (%d).", (int)XP);
 	return XP;
 }
 
-template <typename Amount>
-Amount gain_exp_modifiers(P_char ch, P_char victim, Amount XP, Amount *eligible_base = nullptr)
+template <typename Amount> Amount gain_exp_modifiers(P_char ch, P_char victim, Amount XP)
 {
 	// debug("Gain exp modifiers (%d).", (int)XP);
 
@@ -1107,7 +1103,7 @@ Amount gain_exp_modifiers(P_char ch, P_char victim, Amount XP, Amount *eligible_
 		if (CHAR_IN_TOWN(ch) && (GET_LEVEL(victim) > HOMETOWN_EXP_LEVEL_LIMIT) &&
 		    !IS_PC(victim))
 		{
-			apply_exp_modifier(XP, eligible_base, exp_mods[EXPMOD_VICT_HOMETOWN]);
+			apply_exp_modifier(XP, exp_mods[EXPMOD_VICT_HOMETOWN]);
 			if (!number(0, 49)) // Limit the spam
 				send_to_char(
 					"&+gThis being a hometown, you receive fewer exps...&n\r\n",
@@ -1118,8 +1114,7 @@ Amount gain_exp_modifiers(P_char ch, P_char victim, Amount XP, Amount *eligible_
 		{
 			if (!IS_MULTICLASS_NPC(victim))
 			{
-				apply_exp_modifier(XP, eligible_base,
-						   exp_mods[flag2idx(victim->player.m_class)]);
+				apply_exp_modifier(XP, exp_mods[flag2idx(victim->player.m_class)]);
 			}
 			// Apply all mods for NPCs.
 			else
@@ -1132,8 +1127,7 @@ Amount gain_exp_modifiers(P_char ch, P_char victim, Amount XP, Amount *eligible_
 					{
 						// We use cls+1 here, because 1 << 0 == 1 == BIT_1 == CLASS_WARRIOR -> EXPMOD_CLS_WARRIOR == 1
 						//   1 << 1 == 2 == CLASS_RANGER -> EXPMOD_CLS_RANGER == 2, 1 << 3 == 4 == CLASS_PSIONICIST ...
-						apply_exp_modifier(XP, eligible_base,
-								   exp_mods[cls + 1]);
+						apply_exp_modifier(XP, exp_mods[cls + 1]);
 					}
 				}
 			}
@@ -1142,42 +1136,40 @@ Amount gain_exp_modifiers(P_char ch, P_char victim, Amount XP, Amount *eligible_
 		// Aggro mobs yield more exp
 		if (aggressive_to_basic(victim, ch))
 		{
-			apply_exp_modifier(XP, eligible_base, exp_mods[EXPMOD_VICT_ACT_AGGRO]);
+			apply_exp_modifier(XP, exp_mods[EXPMOD_VICT_ACT_AGGRO]);
 		}
 
 		// Careful with the breath modifier since many greater race mobs have a breathe weapon.
 		if (CAN_BREATHE(victim))
 		{
-			apply_exp_modifier(XP, eligible_base, exp_mods[EXPMOD_VICT_BREATHES]);
+			apply_exp_modifier(XP, exp_mods[EXPMOD_VICT_BREATHES]);
 		}
 
 		if (IS_ELITE(victim))
 		{
-			apply_exp_modifier(XP, eligible_base, exp_mods[EXPMOD_VICT_ELITE]);
+			apply_exp_modifier(XP, exp_mods[EXPMOD_VICT_ELITE]);
 		}
 
 		if (IS_SET(victim->specials.act, ACT_HUNTER))
 		{
-			apply_exp_modifier(XP, eligible_base, exp_mods[EXPMOD_VICT_ACT_HUNTER]);
+			apply_exp_modifier(XP, exp_mods[EXPMOD_VICT_ACT_HUNTER]);
 		}
 
 		if (!IS_PC(victim) && !IS_SET(victim->specials.act, ACT_MEMORY))
 		{
-			apply_exp_modifier(XP, eligible_base, exp_mods[EXPMOD_VICT_NOMEMORY]);
+			apply_exp_modifier(XP, exp_mods[EXPMOD_VICT_NOMEMORY]);
 		}
 
 		if (GET_CLASS(ch, CLASS_PALADIN))
 		{
 			if (IS_GOOD(victim))
-				apply_exp_modifier(XP, eligible_base,
-						   exp_mods[EXPMOD_PALADIN_VS_GOOD]);
+				apply_exp_modifier(XP, exp_mods[EXPMOD_PALADIN_VS_GOOD]);
 			else if (IS_EVIL(victim))
-				apply_exp_modifier(XP, eligible_base,
-						   exp_mods[EXPMOD_PALADIN_VS_EVIL]);
+				apply_exp_modifier(XP, exp_mods[EXPMOD_PALADIN_VS_EVIL]);
 		}
 		else if (GET_CLASS(ch, CLASS_ANTIPALADIN) && IS_GOOD(victim))
 		{
-			apply_exp_modifier(XP, eligible_base, exp_mods[EXPMOD_ANTIPALADIN_VS_GOOD]);
+			apply_exp_modifier(XP, exp_mods[EXPMOD_ANTIPALADIN_VS_GOOD]);
 		}
 	}
 
@@ -1202,31 +1194,30 @@ Amount gain_exp_modifiers(P_char ch, P_char victim, Amount XP, Amount *eligible_
 	*/
 
 	if (GET_LEVEL(ch) >= 31)
-		apply_exp_modifier(XP, eligible_base, exp_mods[EXPMOD_LVL_31_UP]);
+		apply_exp_modifier(XP, exp_mods[EXPMOD_LVL_31_UP]);
 	if (GET_LEVEL(ch) >= 41)
-		apply_exp_modifier(XP, eligible_base, exp_mods[EXPMOD_LVL_41_UP]);
+		apply_exp_modifier(XP, exp_mods[EXPMOD_LVL_41_UP]);
 	if (GET_LEVEL(ch) >= 51)
-		apply_exp_modifier(XP, eligible_base, exp_mods[EXPMOD_LVL_51_UP]);
+		apply_exp_modifier(XP, exp_mods[EXPMOD_LVL_51_UP]);
 	if (GET_LEVEL(ch) >= 55)
-		apply_exp_modifier(XP, eligible_base, exp_mods[EXPMOD_LVL_55_UP]);
+		apply_exp_modifier(XP, exp_mods[EXPMOD_LVL_55_UP]);
 
 	// debug("Gain exps mofidiers (%d).", (int)XP);
 
 	return XP;
 }
 
-template <typename Amount>
-Amount gain_global_exp_modifiers(P_char ch, Amount XP, Amount *eligible_base = nullptr)
+template <typename Amount> Amount gain_global_exp_modifiers(P_char ch, Amount XP)
 {
 	if (IS_RACEWAR_GOOD(ch))
-		apply_exp_modifier(XP, eligible_base, exp_mods[EXPMOD_GOOD]);
+		apply_exp_modifier(XP, exp_mods[EXPMOD_GOOD]);
 	else if (IS_RACEWAR_EVIL(ch))
-		apply_exp_modifier(XP, eligible_base, exp_mods[EXPMOD_EVIL]);
+		apply_exp_modifier(XP, exp_mods[EXPMOD_EVIL]);
 	else if (IS_RACEWAR_UNDEAD(ch))
-		apply_exp_modifier(XP, eligible_base, exp_mods[EXPMOD_UNDEAD]);
+		apply_exp_modifier(XP, exp_mods[EXPMOD_UNDEAD]);
 	else if (IS_RACEWAR_NEUTRAL(ch))
-		apply_exp_modifier(XP, eligible_base, exp_mods[EXPMOD_NEUTRAL]);
-	apply_exp_modifier(XP, eligible_base, exp_mods[EXPMOD_GLOBAL]);
+		apply_exp_modifier(XP, exp_mods[EXPMOD_NEUTRAL]);
+	apply_exp_modifier(XP, exp_mods[EXPMOD_GLOBAL]);
 
 	return XP;
 }
@@ -1391,8 +1382,6 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 	bool pvp = FALSE;
 	Amount XP = MAX(1, value);
 	const double unmodified_share = XP; // Each recipient applies its own reductions and rest.
-	Amount eligible_base = divine ? MAX(0, value) : 0;
-	Amount *base = divine ? &eligible_base : nullptr;
 	std::uint32_t progression_modifier_flags = TELEMETRY_PROGRESSION_MODIFIER_NONE;
 	P_char master;
 
@@ -1479,8 +1468,6 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 		// +30 is + 10 to account for incap damage and + 20 for lowbie mobs
 		// with very low hps
 		XP = (XP / (GET_MAX_HIT(victim) + 30)) * GET_EXP(victim);
-		if (base)
-			*base = (*base / (GET_MAX_HIT(victim) + 30)) * GET_EXP(victim);
 		const double tank_share =
 			(unmodified_share / (GET_MAX_HIT(victim) + 30)) * GET_EXP(victim);
 
@@ -1500,16 +1487,16 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 			}
 		}
 
-		apply_exp_modifier(XP, base, exp_mods[EXPMOD_DAMAGE]);
+		apply_exp_modifier(XP, exp_mods[EXPMOD_DAMAGE]);
 		// debug("damage 1 exp gain (%d)", (int)XP);
-		XP = gain_global_exp_modifiers(ch, XP, base);
+		XP = gain_global_exp_modifiers(ch, XP);
 		// debug("damage 2 exp gain (%d)", (int)XP);
-		apply_exp_modifier(XP, base, exp_level_percent_modifier(ch, victim) / 100.);
+		apply_exp_modifier(XP, exp_level_percent_modifier(ch, victim) / 100.);
 		// debug("damage 3 exp gain (%d)", (int)XP);
 		// debug("damage 4 exp gain (%d)", (int)XP);
-		XP = gain_exp_modifiers(ch, victim, XP, base);
+		XP = gain_exp_modifiers(ch, victim, XP);
 		// debug("damage 5 exp gain (%d)", (int)XP);
-		XP = gain_exp_modifiers_race_only(ch, victim, XP, base);
+		XP = gain_exp_modifiers_race_only(ch, victim, XP);
 		// debug("damage 6 exp gain (%d)", (int)XP);
 		if (!std::isfinite(XP))
 			return 0;
@@ -1517,8 +1504,7 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 			      check_nexus_bonus(ch, experience_integer(XP), NEXUS_BONUS_EXP);
 		// debug("damage 7 exp gain (%d)", (int)XP);
 		if (divine)
-			apply_exp_modifier(XP, base,
-					   1.0 + get_epic_bonus_precise(ch, EPIC_BONUS_EXP));
+			apply_exp_modifier(XP, 1.0 + get_epic_bonus_precise(ch, EPIC_BONUS_EXP));
 		else
 		{
 			const float bonus = (float)XP * get_epic_bonus(ch, EPIC_BONUS_EXP);
@@ -1549,42 +1535,35 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 		const Amount healing_level = divine ? (GET_LEVEL(ch) + GET_LEVEL(victim)) / 2.0 :
 						      (GET_LEVEL(ch) + GET_LEVEL(victim)) / 2;
 		XP = ((XP + 10) / 5) * healing_level;
-		if (base)
-			*base = ((*base + 10) / 5) * healing_level;
-		apply_exp_modifier(XP, base, exp_mods[EXPMOD_HEALING]);
 
 		// debug("healing 1 (%d)", (int)XP);
 		if (!GET_CLASS(ch, CLASS_CLERIC) && !GET_SPEC(ch, CLASS_SHAMAN, SPEC_SPIRITUALIST))
 		{
-			apply_exp_modifier(XP, base, exp_mods[EXPMOD_HEAL_NONHEALER]);
+			apply_exp_modifier(XP, exp_mods[EXPMOD_HEAL_NONHEALER]);
 		}
 
 		// debug("healing 2 (%d)", (int)XP);
 		if (IS_PC_PET(victim))
 		{
-			apply_exp_modifier(XP, base, exp_mods[EXPMOD_HEAL_PETS]);
+			apply_exp_modifier(XP, exp_mods[EXPMOD_HEAL_PETS]);
 		}
 		else if (IS_NPC(victim))
 		{
 			XP /= 2;
-			if (base)
-				*base /= 2;
 		}
 		if (ch == victim)
 		{
 			XP = XP / 2;
-			if (base)
-				*base /= 2;
 		}
 		// debug("healing 3 (%d)", (int)XP);
-		XP = gain_global_exp_modifiers(ch, XP, base);
+		XP = gain_global_exp_modifiers(ch, XP);
 		// debug("healing 4 (%d)", (int)XP);
-		apply_exp_modifier(XP, base, exp_level_percent_modifier(ch, attacker) / 100.);
+		apply_exp_modifier(XP, exp_level_percent_modifier(ch, attacker) / 100.);
 		// debug("healing 5 (%d)", (int)XP);
 		// debug("healing 6 (%d)", (int)XP);
-		XP = gain_exp_modifiers(ch, attacker, XP, base);
+		XP = gain_exp_modifiers(ch, attacker, XP);
 		// debug("healing 7 (%d)", (int)XP);
-		XP = gain_exp_modifiers_race_only(ch, attacker, XP, base);
+		XP = gain_exp_modifiers_race_only(ch, attacker, XP);
 		// debug("healing 8 (%d)", (int)XP);
 		if (!std::isfinite(XP))
 			return 0;
@@ -1609,22 +1588,20 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 		if (group_size > 1)
 		{
 			XP = XP / (group_size + 1);
-			if (base)
-				*base /= (group_size + 1);
 		}
 		else
 			return 0;
 
-		apply_exp_modifier(XP, base, exp_mods[EXPMOD_TANK]);
+		apply_exp_modifier(XP, exp_mods[EXPMOD_TANK]);
 		// debug("tanking 1 (%d)", (int)XP);
-		XP = gain_global_exp_modifiers(ch, XP, base);
+		XP = gain_global_exp_modifiers(ch, XP);
 		// debug("tanking 2 (%d)", (int)XP);
-		apply_exp_modifier(XP, base, exp_level_percent_modifier(ch, victim) / 100.);
+		apply_exp_modifier(XP, exp_level_percent_modifier(ch, victim) / 100.);
 		// debug("tanking 3 (%d)", (int)XP);
 		// debug("tanking 4 (%d)", (int)XP);
-		XP = gain_exp_modifiers(ch, victim, XP, base);
+		XP = gain_exp_modifiers(ch, victim, XP);
 		// debug("tanking 5 (%d)", (int)XP);
-		XP = gain_exp_modifiers_race_only(ch, victim, XP, base);
+		XP = gain_exp_modifiers_race_only(ch, victim, XP);
 		// debug("tanking 6 (%d)", (int)XP);
 		if (!std::isfinite(XP))
 			return 0;
@@ -1642,24 +1619,22 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 			return 0;
 		}
 		// Just a small boost for lowbies, becomes insignificant at higher levels  -Odorf
-		apply_exp_modifier(XP, base, exp_mods[EXPMOD_MELEE]);
+		apply_exp_modifier(XP, exp_mods[EXPMOD_MELEE]);
 		// debug("melee 1 exp gain (%d)", (int)XP);
 		// Little exp flow from fighting small mobs
 		const int melee_share = GET_LEVEL(victim) < GET_LEVEL(ch) - 5 ?
 						2 / (1 + (GET_LEVEL(ch) - GET_LEVEL(victim) + 5)) :
 						(GET_LEVEL(victim) - 1) / 5 + 1;
 		XP *= melee_share;
-		if (base)
-			*base *= melee_share;
 		// debug("melee 2 exp gain (%d)", (int)XP);
-		XP = gain_global_exp_modifiers(ch, XP, base);
+		XP = gain_global_exp_modifiers(ch, XP);
 		// debug("melee 3 exp gain (%d)", (int)XP);
-		apply_exp_modifier(XP, base, exp_level_percent_modifier(ch, victim) / 100.);
+		apply_exp_modifier(XP, exp_level_percent_modifier(ch, victim) / 100.);
 		// debug("melee 4 exp gain (%d)", (int)XP);
 		// debug("melee 5 exp gain (%d)", (int)XP);
-		XP = gain_exp_modifiers(ch, victim, XP, base);
+		XP = gain_exp_modifiers(ch, victim, XP);
 		// debug("melee 6 exp gain (%d)", (int)XP);
-		XP = gain_exp_modifiers_race_only(ch, victim, XP, base);
+		XP = gain_exp_modifiers_race_only(ch, victim, XP);
 		// debug("melee 7 exp gain (%d)", (int)XP);
 		if (!std::isfinite(XP))
 			return 0;
@@ -1739,16 +1714,16 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 		*/
 		if (IS_NPC(victim))
 		{
-			apply_exp_modifier(XP, base, exp_mods[EXPMOD_KILL]);
+			apply_exp_modifier(XP, exp_mods[EXPMOD_KILL]);
 			// debug("kill 1 exp gain (%d)", (int)XP);
-			XP = gain_global_exp_modifiers(ch, XP, base);
+			XP = gain_global_exp_modifiers(ch, XP);
 			// debug("kill 2 exp gain (%d)", (int)XP);
-			apply_exp_modifier(XP, base, exp_level_percent_modifier(ch, victim) / 100.);
+			apply_exp_modifier(XP, exp_level_percent_modifier(ch, victim) / 100.);
 			// debug("kill 3 exp gain (%d)", (int)XP);
 			// debug("kill 4 exp gain (%d)", (int)XP);
-			XP = gain_exp_modifiers(ch, victim, XP, base);
+			XP = gain_exp_modifiers(ch, victim, XP);
 			// debug("kill 5 exp gain (%d)", (int)XP);
-			XP = gain_exp_modifiers_race_only(ch, victim, XP, base);
+			XP = gain_exp_modifiers_race_only(ch, victim, XP);
 			// debug("kill 6 exp gain (%d)", (int)XP);
 			if (!std::isfinite(XP))
 				return 0;
@@ -1774,9 +1749,9 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 
 		if (pvp)
 		{
-			apply_exp_modifier(XP, base, exp_mods[EXPMOD_PVP]);
+			apply_exp_modifier(XP, exp_mods[EXPMOD_PVP]);
 			// Level difference mods.
-			apply_exp_modifier(XP, base, exp_level_percent_modifier(ch, victim) / 100.);
+			apply_exp_modifier(XP, exp_level_percent_modifier(ch, victim) / 100.);
 			// debug("kill 8 exp gain (%d)", (int)XP);
 		}
 		if (!kill_bonus)
@@ -1787,7 +1762,7 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 	}
 	else if (type == EXP_WORLD_QUEST)
 	{
-		XP = gain_exp_modifiers_race_only(ch, NULL, XP, base);
+		XP = gain_exp_modifiers_race_only(ch, NULL, XP);
 		if (GET_LEVEL(ch) < MINLVLIMMORTAL)
 		{
 			logit(LOG_EXP,
@@ -1800,7 +1775,7 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 	}
 	else if (type == EXP_QUEST)
 	{
-		XP = gain_exp_modifiers_race_only(ch, NULL, XP, base);
+		XP = gain_exp_modifiers_race_only(ch, NULL, XP);
 		if (GET_LEVEL(ch) < MINLVLIMMORTAL)
 		{
 			logit(LOG_EXP,
@@ -1817,20 +1792,17 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 	{
 		progression_modifier_flags |= TELEMETRY_PROGRESSION_MODIFIER_DIFFICULTY_EARNED;
 		XP *= difficulty_multiplier(DIFFICULTY_EXP_EARNED);
-		if (base)
-			*base *= std::min(1.0, difficulty_multiplier(DIFFICULTY_EXP_EARNED));
 	}
 
-	// Attribute only the added eligible base, using the SAME precision path without
-	// that addition. The legacy float path can differ by 1 XP even before Divine;
-	// that rounding difference is not part of the displayed Divine contribution.
-	// Feedback alone clamps this comparator through the existing final limits.
+	// A Divine Boon doubles everything earned above, bonuses included. Feedback
+	// attributes only the doubling, using the SAME precision path without it;
+	// the legacy float path can differ by 1 XP even before Divine.
 	const bool pre_divine_representable = std::isfinite(XP) && XP >= 0 &&
 					      static_cast<double>(XP) <=
 						      std::numeric_limits<int>::max();
 	const int pre_divine_xp = divine && pre_divine_representable ? experience_integer(XP) : 0;
 	if (divine)
-		XP += eligible_base;
+		XP *= 2;
 	// All paths reject nonfinite amounts; Divine also retains its strict budget.
 	if (!std::isfinite(XP) ||
 	    (divine && (XP < 0 || static_cast<double>(XP) > std::numeric_limits<int>::max())))

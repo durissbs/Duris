@@ -1234,7 +1234,7 @@ int main() {
     }
     reset_divine();
     exp_mods[EXPMOD_GLOBAL] = 1.2f;
-    assert(gain_exp(&player, &mob, 100, EXP_KILL) == 220);
+    assert(gain_exp(&player, &mob, 100, EXP_KILL) == 240);
     reset_divine();
     exp_mods[EXPMOD_GLOBAL] = 0.5f;
     assert(gain_exp(&player, &mob, 100, EXP_KILL) == 100);
@@ -1243,32 +1243,32 @@ int main() {
     assert(gain_exp(&player, &mob, 100, EXP_KILL) == 180);
     reset_divine();
     racial_exp_mods[RACE_HUMAN] = 1.2f;
-    assert(gain_exp(&player, &mob, 100, EXP_KILL) == 220);
+    assert(gain_exp(&player, &mob, 100, EXP_KILL) == 240);
     reset_divine();
     nexus_percent = 0.2;
-    assert(gain_exp(&player, &mob, 100, EXP_KILL) == 220);
+    assert(gain_exp(&player, &mob, 100, EXP_KILL) == 240);
     reset_divine();
     epic_percent = 0.2f;
-    assert(gain_exp(&player, &mob, 100, EXP_DAMAGE) == 220);
+    assert(gain_exp(&player, &mob, 100, EXP_DAMAGE) == 240);
     reset_divine();
     epic_percent = 0.01999999999;
-    assert(gain_exp(&player, &mob, 100, EXP_DAMAGE) == 201); // Do not round a computed bonus upward.
+    assert(gain_exp(&player, &mob, 100, EXP_DAMAGE) == 203); // Do not round a computed bonus upward.
     reset_divine();
     rested_tag = TAG_RESTED;
-    assert(gain_exp(&player, &mob, 100, EXP_KILL) == 250);
+    assert(gain_exp(&player, &mob, 100, EXP_KILL) == 300);
     reset_divine();
     rested_tag = TAG_WELLRESTED;
-    assert(gain_exp(&player, &mob, 100, EXP_KILL) == 300);
+    assert(gain_exp(&player, &mob, 100, EXP_KILL) == 400);
     reset_divine();
     earned_multiplier = 2;
-    assert(gain_exp(&player, &mob, 100, EXP_KILL) == 300);
+    assert(gain_exp(&player, &mob, 100, EXP_KILL) == 400);
     reset_divine();
     earned_multiplier = 0.5;
     assert(gain_exp(&player, &mob, 100, EXP_KILL) == 100);
     reset_divine();
     racial_exp_mods[RACE_HUMAN] = 0.75f;
     nexus_percent = 0.1;
-    assert(gain_exp(&player, &mob, 101, EXP_KILL) == 159); // One final floor.
+    assert(gain_exp(&player, &mob, 101, EXP_KILL) == 166); // One final floor.
     reset_divine();
     assert(gain_exp(&player, &mob, 10000, EXP_KILL) == 3333); // Existing cap.
     reset_divine();
@@ -1318,7 +1318,7 @@ int main() {
     in_test_group = true;
     rested_tag = TAG_WELLRESTED;
     rested_only = &player;
-    assert(gain_exp(&player, &mob, 101, EXP_DAMAGE) == 303);
+    assert(gain_exp(&player, &mob, 101, EXP_DAMAGE) == 404);
     assert(other.points.curr_exp == 67); // floor(101/3 + 101/3), not 66 or 134.
     other.group = nullptr;
     reset_divine();
@@ -1393,9 +1393,9 @@ int main() {
     assert(gain_exp(&player, &mob, 100, EXP_KILL) == 0);
     assert(player.points.curr_exp == 0);
 
-    // Feedback uses the credited eligible base on the precise path, not the
+    // Feedback uses the credited doubling on the precise path, not the
     // off/on difference that also includes legacy float rounding. Each source
-    // starts with 100 ordinary XP and 100 eligible base after its share math.
+    // starts with 100 ordinary XP and 100 more from Divine after its share math.
     for (int kind : {EXP_KILL, EXP_KILL_BONUS, EXP_DAMAGE, EXP_TANKING,
                      EXP_HEALING, EXP_MELEE}) {
         for (int scenario = 0; scenario < 11; ++scenario) {
@@ -1462,8 +1462,8 @@ int main() {
     display_divine_experience(&player);
     assert(output.empty());
 
-    // The controlled Newhaven configuration from #479: the additional 1 XP in
-    // the off/on delta is precision recovery, not an extra unit of Divine base.
+    // The controlled Newhaven configuration from #479: the boon doubles the
+    // precise award; the off/on delta also includes 1 XP of precision recovery.
     reset_divine();
     new_exp_table[21] = 400000;
     exp_mods[EXPMOD_GLOBAL] = 0.5f;
@@ -1474,18 +1474,19 @@ int main() {
     player.points.curr_exp = 0;
     output.clear();
     divine_enabled = true;
-    assert(gain_exp(&player, &mob, 6000, EXP_KILL) == 6900);
-    assert(output == "&+CEXP:&+G 6900 &+C(Divine Boon +3000)&+G \r\n");
-    // Fractional base may contribute the unit crossing the final integer floor.
+    assert(gain_exp(&player, &mob, 6000, EXP_KILL) == 7800);
+    assert(output == "&+CEXP:&+G 7800 &+C(Divine Boon +3900)&+G \r\n");
+    // The fractional award may contribute the unit crossing the final integer floor.
     reset_divine();
     racial_exp_mods[RACE_HUMAN] = 0.75f;
     nexus_percent = 0.1;
-    assert(gain_exp(&player, &mob, 101, EXP_KILL) == 159);
-    assert(output == "&+CEXP:&+G 159 &+C(Divine Boon +76)&+G \r\n");
+    assert(gain_exp(&player, &mob, 101, EXP_KILL) == 166);
+    assert(output == "&+CEXP:&+G 166 &+C(Divine Boon +83)&+G \r\n");
     reset_divine();
-    assert(gain_exp_combat_share(&player, &mob, 0.25, 0, EXP_DAMAGE) == 1);
+    // The minimum 1 XP award is doubled like any other.
+    assert(gain_exp_combat_share(&player, &mob, 0.25, 0, EXP_DAMAGE) == 2);
     display_divine_experience(&player);
-    assert(output.empty()); // Positive base that rounds away earns no notice.
+    assert(output.find("Divine Boon:&+G +1 combat EXP") != std::string::npos);
     reset_divine();
     player.player.level = MINLVLIMMORTAL;
     assert(gain_exp(&player, &mob, 100, EXP_KILL) == 0);
