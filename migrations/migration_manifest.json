@@ -808,6 +808,16 @@
       "compatibility": "mysql8-mariadb10",
       "apply_checksum": "fb3320f91cf4da01aca8cee53f0e74e04aad7a623f7af1e50c1abbd4bc77d008",
       "verify_checksum": "b9680f834549eb7bd7e21dda7e83f8606d9af867eee2317216b5d23c3a1b6c71"
+    },
+    {
+      "id": "0063_racewar_analytics_facts",
+      "sequence": 64,
+      "description": "Racewar analytics: outcome faction snapshots plus sinking/cargo/XP/score tables",
+      "apply": "immutable/0063_racewar_analytics_facts.sql",
+      "verify": "immutable/0063_racewar_analytics_facts.sh",
+      "compatibility": "mysql8-mariadb10",
+      "apply_checksum": "e12e8ccbfef07df6f4f27df6229150b48018f98518150279d441056a193cf35e",
+      "verify_checksum": "c98f55fb25e842c10a92e8f8ddacd14dbfbdb3ee7a9a7b8f2e09b923a314ed6b"
     }
   ],
   "engine_verifiers": [

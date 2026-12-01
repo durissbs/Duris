@@ -1,5 +1,16 @@
 # Immutable Migration Ledger
 
+## Racewar analytics facts (0063)
+
+`0063_racewar_analytics_facts` supports Phase 1 of
+[adaptive racewar analytics](../operations/ADAPTIVE_RACEWAR_ANALYTICS.md). It adds
+`racewar` and `level` (0 = unknown) to `combat_outcome_participant`,
+`zone_touch_outcome_participant` and `session_audit_outcome`, `epic_base` to
+`combat_outcome_participant` and `difficulty` to `zone_touch_outcome`, so each outcome
+keeps the faction and level it committed with. It creates `ship_sink_event`,
+`cargo_trade`, `xp_gain_hour` and `racewar_score`. All additions are guarded and re-run
+safely; existing rows are not rewritten. Apply it before starting the new server.
+
 ## Why a character last left (0062)
 
 `0062_player_save_intent` adds `player_data.save_intent TINYINT UNSIGNED NOT NULL
