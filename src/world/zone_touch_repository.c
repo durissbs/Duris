@@ -89,26 +89,36 @@ bool zone_touch_repository_execute(MYSQL *connection, const critical_command &co
 			     std::to_string(result->group_size) + "," +
 			     std::to_string(result->epic_value) + "," +
 			     std::to_string(result->alignment_delta) + ")") ||
-	    !execute(
-		    connection,
-		    "INSERT INTO zone_touch_outcome(operation_id,zone_number,toucher_pid,boot_time,"
-		    "touched_at,group_size,epic_value,alignment_delta,reset_requested) VALUES(UNHEX('" +
-			    operation + "')," + std::to_string(result->zone_number) + "," +
-			    std::to_string(result->toucher_pid) + "," +
-			    std::to_string(result->boot_time) + "," +
-			    std::to_string(result->touched_at) + "," +
-			    std::to_string(result->group_size) + "," +
-			    std::to_string(result->epic_value) + "," +
-			    std::to_string(result->alignment_delta) + "," +
-			    std::to_string(result->reset_requested) + ")"))
+	    !execute(connection,
+		     "INSERT INTO zone_touch_outcome(operation_id,zone_number,toucher_pid,boot_time,"
+		     "touched_at,group_size,epic_value,alignment_delta,reset_requested,difficulty) "
+		     "VALUES(UNHEX('" +
+			     operation + "')," + std::to_string(result->zone_number) + "," +
+			     std::to_string(result->toucher_pid) + "," +
+			     std::to_string(result->boot_time) + "," +
+			     std::to_string(result->touched_at) + "," +
+			     std::to_string(result->group_size) + "," +
+			     std::to_string(result->epic_value) + "," +
+			     std::to_string(result->alignment_delta) + "," +
+			     std::to_string(result->reset_requested) + "," +
+			     // The zone's difficulty as configured when the touch commits.
+			     "(SELECT COALESCE(MAX(difficulty),0) FROM zones WHERE number=" +
+			     std::to_string(result->zone_number) + "))"))
 		return false;
+	// Each participant keeps the faction and level saved for them when the touch commits.
 	for (size_t index = 0; index < result->group_size; ++index)
-		if (!execute(connection, "INSERT INTO zone_touch_outcome_participant(operation_id,"
-					 "participant_index,pid,epic_value) VALUES(UNHEX('" +
-						 operation + "')," + std::to_string(index) + "," +
-						 std::to_string(result->participant_pids[index]) +
-						 "," + std::to_string(result->epic_value) + ")"))
+	{
+		const std::string pid = std::to_string(result->participant_pids[index]);
+		if (!execute(connection,
+			     "INSERT INTO zone_touch_outcome_participant(operation_id,"
+			     "participant_index,pid,epic_value,racewar,level) SELECT UNHEX('" +
+				     operation + "')," + std::to_string(index) + "," + pid + "," +
+				     std::to_string(result->epic_value) +
+				     ",COALESCE(MAX(racewar),0),COALESCE(MAX(level),0) FROM player_data "
+				     "WHERE pid=" +
+				     pid))
 			return false;
+	}
 	*mutation_applied = true;
 	return true;
 }

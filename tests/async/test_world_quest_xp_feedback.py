@@ -179,6 +179,7 @@ bool record_zone_trophy_award(P_char, P_char, int, int) { return false; }
 void mark_player_dirty_components(int, player_component_mask_t) { ++dirty; }
 telemetry_capture_result telemetry_runtime_game_progression(
     P_char, P_desc, telemetry_progression_observation) { return {}; }
+static void tally_racewar_xp(P_char, int64_t, int64_t) {}
 void gmcp_char_vitals(P_char) {}
 void gmcp_quest_status(P_char) {}
 std::string exp_log;

@@ -13276,6 +13276,26 @@ more intricate details will be revealed as they unfold.
 See also: RACES
 
 #
+RACEWAR (Command)
+===========================================================================
+Syntax: racewar
+
+Shows how good and evil compare over the last seven days, as measured by the
+racewar balance trial. Figures update once a day and run a day behind, so
+they give no live picture of the other side.
+
+The overall share weighs zone clears, epics earned, active players, land and
+ship PvP, and cargo trading. Each area shows which side is ahead, or that it
+is even. An area with too little data says so and does not count. Major
+artifacts held are shown alongside but do not count. Immortals are left out,
+and logging in to idle does not count as activity.
+
+This is a trial: it changes nothing in the game, no side gets any bonus, and
+the measures and weights will change as staff and players review the results.
+
+See also: RACEWARS, "RACEWAR CHAT"
+===========================================================================
+#
 RAID (General Information)
 ===========================================================================
 If you are trying to retrieve your corpse/EQ after dying in PvP combat you

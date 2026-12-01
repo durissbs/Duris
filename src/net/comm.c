@@ -2449,6 +2449,8 @@ static void run_recurring_persistence_phase(game_loop_pulse_context &ctx)
 		job_begin_us = loop_monotonic_us();
 		flush_pending_ship_saves();
 		record_job("flush_pending_ship_saves");
+		flush_racewar_xp(false);
+		record_job("flush_racewar_xp");
 		retry_unplaced_ships();
 		record_job("retry_unplaced_ships");
 		locker_async_pulse();
@@ -3120,6 +3122,7 @@ resume_game_loop:
 	// Don't want to save stuff just after we wiped all the tables in SQL.
 	if (!_pwipe)
 	{
+		flush_racewar_xp(true);
 		flush_pending_ship_saves();
 		locker_async_drain(shutdown_writer_remaining_msec(2000));
 

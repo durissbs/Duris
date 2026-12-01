@@ -348,6 +348,12 @@ int main()
 	assert(scalar(db, "SELECT COUNT(*) FROM combat_outcome_participant WHERE operation_id IN "
 			  "(SELECT operation_id FROM combat_outcome WHERE victim_pid=" +
 				  victim + ")") == 2);
+	// Each participant keeps the faction and level the outcome captured.
+	assert(scalar(db, "SELECT racewar*100+level FROM combat_outcome_participant WHERE pid=" +
+				  killer) == 150);
+	assert(scalar(db, "SELECT racewar*100+level FROM combat_outcome_participant WHERE pid=" +
+				  victim) == 250);
+	assert(scalar(db, "SELECT racewar*100+level FROM epic_ledger WHERE pid=" + killer) == 150);
 	assert(scalar(db, "SELECT frags_after FROM combat_frag_ledger WHERE pid=" + killer) == 300);
 	assert(scalar(db, "SELECT frags_after FROM combat_frag_ledger WHERE pid=" + victim) == 200);
 	assert(scalar(db, "SELECT total_frags FROM frag_leaderboard WHERE pid=" + killer) == 300);

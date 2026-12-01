@@ -7142,6 +7142,122 @@
       "exception": "protected_recovery_replay_or_restore_horizon",
       "protected_record": true,
       "dependencies": []
+    },
+    {
+      "id": "database:ship_sink_event",
+      "kind": "database_table",
+      "locator": "ship_sink_event",
+      "data_category": "observational_telemetry",
+      "data_subject_key": "environment_season_subject_id_and_pid",
+      "technical_purpose": "Racewar analytics Phase 1 observation; staff-only faction balance scoring with no gameplay effect; retention and subject processing await policy",
+      "controller_decision": {
+        "status": "pending",
+        "reference": "PENDING-CONTROLLER-DECISION"
+      },
+      "export_rule": {
+        "disposition": "pending",
+        "subject_route": "operation_domain",
+        "decision": {
+          "status": "pending",
+          "reference": "PENDING-SHARED-DISCLOSURE-DECISION"
+        },
+        "excluded_fields": [],
+        "shared_fields": []
+      },
+      "season_action": "retain",
+      "active_retention": "pending_controller_decision",
+      "archive_retention": "pending_controller_decision",
+      "terminal_action": "retain",
+      "exception": "none",
+      "protected_record": false,
+      "dependencies": []
+    },
+    {
+      "id": "database:cargo_trade",
+      "kind": "database_table",
+      "locator": "cargo_trade",
+      "data_category": "observational_telemetry",
+      "data_subject_key": "environment_season_subject_id_and_pid",
+      "technical_purpose": "Racewar analytics Phase 1 observation; staff-only faction balance scoring with no gameplay effect; retention and subject processing await policy",
+      "controller_decision": {
+        "status": "pending",
+        "reference": "PENDING-CONTROLLER-DECISION"
+      },
+      "export_rule": {
+        "disposition": "pending",
+        "subject_route": "operation_domain",
+        "decision": {
+          "status": "pending",
+          "reference": "PENDING-SHARED-DISCLOSURE-DECISION"
+        },
+        "excluded_fields": [],
+        "shared_fields": []
+      },
+      "season_action": "retain",
+      "active_retention": "pending_controller_decision",
+      "archive_retention": "pending_controller_decision",
+      "terminal_action": "retain",
+      "exception": "none",
+      "protected_record": false,
+      "dependencies": []
+    },
+    {
+      "id": "database:xp_gain_hour",
+      "kind": "database_table",
+      "locator": "xp_gain_hour",
+      "data_category": "observational_telemetry",
+      "data_subject_key": "environment_season_subject_id_and_pid",
+      "technical_purpose": "Racewar analytics Phase 1 observation; staff-only faction balance scoring with no gameplay effect; retention and subject processing await policy",
+      "controller_decision": {
+        "status": "pending",
+        "reference": "PENDING-CONTROLLER-DECISION"
+      },
+      "export_rule": {
+        "disposition": "pending",
+        "subject_route": "operation_domain",
+        "decision": {
+          "status": "pending",
+          "reference": "PENDING-SHARED-DISCLOSURE-DECISION"
+        },
+        "excluded_fields": [],
+        "shared_fields": []
+      },
+      "season_action": "retain",
+      "active_retention": "pending_controller_decision",
+      "archive_retention": "pending_controller_decision",
+      "terminal_action": "retain",
+      "exception": "none",
+      "protected_record": false,
+      "dependencies": []
+    },
+    {
+      "id": "database:racewar_score",
+      "kind": "database_table",
+      "locator": "racewar_score",
+      "data_category": "observational_telemetry",
+      "data_subject_key": "environment_season_configuration_or_aggregate",
+      "technical_purpose": "Racewar analytics Phase 1 observation; staff-only faction balance scoring with no gameplay effect; retention and subject processing await policy",
+      "controller_decision": {
+        "status": "pending",
+        "reference": "PENDING-CONTROLLER-DECISION"
+      },
+      "export_rule": {
+        "disposition": "pending",
+        "subject_route": "aggregate",
+        "decision": {
+          "status": "pending",
+          "reference": "PENDING-SHARED-DISCLOSURE-DECISION"
+        },
+        "excluded_fields": [],
+        "shared_fields": []
+      },
+      "season_action": "retain",
+      "active_retention": "pending_controller_decision",
+      "archive_retention": "pending_controller_decision",
+      "terminal_action": "retain",
+      "exception": "protected_reconciliation_or_replay_horizon",
+      "protected_record": true,
+      "dependencies": []
     }
   ]
 }

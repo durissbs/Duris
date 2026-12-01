@@ -22,7 +22,7 @@ constexpr const char *RUNTIME_BASELINE_ID = "duris-schema-2026-08-27-session11";
 constexpr const char *RUNTIME_BASELINE_FINGERPRINT =
 	"db13d7a42bf82bcbd32bac8d83224913c755fefd000ade6d4e798b1bd4f494dd";
 constexpr unsigned RUNTIME_BASELINE_TABLE_COUNT = 170;
-constexpr unsigned RUNTIME_CURRENT_TABLE_COUNT = 201;
+constexpr unsigned RUNTIME_CURRENT_TABLE_COUNT = 205;
 constexpr const char *RUNTIME_TABLE_SQL_LIST =
 	"'account_banks','account_bound_reward_pwipe_state','account_bound_reward_summons',"
 	"'account_bound_rewards','account_characters','account_erasure_evidence',"
@@ -34,16 +34,17 @@ constexpr const char *RUNTIME_TABLE_SQL_LIST =
 	"'artifacts_mortal','associations','auction_bid_history','auction_item_custody',"
 	"'auction_item_pickups','auction_ledger','auction_money_pickups',"
 	"'auction_reconciliation_quarantine','auctions','boon_reward_outcome',"
-	"'boon_reward_outcome_entry','boons','boons_progress','boons_shop','categories','changes',"
-	"'classes','collector_catalog_state','collector_deaths','collector_ledger','collector_listings',"
-	"'collector_reconciliation_quarantine','combat_frag_baseline','combat_frag_ledger',"
-	"'combat_outcome','combat_outcome_participant','corpse_catalog_state','corpse_item_affects',"
-	"'corpse_item_extra_descr','corpse_items','corpses','critical_operation_inbox','critical_outbox',"
-	"'critical_outbox_delivery_dedupe','critical_test_state','ctf_data','currency_bank_baseline',"
-	"'currency_ledger','currency_wallet_baseline','divine_boon_state','divine_trade_state','epic_balance_baseline','epic_bonus','epic_gain',"
-	"'epic_ledger','epic_stone_claim','eq_drop','frag_leaderboard','guild_members',"
-	"'guild_outcome_ledger','guild_ranks','guild_transactions','guildhall_rooms','guildhalls',"
-	"'guilds','ip_info','item_current_owner','item_owner_audit','item_owner_revision',"
+	"'boon_reward_outcome_entry','boons','boons_progress','boons_shop','cargo_trade','categories',"
+	"'changes','classes','collector_catalog_state','collector_deaths','collector_ledger',"
+	"'collector_listings','collector_reconciliation_quarantine','combat_frag_baseline',"
+	"'combat_frag_ledger','combat_outcome','combat_outcome_participant','corpse_catalog_state',"
+	"'corpse_item_affects','corpse_item_extra_descr','corpse_items','corpses',"
+	"'critical_operation_inbox','critical_outbox','critical_outbox_delivery_dedupe',"
+	"'critical_test_state','ctf_data','currency_bank_baseline','currency_ledger',"
+	"'currency_wallet_baseline','divine_boon_state','divine_trade_state','epic_balance_baseline',"
+	"'epic_bonus','epic_gain','epic_ledger','epic_stone_claim','eq_drop','frag_leaderboard',"
+	"'guild_members','guild_outcome_ledger','guild_ranks','guild_transactions','guildhall_rooms',"
+	"'guildhalls','guilds','ip_info','item_current_owner','item_owner_audit','item_owner_revision',"
 	"'item_ownership_baseline','item_ownership_ledger','item_ownership_quarantine',"
 	"'item_uid_allocator','items','kingdom_garrison','kingdom_land','kingdom_realms','level_cap',"
 	"'lifecycle_archive_batches','lifecycle_archive_evidence','lifecycle_archive_jobs',"
@@ -60,22 +61,22 @@ constexpr const char *RUNTIME_TABLE_SQL_LIST =
 	"'player_pet_items','player_pets','player_recipes','player_shapechanges','player_skills',"
 	"'player_spellbooks','player_timers','player_undead_slots','player_witnesses','poll_options',"
 	"'poll_votes','polls','prepstatement_duris_sql','private_chest_log','private_chests','progress',"
-	"'quest_trophy','races','racewar_stat_mods','saved_item_affects','saved_item_extra_descr',"
-	"'saved_item_recovery_handoff','saved_items','season_reset_state','server_reboots',"
-	"'session_audit_outcome','ship_armor','ship_cargo_market_mods','ship_cargo_prices','ship_crew',"
-	"'ship_slots','ships','shop_trophy','shopkeeper_affects','shopkeeper_item_affects',"
-	"'shopkeeper_item_extra_descr','shopkeeper_items','shopkeepers','siege_item_affects',"
-	"'siege_item_extra_descr','siege_items','statistics','telemetry_cohort_day',"
-	"'telemetry_cohort_member','telemetry_config','telemetry_interval','telemetry_player_day',"
-	"'telemetry_quarantine','telemetry_reward_projection','telemetry_reward_projection_state',"
-	"'telemetry_rollup_session','telemetry_rollup_state','telemetry_session','timers','towns',"
-	"'world_quest_accomplished','zone_story_quest_state','zone_story_quest_state_part',"
-	"'zone_touch_outcome',"
+	"'quest_trophy','races','racewar_score','racewar_stat_mods','saved_item_affects',"
+	"'saved_item_extra_descr','saved_item_recovery_handoff','saved_items','season_reset_state',"
+	"'server_reboots','session_audit_outcome','ship_armor','ship_cargo_market_mods',"
+	"'ship_cargo_prices','ship_crew','ship_sink_event','ship_slots','ships','shop_trophy',"
+	"'shopkeeper_affects','shopkeeper_item_affects','shopkeeper_item_extra_descr','shopkeeper_items',"
+	"'shopkeepers','siege_item_affects','siege_item_extra_descr','siege_items','statistics',"
+	"'telemetry_cohort_day','telemetry_cohort_member','telemetry_config','telemetry_interval',"
+	"'telemetry_player_day','telemetry_quarantine','telemetry_reward_projection',"
+	"'telemetry_reward_projection_state','telemetry_rollup_session','telemetry_rollup_state',"
+	"'telemetry_session','timers','towns','world_quest_accomplished','xp_gain_hour',"
+	"'zone_story_quest_state','zone_story_quest_state_part','zone_touch_outcome',"
 	"'zone_touch_outcome_participant','zone_touches','zone_trophy','zones'";
 constexpr const char *RUNTIME_MYSQL8_METADATA_FINGERPRINT =
-	"3a77fbbee7824d90c85c089fa93077c5fc2a221a8dae082c6536e222d6bc5639";
+	"abdfe5cb699bba15c3b6561f847264eb865737a90451862bc3be162aece1431a";
 constexpr const char *RUNTIME_MARIADB10_11_METADATA_FINGERPRINT =
-	"3ac51db6e54135436b37e7e4485b8e003fca204035186535f23ff825630ad9a0";
+	"dcba64e0a32ab77d2754f7178090b5d0078528939f63bf57af2890a626a9c63b";
 /* Includes the six telemetry stores introduced by migration 0014, the two
  * rollup stores introduced by migration 0017, the five Collector authority
  * stores introduced by migration 0018, corpse catalog authority introduced by
@@ -114,15 +115,16 @@ constexpr const char *RUNTIME_MARIADB10_11_METADATA_FINGERPRINT =
  * Migration 0060 adds permanent per-instance item fields.
  * Migration 0061 stores the zone-story quest state across rows.
  * Migration 0062 remembers why a character last left the game.
+ * Migration 0063 keeps outcome factions and adds the racewar analytics tables.
  * Fingerprints are measured on MySQL 8 and MariaDB 10.11. */
-constexpr const char *RUNTIME_MIGRATION_HEAD_ID = "0062_player_save_intent";
-constexpr unsigned RUNTIME_MIGRATION_HEAD_SEQUENCE = 63;
+constexpr const char *RUNTIME_MIGRATION_HEAD_ID = "0063_racewar_analytics_facts";
+constexpr unsigned RUNTIME_MIGRATION_HEAD_SEQUENCE = 64;
 constexpr const char *RUNTIME_MIGRATION_APPLY_CHECKSUM =
-	"fb3320f91cf4da01aca8cee53f0e74e04aad7a623f7af1e50c1abbd4bc77d008";
+	"9a3427d054e2de890331c5c68ef714e2d84f670906090b8e1a3c36ce46de93fe";
 constexpr const char *RUNTIME_MIGRATION_VERIFY_CHECKSUM =
-	"b9680f834549eb7bd7e21dda7e83f8606d9af867eee2317216b5d23c3a1b6c71";
+	"08f03f174b2e5739fab3952db8ea8e56c5876f81f11ee8b011c242c4e73de578";
 constexpr const char *RUNTIME_MIGRATION_HISTORY_CHECKSUM =
-	"48ddb8cedceeb6f205eb4745eafc52cd0074b7f4944877435d4a3403fabe8e67";
+	"6b582dbcfc524c0e7ab7f91fe5b778be38ceb158dc63dab24defbf7fb09ca336";
 constexpr const char *LOOKUP_DATASET_NAME = "race_class";
 constexpr unsigned LOOKUP_DATASET_VERSION = 1;
 constexpr const char *RUNTIME_DB_CHARACTER_SET = "utf8mb4";
