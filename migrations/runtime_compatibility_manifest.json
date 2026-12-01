@@ -12,9 +12,9 @@
   "migration_head": {
     "id": "0063_racewar_analytics_facts",
     "sequence": 64,
-    "apply_checksum": "e12e8ccbfef07df6f4f27df6229150b48018f98518150279d441056a193cf35e",
+    "apply_checksum": "9cbeeeecc3a90541c2fc44de01d3bee179f1883e3bf9c9558eeb3b38b13e235d",
     "verify_checksum": "c98f55fb25e842c10a92e8f8ddacd14dbfbdb3ee7a9a7b8f2e09b923a314ed6b",
-    "history_checksum": "a93b599b162e3a635c131d3f41cce70750afefd4e755a8bcd7deaf12104c4d93"
+    "history_checksum": "16fed10de4e6b49f306fec21950be87e84999d3fe53d0beca09c79e66a787a70"
   },
   "connection": {
     "character_set": "utf8mb4",

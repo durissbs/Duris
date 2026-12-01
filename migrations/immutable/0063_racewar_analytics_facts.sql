@@ -2,8 +2,11 @@
 -- when it committed, record ship sinkings, cargo trades and hourly XP, and hold
 -- the hourly faction score. Observation only: nothing here feeds gameplay.
 -- Existing rows get 0 (unknown). Each ALTER adds its columns in one statement,
--- so the guard on its first column makes the step re-runnable.
-SET @racewar_sql = IF(EXISTS(
+-- so the guard on its first column makes the step re-runnable; a table that does
+-- not exist (partial test schemas) is left alone.
+SET @racewar_sql = IF(NOT EXISTS(
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema=DATABASE() AND table_name='combat_outcome_participant') OR EXISTS(
     SELECT 1 FROM information_schema.columns
     WHERE table_schema=DATABASE() AND table_name='combat_outcome_participant'
       AND column_name='racewar'),
@@ -16,7 +19,9 @@ PREPARE racewar_stmt FROM @racewar_sql;
 EXECUTE racewar_stmt;
 DEALLOCATE PREPARE racewar_stmt;
 
-SET @racewar_sql = IF(EXISTS(
+SET @racewar_sql = IF(NOT EXISTS(
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema=DATABASE() AND table_name='zone_touch_outcome') OR EXISTS(
     SELECT 1 FROM information_schema.columns
     WHERE table_schema=DATABASE() AND table_name='zone_touch_outcome'
       AND column_name='difficulty'),
@@ -26,7 +31,9 @@ PREPARE racewar_stmt FROM @racewar_sql;
 EXECUTE racewar_stmt;
 DEALLOCATE PREPARE racewar_stmt;
 
-SET @racewar_sql = IF(EXISTS(
+SET @racewar_sql = IF(NOT EXISTS(
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema=DATABASE() AND table_name='zone_touch_outcome_participant') OR EXISTS(
     SELECT 1 FROM information_schema.columns
     WHERE table_schema=DATABASE() AND table_name='zone_touch_outcome_participant'
       AND column_name='racewar'),
@@ -38,7 +45,9 @@ PREPARE racewar_stmt FROM @racewar_sql;
 EXECUTE racewar_stmt;
 DEALLOCATE PREPARE racewar_stmt;
 
-SET @racewar_sql = IF(EXISTS(
+SET @racewar_sql = IF(NOT EXISTS(
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema=DATABASE() AND table_name='session_audit_outcome') OR EXISTS(
     SELECT 1 FROM information_schema.columns
     WHERE table_schema=DATABASE() AND table_name='session_audit_outcome'
       AND column_name='racewar'),

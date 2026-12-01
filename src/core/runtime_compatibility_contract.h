@@ -120,11 +120,11 @@ constexpr const char *RUNTIME_MARIADB10_11_METADATA_FINGERPRINT =
 constexpr const char *RUNTIME_MIGRATION_HEAD_ID = "0063_racewar_analytics_facts";
 constexpr unsigned RUNTIME_MIGRATION_HEAD_SEQUENCE = 64;
 constexpr const char *RUNTIME_MIGRATION_APPLY_CHECKSUM =
-	"e12e8ccbfef07df6f4f27df6229150b48018f98518150279d441056a193cf35e";
+	"9cbeeeecc3a90541c2fc44de01d3bee179f1883e3bf9c9558eeb3b38b13e235d";
 constexpr const char *RUNTIME_MIGRATION_VERIFY_CHECKSUM =
 	"c98f55fb25e842c10a92e8f8ddacd14dbfbdb3ee7a9a7b8f2e09b923a314ed6b";
 constexpr const char *RUNTIME_MIGRATION_HISTORY_CHECKSUM =
-	"a93b599b162e3a635c131d3f41cce70750afefd4e755a8bcd7deaf12104c4d93";
+	"16fed10de4e6b49f306fec21950be87e84999d3fe53d0beca09c79e66a787a70";
 constexpr const char *LOOKUP_DATASET_NAME = "race_class";
 constexpr unsigned LOOKUP_DATASET_VERSION = 1;
 constexpr const char *RUNTIME_DB_CHARACTER_SET = "utf8mb4";
