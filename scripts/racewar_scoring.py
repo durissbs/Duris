@@ -7,8 +7,8 @@ source coverage and serialize/persist recommendation updates atomically.
 from dataclasses import dataclass
 from fractions import Fraction
 
-DOMAINS = ("land_pvp", "zones", "population", "naval_pvp", "cargo", "progression")
-DEFAULT_WEIGHTS = (30, 25, 20, 8, 7, 10)
+DOMAINS = ("land_pvp", "zones", "epics", "population", "naval_pvp", "cargo")
+DEFAULT_WEIGHTS = (15, 25, 25, 20, 8, 7)
 
 
 @dataclass(frozen=True)

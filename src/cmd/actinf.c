@@ -13,6 +13,7 @@
 #include "sql/sql_async.h"
 #include <algorithm>
 #include <cjson/cJSON.h>
+#include <cmath>
 #include <cerrno>
 #include <ctype.h>
 #include <fnmatch.h>
@@ -4730,15 +4731,99 @@ static void show_world_racewar(P_char ch)
 					cJSON_GetNumberValue(cJSON_GetObjectItem(domain, "good"));
 				const double e =
 					cJSON_GetNumberValue(cJSON_GetObjectItem(domain, "evil"));
+				if (cJSON_IsFalse(cJSON_GetObjectItem(domain, "scored")))
+				{
+					send_to_char_f(
+						actor,
+						"%-14s Good %.0f, Evil %.0f held (not scored)\r\n",
+						domain->string, g, e);
+					continue;
+				}
 				const double samples = cJSON_GetNumberValue(
 					cJSON_GetObjectItem(domain, "samples"));
+				const bool valid =
+					cJSON_IsTrue(cJSON_GetObjectItem(domain, "valid"));
 				if (g + e > 0)
-					send_to_char_f(actor, "%-14s %9.1f%%  %7.0f\r\n",
-						       domain->string, 100.0 * g / (g + e),
-						       samples);
+					send_to_char_f(actor, "%-14s %9.1f%%  %7.0f%s\r\n",
+						       domain->string, 100.0 * g / (g + e), samples,
+						       valid ? "" : "  (too little data)");
 				else
 					send_to_char_f(actor, "%-14s %10s  %7.0f\r\n",
 						       domain->string, "no data", samples);
+			}
+			cJSON_Delete(domains);
+		});
+}
+
+// Racewar analytics Phase 1, public view: yesterday's seven-day score, updated once a
+// day and a day behind so it gives no live intelligence. Each area shows only who is
+// ahead, and areas with too little data are hidden. No tiers: nothing is applied yet.
+void do_racewar(P_char ch, char * /*argument*/, int /*cmd*/)
+{
+	if (IS_NPC(ch))
+		return;
+	sql_read_for(
+		ch,
+		"SELECT DATE_FORMAT(hour_start,'%Y-%m-%d'),available,good_score,domains "
+		"FROM racewar_score WHERE hour_start=DATE_SUB(UTC_DATE(),INTERVAL 1 HOUR) "
+		"ORDER BY season_epoch DESC LIMIT 1",
+		[](P_char actor, const sql_rows &rows)
+		{
+			send_to_char(
+				"&+WRacewar balance trial&n: observation only. No bonuses, nothing "
+				"changes in game, and the formula will change.\r\n",
+				actor);
+			if (rows.empty())
+			{
+				send_to_char("No daily figures yet.\r\n", actor);
+				return;
+			}
+			const sql_row &row = rows.front();
+			send_to_char_f(actor,
+				       "Seven days to the end of %s UTC (updated daily):\r\n",
+				       row[0]);
+			if (!row[1] || !atoi(row[1]) || !row[2])
+				send_to_char("Overall: not enough data yet.\r\n", actor);
+			else
+			{
+				const long good = lround(atof(row[2]));
+				send_to_char_f(actor, "Overall: Good %ld%%, Evil %ld%%\r\n", good,
+					       100 - good);
+			}
+			cJSON *domains = row[3] ? cJSON_Parse(row[3]) : nullptr;
+			if (!domains)
+				return;
+			static const char *const areas[][2] = {
+				{ "zones", "Zone clears" },	    { "epics", "Epics earned" },
+				{ "population", "Active players" }, { "land_pvp", "Land PvP" },
+				{ "naval_pvp", "Ship PvP" },	    { "cargo", "Cargo trading" },
+				{ "artifacts", "Major artifacts" },
+			};
+			for (const auto &[key, label] : areas)
+			{
+				const cJSON *area = cJSON_GetObjectItem(domains, key);
+				if (!area)
+					continue;
+				const double g =
+					cJSON_GetNumberValue(cJSON_GetObjectItem(area, "good"));
+				const double e =
+					cJSON_GetNumberValue(cJSON_GetObjectItem(area, "evil"));
+				const bool scored =
+					!cJSON_IsFalse(cJSON_GetObjectItem(area, "scored"));
+				const char *standing = "not enough data";
+				if ((scored ? cJSON_IsTrue(cJSON_GetObjectItem(area, "valid")) :
+					      true) &&
+				    g + e > 0)
+				{
+					const double good_share = 100.0 * g / (g + e);
+					standing = good_share >= 55 ? "Good ahead" :
+						   good_share <= 45 ? "Evil ahead" :
+								      "even";
+				}
+				else if (!scored)
+					standing = "none held";
+				send_to_char_f(actor, "  %-16s %s%s\r\n", label, standing,
+					       scored ? "" : " (not scored)");
 			}
 			cJSON_Delete(domains);
 		});

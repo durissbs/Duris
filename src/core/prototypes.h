@@ -232,6 +232,7 @@ void do_who(P_char, char *, int);
 void do_wizhelp(P_char, char *, int);
 void do_wizlist(P_char, char *, int);
 void do_world(P_char, char *, int);
+void do_racewar(P_char, char *, int);
 void list_char_to_char(P_char, P_char, int);
 void list_char_to_char(P_char, P_char, int, const OutputContext &);
 void list_obj_to_char(P_obj, P_char, int, bool);

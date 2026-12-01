@@ -816,8 +816,8 @@
       "apply": "immutable/0063_racewar_analytics_facts.sql",
       "verify": "immutable/0063_racewar_analytics_facts.sh",
       "compatibility": "mysql8-mariadb10",
-      "apply_checksum": "9cbeeeecc3a90541c2fc44de01d3bee179f1883e3bf9c9558eeb3b38b13e235d",
-      "verify_checksum": "c98f55fb25e842c10a92e8f8ddacd14dbfbdb3ee7a9a7b8f2e09b923a314ed6b"
+      "apply_checksum": "9a3427d054e2de890331c5c68ef714e2d84f670906090b8e1a3c36ce46de93fe",
+      "verify_checksum": "08f03f174b2e5739fab3952db8ea8e56c5876f81f11ee8b011c242c4e73de578"
     }
   ],
   "engine_verifiers": [

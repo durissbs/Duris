@@ -1,5 +1,5 @@
--- Racewar analytics Phase 1: keep each outcome's faction and level as they were
--- when it committed, record ship sinkings, cargo trades and hourly XP, and hold
+-- Racewar analytics Phase 1: keep each outcome's and epic award's faction and level
+-- as they were when it committed, record ship sinkings, cargo trades and hourly XP, and hold
 -- the hourly faction score. Observation only: nothing here feeds gameplay.
 -- Existing rows get 0 (unknown). Each ALTER adds its columns in one statement,
 -- so the guard on its first column makes the step re-runnable; a table that does
@@ -53,6 +53,20 @@ SET @racewar_sql = IF(NOT EXISTS(
       AND column_name='racewar'),
     'SELECT 1',
     'ALTER TABLE session_audit_outcome
+       ADD COLUMN racewar TINYINT UNSIGNED NOT NULL DEFAULT 0,
+       ADD COLUMN level SMALLINT UNSIGNED NOT NULL DEFAULT 0');
+PREPARE racewar_stmt FROM @racewar_sql;
+EXECUTE racewar_stmt;
+DEALLOCATE PREPARE racewar_stmt;
+
+SET @racewar_sql = IF(NOT EXISTS(
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema=DATABASE() AND table_name='epic_ledger') OR EXISTS(
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema=DATABASE() AND table_name='epic_ledger'
+      AND column_name='racewar'),
+    'SELECT 1',
+    'ALTER TABLE epic_ledger
        ADD COLUMN racewar TINYINT UNSIGNED NOT NULL DEFAULT 0,
        ADD COLUMN level SMALLINT UNSIGNED NOT NULL DEFAULT 0');
 PREPARE racewar_stmt FROM @racewar_sql;

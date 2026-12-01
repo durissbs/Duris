@@ -74,9 +74,9 @@ constexpr const char *RUNTIME_TABLE_SQL_LIST =
 	"'zone_story_quest_state','zone_story_quest_state_part','zone_touch_outcome',"
 	"'zone_touch_outcome_participant','zone_touches','zone_trophy','zones'";
 constexpr const char *RUNTIME_MYSQL8_METADATA_FINGERPRINT =
-	"1bdf4a39ea07a9ec1b5f412eb15c74ad99f458dff60d8548dff49d3d7fb53191";
+	"abdfe5cb699bba15c3b6561f847264eb865737a90451862bc3be162aece1431a";
 constexpr const char *RUNTIME_MARIADB10_11_METADATA_FINGERPRINT =
-	"0503898fe3b623668a1ea0af27cab43f22207306e5a5d36ef71ff4646cf3519f";
+	"dcba64e0a32ab77d2754f7178090b5d0078528939f63bf57af2890a626a9c63b";
 /* Includes the six telemetry stores introduced by migration 0014, the two
  * rollup stores introduced by migration 0017, the five Collector authority
  * stores introduced by migration 0018, corpse catalog authority introduced by
@@ -120,11 +120,11 @@ constexpr const char *RUNTIME_MARIADB10_11_METADATA_FINGERPRINT =
 constexpr const char *RUNTIME_MIGRATION_HEAD_ID = "0063_racewar_analytics_facts";
 constexpr unsigned RUNTIME_MIGRATION_HEAD_SEQUENCE = 64;
 constexpr const char *RUNTIME_MIGRATION_APPLY_CHECKSUM =
-	"9cbeeeecc3a90541c2fc44de01d3bee179f1883e3bf9c9558eeb3b38b13e235d";
+	"9a3427d054e2de890331c5c68ef714e2d84f670906090b8e1a3c36ce46de93fe";
 constexpr const char *RUNTIME_MIGRATION_VERIFY_CHECKSUM =
-	"c98f55fb25e842c10a92e8f8ddacd14dbfbdb3ee7a9a7b8f2e09b923a314ed6b";
+	"08f03f174b2e5739fab3952db8ea8e56c5876f81f11ee8b011c242c4e73de578";
 constexpr const char *RUNTIME_MIGRATION_HISTORY_CHECKSUM =
-	"16fed10de4e6b49f306fec21950be87e84999d3fe53d0beca09c79e66a787a70";
+	"6b582dbcfc524c0e7ab7f91fe5b778be38ceb158dc63dab24defbf7fb09ca336";
 constexpr const char *LOOKUP_DATASET_NAME = "race_class";
 constexpr unsigned LOOKUP_DATASET_VERSION = 1;
 constexpr const char *RUNTIME_DB_CHARACTER_SET = "utf8mb4";

@@ -1,7 +1,8 @@
 # Adaptive racewar analytics — Phase 1 source audit
 
 Status: audit of `master` at `7b0c68a`, done for the first implementation gate in
-[ADAPTIVE_RACEWAR_ANALYTICS.md](ADAPTIVE_RACEWAR_ANALYTICS.md). Nothing here changes
+[ADAPTIVE_RACEWAR_ANALYTICS.md](ADAPTIVE_RACEWAR_ANALYTICS.md). The weights below were
+revised after community discussion; see its "Phase 1 as built". Nothing here changes
 gameplay or schema.
 
 ## Delivery plan this audit serves

@@ -353,6 +353,7 @@ int main()
 				  killer) == 150);
 	assert(scalar(db, "SELECT racewar*100+level FROM combat_outcome_participant WHERE pid=" +
 				  victim) == 250);
+	assert(scalar(db, "SELECT racewar*100+level FROM epic_ledger WHERE pid=" + killer) == 150);
 	assert(scalar(db, "SELECT frags_after FROM combat_frag_ledger WHERE pid=" + killer) == 300);
 	assert(scalar(db, "SELECT frags_after FROM combat_frag_ledger WHERE pid=" + victim) == 200);
 	assert(scalar(db, "SELECT total_frags FROM frag_leaderboard WHERE pid=" + killer) == 300);

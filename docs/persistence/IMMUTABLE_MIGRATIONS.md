@@ -5,7 +5,7 @@
 `0063_racewar_analytics_facts` supports Phase 1 of
 [adaptive racewar analytics](../operations/ADAPTIVE_RACEWAR_ANALYTICS.md). It adds
 `racewar` and `level` (0 = unknown) to `combat_outcome_participant`,
-`zone_touch_outcome_participant` and `session_audit_outcome`, `epic_base` to
+`zone_touch_outcome_participant`, `session_audit_outcome` and `epic_ledger`, `epic_base` to
 `combat_outcome_participant` and `difficulty` to `zone_touch_outcome`, so each outcome
 keeps the faction and level it committed with. It creates `ship_sink_event`,
 `cargo_trade`, `xp_gain_hour` and `racewar_score`. All additions are guarded and re-run

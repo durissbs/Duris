@@ -568,9 +568,11 @@ bool execute_epic_state(MYSQL *connection, const critical_command &command,
 		"SELECT balance_after FROM epic_ledger WHERE pid=? AND epic_revision=?";
 	static const char UPDATE_SQL[] =
 		"UPDATE player_data SET epic_revision=? WHERE pid=? AND epic_revision=?";
+	// The award keeps the faction and level saved for the character when it commits.
 	static const char LEDGER_SQL[] =
 		"INSERT INTO epic_ledger(operation_id,pid,delta,balance_after,epic_revision,"
-		"reason_type,reason_id,source_site) VALUES(?,?,?,?,?,?,?,?)";
+		"reason_type,reason_id,source_site,racewar,level) SELECT ?,?,?,?,?,?,?,?,"
+		"COALESCE(MAX(racewar),0),COALESCE(MAX(level),0) FROM player_data WHERE pid=?";
 	if (!result || !result_code || !mutation_applied)
 		return false;
 	epic_command_payload payload = {};
@@ -650,7 +652,7 @@ bool execute_epic_state(MYSQL *connection, const critical_command &command,
 	uint16_t reason = static_cast<uint16_t>(payload.reason);
 	uint16_t source = static_cast<uint16_t>(command.source_site);
 	unsigned long operation_length = command.operation_id.bytes.size();
-	MYSQL_BIND ledger[8] = {};
+	MYSQL_BIND ledger[9] = {};
 	ledger[0].buffer_type = MYSQL_TYPE_BLOB;
 	ledger[0].buffer = const_cast<uint8_t *>(command.operation_id.bytes.data());
 	ledger[0].buffer_length = operation_length;
@@ -671,6 +673,7 @@ bool execute_epic_state(MYSQL *connection, const critical_command &command,
 	ledger[7].buffer_type = MYSQL_TYPE_SHORT;
 	ledger[7].buffer = &source;
 	ledger[7].is_unsigned = true;
+	ledger[8] = pid_binding;
 	if (!prepare(&statement, connection, LEDGER_SQL) ||
 	    mysql_stmt_bind_param(statement, ledger) != 0 || mysql_stmt_execute(statement) != 0)
 		return statement_failure(statement);

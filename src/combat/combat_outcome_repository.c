@@ -357,7 +357,8 @@ bool combat_outcome_repository_execute(MYSQL *connection, const critical_command
 			    !execute(
 				    connection,
 				    "INSERT INTO epic_ledger(operation_id,pid,delta,balance_after,"
-				    "epic_revision,reason_type,reason_id,source_site) VALUES(UNHEX('" +
+				    "epic_revision,reason_type,reason_id,source_site,racewar,level) "
+				    "VALUES(UNHEX('" +
 					    child_hex + "')," + std::to_string(entry.pid) + "," +
 					    std::to_string(entry.epic_delta) + "," +
 					    std::to_string(state.epics) + "," +
@@ -369,7 +370,8 @@ bool combat_outcome_repository_execute(MYSQL *connection, const critical_command
 					    "," + std::to_string(payload.victim_pid) + "," +
 					    std::to_string(static_cast<uint16_t>(
 						    critical_source_site::combat)) +
-					    ")"))
+					    "," + std::to_string(entry.racewar) + "," +
+					    std::to_string(entry.level) + ")"))
 				return false;
 		}
 		const char *role = entry.role == combat_participant_role::victim ? "VICTIM" :

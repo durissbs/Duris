@@ -21,14 +21,14 @@ class ScoringTests(unittest.TestCase):
         data["land_pvp"] = Domain(1, 2, 10, True)
         score = calculate(data)
         self.assertEqual(score.coverage, 92)
-        self.assertEqual(score.good, Fraction(715, 23))
+        self.assertEqual(score.good, Fraction(1405, 46))
         self.assertEqual(score.good + score.evil, 100)
 
     def test_unknown_and_sparse(self):
         data = observations()
         data["naval_pvp"] = Domain(0, 100, 9, True)
         data["cargo"] = Domain(0, 0, 10, True)
-        data["progression"] = Domain(0, 100, 10, False)
+        data["epics"] = Domain(0, 100, 10, False)
         self.assertIsNone(calculate(data).good)
         data = observations()
         data["population"] = Domain(0, 100, 10, False)
@@ -37,7 +37,7 @@ class ScoringTests(unittest.TestCase):
         self.assertIsNone(calculate(observations(0, 0)).good)
 
     def test_invalid_inputs(self):
-        for weights in ((30, 25, 20, 8, 7, 9), (True, 24, 20, 8, 7, 40), (-1, 46, 20, 18, 7, 10),
+        for weights in ((15, 25, 25, 20, 8, 6), (True, 24, 25, 20, 8, 22), (-1, 41, 25, 20, 8, 7),
                         (30, 25, 20, 15, 10)):
             with self.assertRaises(ValueError):
                 calculate(observations(), weights)

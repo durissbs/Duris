@@ -13,11 +13,16 @@ rows the game commits with the faction and level of the time:
   zones        zone_touch_outcome(+participant)  epic stone touches weighted by
                                            difficulty, a group's touch split by
                                            faction, one per zone and side per day
-  population   session_audit_outcome       online account minutes (idle included)
+  epics        epic_ledger                 epics earned (awards, not purchases,
+                                           refunds or staff adjustments)
+  population   active account-hours: hours in which an account gained XP, touched
+               a stone, took part in a kill, traded cargo or earned epics
   naval_pvp    ship_sink_event             sinkings of the other side's player
                                            ships, one per owner pair per day
   cargo        cargo_trade                 gross sale receipts
-  progression  xp_gain_hour                XP before modifiers
+
+Major artifacts held by each side are recorded beside them as a cross-check; they
+are not scored.
 
 Staff (level 57 and above, or flagged staff) and factions other than good (1)
 and evil (2) are left out. Policy, tiers and hysteresis are in racewar_scoring.py.
@@ -30,8 +35,9 @@ Connection settings come only from the environment, as for login_stats_export.py
   RACEWAR_SCORE_DB_USER
   RACEWAR_SCORE_DB_PASSWORD
 
-The account needs SELECT on the fact tables and season_reset_state, and SELECT
-and INSERT on racewar_score; see docs/operations/ADAPTIVE_RACEWAR_ANALYTICS.md.
+The account needs SELECT on the fact tables, season_reset_state, artifacts and a
+few player_data and account_characters columns, and SELECT and INSERT on
+racewar_score; see docs/operations/ADAPTIVE_RACEWAR_ANALYTICS.md.
 """
 
 from __future__ import annotations
@@ -56,12 +62,13 @@ DAY = 24 * HOUR
 WINDOW = 7 * DAY
 LAG = 10 * 60  # let hourly XP flushes and queued writes land first
 MAX_HOURS_PER_RUN = 7 * 24
-SESSION_CAP = 8 * HOUR  # a login with no later event (crash) counts at most this long
 FACTIONS = (1, 2)  # RACEWAR_GOOD, RACEWAR_EVIL
 STAFF_LEVEL = 57  # MINLVLIMMORTAL
 KILLER, VICTIM = 1, 3  # combat_participant_role
-LOGIN, LOGOUT = 1, 2  # session_audit_event
 SALE = 2  # cargo_trade.action
+# epic_reason_type values that are earned, not bought, refunded or adjusted by staff.
+EARNED_EPICS = "1,2,3,4,5,6,7,8,9,10,11,22,23"
+MAJOR_ARTIFACT, ON_PLAYER = 1, 3  # artifacts.type, artifacts.locType
 
 
 def run_sql(sql: str) -> list[list[str]]:
@@ -142,47 +149,42 @@ def zones(start: int, end: int, complete: bool) -> Domain:
     return share(credit[1], credit[2], touches, complete)
 
 
-def online_minutes(events, start: int, end: int) -> tuple[dict[int, Fraction], int]:
-    """events: (pid, when, event, account, racewar, level, staff), ordered by pid then time.
-
-    A login lasts until that character's next event, at most SESSION_CAP. Each
-    account's time on a side is the union of its characters' sessions on that side.
-    """
-    spans: dict[tuple[str, int], list[tuple[int, int]]] = defaultdict(list)
-    for index, (pid, when, event, account, racewar, level, staff) in enumerate(events):
-        if event != LOGIN or account is None or staff or racewar not in FACTIONS or level >= STAFF_LEVEL:
-            continue
-        following = events[index + 1] if index + 1 < len(events) else None
-        stop = when + SESSION_CAP
-        if following and following[0] == pid:
-            stop = min(stop, following[1])
-        begin, finish = max(when, start), min(stop, end)
-        if finish > begin:
-            spans[(account, racewar)].append((begin, finish))
-    minutes = {side: Fraction(0) for side in FACTIONS}
-    for (_account, side), intervals in spans.items():
-        covered, reach = 0, None
-        for begin, finish in sorted(intervals):
-            if reach is None or begin > reach:
-                covered += finish - begin
-                reach = finish
-            elif finish > reach:
-                covered += finish - reach
-                reach = finish
-        minutes[side] += Fraction(covered, 60)
-    return minutes, len({account for account, _side in spans})
+def epics(start: int, end: int, complete: bool) -> Domain:
+    rows = run_sql(
+        "SELECT e.racewar, SUM(e.delta), COUNT(DISTINCT e.pid) FROM epic_ledger e "
+        f"WHERE {between('e.created_at', start, end)} AND {eligible('e')} AND e.delta>0 "
+        f"AND e.reason_type IN ({EARNED_EPICS}) GROUP BY e.racewar")
+    earned = {int(side): (int(amount), int(players)) for side, amount, players in rows}
+    return share(earned.get(1, (0, 0))[0], earned.get(2, (0, 0))[0],
+                 sum(players for _amount, players in earned.values()), complete)
 
 
 def population(start: int, end: int, complete: bool) -> Domain:
+    """Active account-hours: logging in and idling does not count."""
+    hour = "FLOOR(UNIX_TIMESTAMP({})/3600)"
+    sources = " UNION ".join((
+        f"SELECT x.pid, x.racewar, {hour.format('x.hour_start')} h FROM xp_gain_hour x "
+        f"WHERE {between('x.hour_start', start, end)} AND x.racewar IN (1,2) AND x.gains>0",
+        f"SELECT p.pid, p.racewar, {hour.format('o.created_at')} FROM zone_touch_outcome o "
+        "JOIN zone_touch_outcome_participant p ON p.operation_id=o.operation_id "
+        f"WHERE {between('o.created_at', start, end)} AND {eligible('p')}",
+        f"SELECT p.pid, p.racewar, {hour.format('o.created_at')} FROM combat_outcome o "
+        "JOIN combat_outcome_participant p ON p.operation_id=o.operation_id "
+        f"WHERE {between('o.created_at', start, end)} AND {eligible('p')}",
+        f"SELECT c.pid, c.racewar, {hour.format('c.occurred_at')} FROM cargo_trade c "
+        f"WHERE {between('c.occurred_at', start, end)} AND {eligible('c')}",
+        f"SELECT e.pid, e.racewar, {hour.format('e.created_at')} FROM epic_ledger e "
+        f"WHERE {between('e.created_at', start, end)} AND {eligible('e')} AND e.delta>0 "
+        f"AND e.reason_type IN ({EARNED_EPICS})",
+    ))
     rows = run_sql(
-        "SELECT pid, UNIX_TIMESTAMP(occurred_at), event_type, LOWER(NULLIF(account_name,'')), "
-        "racewar, level, COALESCE(is_staff,0) FROM session_audit_outcome "
-        f"WHERE {between('occurred_at', start - SESSION_CAP, end)} ORDER BY pid, occurred_at, operation_id")
-    events = [(int(pid), int(when), int(event), None if account == "NULL" else account,
-               int(racewar), int(level), int(staff))
-              for pid, when, event, account, racewar, level, staff in rows]
-    minutes, accounts = online_minutes(events, start, end)
-    return share(minutes[1], minutes[2], accounts, complete)
+        "SELECT a.racewar, COUNT(DISTINCT a.account, a.h), COUNT(DISTINCT a.account) FROM ("
+        "SELECT u.racewar, u.h, COALESCE((SELECT LOWER(MAX(c.account_name)) FROM account_characters c "
+        "WHERE c.pid=u.pid), CONCAT('pid:', u.pid)) account "
+        f"FROM ({sources}) u) a GROUP BY a.racewar")
+    active = {int(side): (int(hours), int(accounts)) for side, hours, accounts in rows}
+    return share(active.get(1, (0, 0))[0], active.get(2, (0, 0))[0],
+                 sum(accounts for _hours, accounts in active.values()), complete)
 
 
 def naval_pvp(start: int, end: int, complete: bool) -> Domain:
@@ -205,18 +207,19 @@ def cargo(start: int, end: int, complete: bool) -> Domain:
                  sum(count for _amount, count in receipts.values()), complete)
 
 
-def progression(start: int, end: int, complete: bool) -> Domain:
-    rows = run_sql(
-        "SELECT racewar, SUM(GREATEST(requested_xp,0)), COUNT(DISTINCT pid) FROM xp_gain_hour "
-        f"WHERE {between('hour_start', start, end)} AND racewar IN (1,2) GROUP BY racewar")
-    xp = {int(side): (int(amount), int(players)) for side, amount, players in rows}
-    return share(xp.get(1, (0, 0))[0], xp.get(2, (0, 0))[0],
-                 sum(players for _amount, players in xp.values()), complete)
-
-
-MEASURES = {"land_pvp": land_pvp, "zones": zones, "population": population,
-            "naval_pvp": naval_pvp, "cargo": cargo, "progression": progression}
+MEASURES = {"land_pvp": land_pvp, "zones": zones, "epics": epics, "population": population,
+            "naval_pvp": naval_pvp, "cargo": cargo}
 assert tuple(MEASURES) == DOMAINS
+
+
+def artifacts() -> dict[str, int]:
+    """Major artifacts now held by mortals of each side: a cross-check, not scored."""
+    rows = run_sql(
+        "SELECT p.racewar, COUNT(*) FROM artifacts a JOIN player_data p ON p.pid=a.location "
+        f"WHERE a.type={MAJOR_ARTIFACT} AND a.locType={ON_PLAYER} AND {eligible('p')} "
+        "GROUP BY p.racewar")
+    held = {int(side): int(count) for side, count in rows}
+    return {"good": held.get(1, 0), "evil": held.get(2, 0)}
 
 
 def season() -> tuple[int, int] | None:
@@ -247,7 +250,8 @@ def last_state(epoch: int) -> State | None:
                  available=bool(available))
 
 
-def score_hour(epoch: int, state: State, hour_start: int, begun: int) -> tuple[State, str]:
+def score_hour(epoch: int, state: State, hour_start: int, begun: int,
+               held: dict[str, int]) -> tuple[State, str]:
     end = hour_start + HOUR
     start = end - WINDOW
     full = start >= begun
@@ -256,8 +260,11 @@ def score_hour(epoch: int, state: State, hour_start: int, begun: int) -> tuple[S
     state = advance(state, season=epoch + 1, revision=POLICY_REVISION, hour=hour_start // HOUR,
                     score=score, full_window=full)
     wanted = target(score) if full else None
-    detail = {name: {"good": float(d.good), "evil": float(d.evil), "samples": d.samples}
+    # "valid" says whether a domain had enough complete data to count.
+    detail = {name: {"good": float(d.good), "evil": float(d.evil), "samples": d.samples,
+                     "valid": d.complete and d.samples >= 10 and d.good + d.evil > 0}
               for name, d in domains.items()}
+    detail["artifacts"] = {**held, "scored": False}
     good = "NULL" if score.good is None else f"{float(score.good):.6f}"
     row = (f"({epoch},FROM_UNIXTIME({hour_start}),{POLICY_REVISION},{score.coverage},{good},"
            f"{'NULL' if wanted is None else wanted},{state.tier},{state.candidate},{state.streak},"
@@ -285,8 +292,9 @@ def run(now: int) -> int:
     if first < latest - (MAX_HOURS_PER_RUN - 1) * HOUR:
         first = latest - (MAX_HOURS_PER_RUN - 1) * HOUR
     rows = []
+    held = artifacts()
     for hour_start in range(first, latest + 1, HOUR):
-        state, row = score_hour(epoch, state, hour_start, begun)
+        state, row = score_hour(epoch, state, hour_start, begun, held)
         rows.append(row)
     if rows:
         run_sql("INSERT INTO racewar_score(season_epoch,hour_start,policy_revision,coverage,good_score,"

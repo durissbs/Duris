@@ -75,8 +75,8 @@ int main()
 		static_cast<unsigned int>(strtoul(port_text ? port_text : "3306", nullptr, 10)),
 		nullptr, 0));
 	execute("DELETE FROM player_data WHERE name='__epic_transaction_test__'");
-	execute("INSERT INTO player_data(name,epics,epic_revision,active) "
-		"VALUES('__epic_transaction_test__',100,0,0)");
+	execute("INSERT INTO player_data(name,epics,epic_revision,active,racewar,level) "
+		"VALUES('__epic_transaction_test__',100,0,0,2,33)");
 	const uint32_t pid = static_cast<uint32_t>(mysql_insert_id(connection));
 	std::vector<std::string> operations;
 
@@ -117,6 +117,9 @@ int main()
 	assert(scalar("SELECT epic_revision FROM player_data WHERE pid=" + std::to_string(pid)) ==
 	       3);
 	assert(scalar("SELECT COUNT(*) FROM epic_ledger WHERE pid=" + std::to_string(pid)) == 3);
+	// Every award keeps the faction and level saved for the character when it committed.
+	assert(scalar("SELECT COUNT(*) FROM epic_ledger WHERE racewar=2 AND level=33 AND pid=" +
+		      std::to_string(pid)) == 3);
 	assert(scalar("SELECT opening_balance+COALESCE((SELECT SUM(delta) FROM epic_ledger l "
 		      "WHERE l.pid=b.pid),0) FROM epic_balance_baseline b WHERE pid=" +
 		      std::to_string(pid)) == 95);

@@ -32,21 +32,6 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(credit[1], 2)  # min(1/4 + 1, 1) * 2
         self.assertEqual(credit[2], Fraction(3, 4) * 2 + 1)
 
-    def test_online_minutes_union_cap_and_exclusions(self):
-        start, end = 0, 10 * H
-        L, O = job.LOGIN, job.LOGOUT
-        events = [
-            (1, 1 * H, L, "acct", 1, 30, 0), (1, 3 * H, O, "acct", 1, 30, 0),     # 2h
-            (2, 2 * H, L, "acct", 1, 40, 0), (2, 4 * H, O, "acct", 1, 40, 0),     # overlaps: +1h
-            (3, -1 * H, L, "other", 2, 20, 0),                                   # crash: capped 8h, clipped 7h
-            (4, 1 * H, L, "staff", 1, 60, 0), (5, 1 * H, L, "flagged", 2, 20, 1),  # staff excluded
-            (6, 1 * H, L, None, 1, 20, 0), (7, 1 * H, L, "neutral", 4, 20, 0),   # legacy and neutral
-        ]
-        minutes, accounts = job.online_minutes(events, start, end)
-        self.assertEqual(minutes[1], 180)
-        self.assertEqual(minutes[2], 420)
-        self.assertEqual(accounts, 2)
-
 
 def mysql(statement: str) -> str:
     command = ["mysql", "--protocol=tcp", "-h", os.environ["DB_HOST"], "-P", os.environ["DB_PORT"],
@@ -81,12 +66,19 @@ def seed(now: int) -> None:
                    f"{3000 + i},0,0,1,1,0,{stamp},1)")
         sql.append(f"INSERT INTO zone_touch_outcome_participant(operation_id,participant_index,pid,epic_value,"
                    f"racewar,level) VALUES({op},0,{3000 + i},1,{side},40)")
-    # Population: 7 good and 3 evil accounts online for an hour each.
-    for i, side in enumerate([1] * 7 + [2] * 3):
-        for event, when in ((1, t), (2, t + H)):
-            sql.append(f"INSERT INTO session_audit_outcome(operation_id,pid,event_type,occurred_at,account_name,"
-                       f"is_staff,racewar,level) VALUES(UNHEX(MD5('s{i}{event}')),{4000 + i},{event},"
-                       f"FROM_UNIXTIME({when}),'acct{i}',0,{side},40)")
+    # Epics: 6 good and 4 evil players earn 100; a purchase and a staff award do not count.
+    for i, side in enumerate([1] * 6 + [2] * 4):
+        sql.append(f"INSERT INTO epic_ledger(operation_id,pid,delta,balance_after,epic_revision,reason_type,"
+                   f"source_site,created_at,racewar,level) VALUES(UNHEX(MD5('epic{i}')),{8000 + i},100,100,1,1,"
+                   f"1,{stamp},{side},40)")
+    sql.append(f"INSERT INTO epic_ledger(operation_id,pid,delta,balance_after,epic_revision,reason_type,"
+               f"source_site,created_at,racewar,level) VALUES(UNHEX(MD5('bought')),8100,500,500,1,12,1,{stamp},2,40),"
+               f"(UNHEX(MD5('staff')),8101,500,500,1,1,1,{stamp},2,60)")
+    # Artifacts: two major artifacts on good players, one on evil, one on the ground.
+    sql.append("INSERT INTO player_data(pid,name,racewar,level) VALUES(8200,'HolderA',1,50),(8201,'HolderB',1,50),"
+               "(8202,'HolderC',2,50)")
+    sql.append("INSERT INTO artifacts(vnum,owned,location,type,locType) VALUES(90001,'Y',8200,1,3),"
+               "(90002,'Y',8201,1,3),(90003,'Y',8202,1,3),(90004,'N',1234,1,4)")
     # Naval: 6 good and 4 evil sinkings of the other side's ships.
     for i, side in enumerate([1] * 6 + [2] * 4):
         sql.append(f"INSERT INTO ship_sink_event(occurred_at,ship_id,ship_class,ship_racewar,owner_pid,"
@@ -120,11 +112,17 @@ def mysql_journey() -> None:
     now = 1_800_000_000 // H * H + 20 * 60
     seed(now)
     assert "scored 1 hour" in run_job(now), "first run scores only the last complete hour"
-    # 30*.75 + 25*.7 + 20*.7 + 8*.6 + 7*.8 + 10*.6 = 70.4 for good: evil is weaker, tier 3 for evil.
+    # Active account-hours: every fact is in one hour, so each active character counts once:
+    # good 9+3 combat, 7 zones, 8 cargo, 6 XP, 6 epics = 39; evil 12+3+2+4+4 = 25.
+    # 15*.75 + 25*.7 + 25*.6 + 20*39/64 + 8*.6 + 7*.8 = 66.3375 for good: tier 3 for evil.
     good, coverage, wanted, tier, streak, available, domains = mysql(
         "SELECT good_score,coverage,target_tier,tier,streak,available,domains FROM racewar_score").split("\t")
-    assert (good, coverage, wanted, tier, streak, available) == ("70.400000", "100", "-3", "0", "1", "1"), good
-    assert json.loads(domains)["cargo"] == {"good": 8000.0, "evil": 2000.0, "samples": 10}
+    assert (good, coverage, wanted, tier, streak, available) == ("66.337500", "100", "-3", "0", "1", "1"), good
+    detail = json.loads(domains)
+    assert detail["cargo"] == {"good": 8000.0, "evil": 2000.0, "samples": 10, "valid": True}
+    assert detail["epics"] == {"good": 600.0, "evil": 400.0, "samples": 10, "valid": True}
+    assert detail["population"] == {"good": 39.0, "evil": 25.0, "samples": 64, "valid": True}
+    assert detail["artifacts"] == {"good": 2, "evil": 1, "scored": False}
     assert "scored 3 hour" in run_job(now + 3 * H), "catch-up scores each missed hour"
     assert mysql("SELECT MAX(streak), MIN(tier), COUNT(*) FROM racewar_score") == "4\t0\t4"
     assert "scored 0 hour" in run_job(now + 3 * H), "a repeated run scores nothing"

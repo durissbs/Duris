@@ -915,6 +915,7 @@ extern unsigned int game_locked_level;
 #define CMD_KEPTCHAR 876
 #define CMD_COPYOVER 877
 #define CMD_SIDESWAP 878
+#define CMD_RACEWAR 879
 
 /* The CMD_s below are not real commands; they tell special procedures which event
  * called them. The char * argument depends on the event, so read it only as the

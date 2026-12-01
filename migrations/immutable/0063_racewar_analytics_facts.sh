@@ -37,12 +37,12 @@ MYSQL=(mysql "${MYSQL_CONNECTION[@]}" -u "$DB_USER" -N -B "$DB_NAME")
 MYSQL=(mysql "${MYSQL_CONNECTION[@]}" -u "$DB_USER" -N -B "$DB_NAME")
 columns=$("${MYSQL[@]}" -e "SELECT COUNT(*) FROM information_schema.columns
 WHERE table_schema=DATABASE() AND is_nullable='NO' AND column_default='0' AND (
-  (table_name IN ('combat_outcome_participant','zone_touch_outcome_participant','session_audit_outcome')
+  (table_name IN ('combat_outcome_participant','zone_touch_outcome_participant','session_audit_outcome','epic_ledger')
    AND ((column_name='racewar' AND data_type='tinyint' AND column_type LIKE '%unsigned')
      OR (column_name='level' AND data_type='smallint' AND column_type LIKE '%unsigned')))
   OR (table_name='combat_outcome_participant' AND column_name='epic_base' AND data_type='double')
   OR (table_name='zone_touch_outcome' AND column_name='difficulty' AND data_type='int'));")
-[[ "$columns" == 8 ]] || { echo "FAILED: racewar analytics snapshot columns differ ($columns of 8)" >&2; exit 1; }
+[[ "$columns" == 10 ]] || { echo "FAILED: racewar analytics snapshot columns differ ($columns of 10)" >&2; exit 1; }
 tables=$("${MYSQL[@]}" -e "SELECT COUNT(*) FROM information_schema.tables
 WHERE table_schema=DATABASE() AND engine='InnoDB'
   AND table_name IN ('ship_sink_event','cargo_trade','xp_gain_hour','racewar_score');")
