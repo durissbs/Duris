@@ -138,6 +138,7 @@ Colorization:
 | [ITEM_ABILITY_ROLLOUT.md](operations/ITEM_ABILITY_ROLLOUT.md) | Enabling, observing, and rolling back item abilities. |
 | [EPIC_ZONE_SEED.md](operations/EPIC_ZONE_SEED.md) | The source-derived epic-zone payout seed and its SQL artifact. |
 | [ADAPTIVE_RACEWAR_ANALYTICS.md](operations/ADAPTIVE_RACEWAR_ANALYTICS.md) | Phase 1 observation-only racewar analytics: data contract, scoring policy and implementation gates. |
+| [ADAPTIVE_RACEWAR_SOURCE_AUDIT.md](operations/ADAPTIVE_RACEWAR_SOURCE_AUDIT.md) | Which existing tables and hooks supply each racewar analytics domain, the gaps, and the proposed Phase 1 scope. |
 
 ## telemetry/ - the telemetry pipeline
 
