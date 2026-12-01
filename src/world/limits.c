@@ -1324,9 +1324,10 @@ static int experience_integer(double amount)
 					   static_cast<double>(std::numeric_limits<int>::max())));
 }
 
-// Racewar analytics: XP each mortal gained in the current UTC hour, keyed by PID and
-// faction, before (requested) and after (applied) the game's modifiers. Observation
-// only; written as one batch when the hour ends and at shutdown or copyover.
+// Racewar analytics: XP each mortal earned in the current UTC hour (not death losses or
+// resurrection restores), keyed by PID and faction, before (requested) and after
+// (applied) the game's modifiers. Observation only; written as one batch when the hour
+// ends and at shutdown or copyover.
 namespace
 {
 struct xp_hour_tally
@@ -1898,7 +1899,8 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 			static_cast<std::int64_t>(before_exp), static_cast<std::int64_t>(after_exp),
 			static_cast<std::uint16_t>(GET_LEVEL(ch)), progression_modifier_flags,
 			TELEMETRY_QUALITY_NONE));
-	tally_racewar_xp(ch, static_cast<int64_t>(value), credited_xp);
+	if (type != EXP_DEATH && type != EXP_RESURRECT)
+		tally_racewar_xp(ch, static_cast<int64_t>(value), credited_xp);
 	// Mortals see only XP actually credited; staff retain the hypothetical award log.
 	display_gain(ch, GET_LEVEL(ch) >= MINLVLIMMORTAL ? XP_final : credited_xp, type,
 		     divine_credited_xp);
