@@ -17,16 +17,17 @@ def observations(good=30, evil=70):
 class ScoringTests(unittest.TestCase):
     def test_normalization(self):
         data = observations()
-        data["naval"] = Domain(0, 0, 0, True)
+        data["naval_pvp"] = Domain(0, 0, 0, True)
         data["land_pvp"] = Domain(1, 2, 10, True)
         score = calculate(data)
-        self.assertEqual(score.coverage, 85)
-        self.assertEqual(score.good, Fraction(530, 17))
+        self.assertEqual(score.coverage, 92)
+        self.assertEqual(score.good, Fraction(715, 23))
         self.assertEqual(score.good + score.evil, 100)
 
     def test_unknown_and_sparse(self):
         data = observations()
-        data["naval"] = Domain(0, 100, 9, True)
+        data["naval_pvp"] = Domain(0, 100, 9, True)
+        data["cargo"] = Domain(0, 0, 10, True)
         data["progression"] = Domain(0, 100, 10, False)
         self.assertIsNone(calculate(data).good)
         data = observations()
@@ -36,14 +37,15 @@ class ScoringTests(unittest.TestCase):
         self.assertIsNone(calculate(observations(0, 0)).good)
 
     def test_invalid_inputs(self):
-        for weights in ((30, 25, 20, 15, 9), (True, 24, 20, 15, 40), (-1, 46, 20, 25, 10)):
+        for weights in ((30, 25, 20, 8, 7, 9), (True, 24, 20, 8, 7, 40), (-1, 46, 20, 18, 7, 10),
+                        (30, 25, 20, 15, 10)):
             with self.assertRaises(ValueError):
                 calculate(observations(), weights)
         data = observations()
-        data["naval"] = Domain(-1, 2, 10, True)
+        data["cargo"] = Domain(-1, 2, 10, True)
         with self.assertRaises(ValueError):
             calculate(data)
-        del data["naval"]
+        del data["cargo"]
         with self.assertRaises(ValueError):
             calculate(data)
 
