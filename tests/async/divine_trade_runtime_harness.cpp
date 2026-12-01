@@ -687,9 +687,9 @@ int main()
 	assert(trade_messages.find("You buy 1 crates of test cargo") != std::string::npos);
 	// Racewar analytics records the settled purchase once, as an ordinary trade would be.
 	assert(recorded_trades.size() == 1 &&
-	       recorded_trades[0] == (recorded_trade{ static_cast<int>(buy.pid),
-						      static_cast<int>(buy.ship_id), false, false, 2,
-						      2, 1, 100, 0 }));
+	       recorded_trades[0] ==
+		       (recorded_trade{ static_cast<int>(buy.pid), static_cast<int>(buy.ship_id),
+					false, false, 2, 2, 1, 100, 0 }));
 
 	assert(divine_trade_runtime_busy(&ship) && !divine_trade_runtime_save_busy(&ship));
 	write_ship(&ship);
@@ -726,9 +726,9 @@ int main()
 	assert(trade_messages.find("You sell 10 crates of test cargo") != std::string::npos &&
 	       trade_messages.find("35% profit") != std::string::npos);
 	assert(recorded_trades.size() == 2 &&
-	       recorded_trades[1] == (recorded_trade{ static_cast<int>(sale.pid),
-						      static_cast<int>(sale.ship_id), true, false, 2,
-						      4, 10, 1350, 1000 }));
+	       recorded_trades[1] ==
+		       (recorded_trade{ static_cast<int>(sale.pid), static_cast<int>(sale.ship_id),
+					true, false, 2, 4, 10, 1350, 1000 }));
 	const auto paid_messages = trade_messages;
 	complete();
 	assert(trade_messages == paid_messages && recorded_trades.size() == 2);
