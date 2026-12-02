@@ -2548,7 +2548,7 @@ void boon_publish_transaction_result(P_char ch, double event_data, const boon_re
 			gain_exp(ch, nullptr,
 				 static_cast<int>(std::clamp<double>(event_data * entry.bonus,
 								     INT_MIN, INT_MAX)),
-				 EXP_BOON);
+				 EXP_BOON_SHARE);
 			break;
 		case BTYPE_EXP:
 			gain_exp(

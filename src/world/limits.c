@@ -1376,6 +1376,10 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 	const bool kill_bonus = type == EXP_KILL_BONUS;
 	if (kill_bonus)
 		type = EXP_KILL;
+	// A legacy boon's share of an award that already received rest and the dial.
+	const bool boon_share = type == EXP_BOON_SHARE;
+	if (boon_share)
+		type = EXP_BOON;
 	int goodcap = get_property("exp.level.cap.good", 15);
 	int evilcap = get_property("exp.level.cap.evil", 15);
 	int levelcap = sql_level_cap(GET_RACEWAR(ch));
@@ -1429,7 +1433,7 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 	if (victim != nullptr)
 		progression_modifier_flags |= TELEMETRY_PROGRESSION_MODIFIER_VICTIM;
 
-	if (type == EXP_RESURRECT || type == EXP_BOON)
+	if (type == EXP_RESURRECT || boon_share)
 	{
 		;
 	}
@@ -1783,7 +1787,7 @@ template <typename Amount> static int gain_exp_amount(P_char ch, P_char victim, 
 	}
 
 	// Server-wide experience dial on everything earned outside PvP.
-	if (XP > 0 && !pvp && type != EXP_RESURRECT && type != EXP_BOON)
+	if (XP > 0 && !pvp && type != EXP_RESURRECT && !boon_share)
 	{
 		progression_modifier_flags |= TELEMETRY_PROGRESSION_MODIFIER_DIFFICULTY_EARNED;
 		XP *= difficulty_multiplier(DIFFICULTY_EXP_EARNED);

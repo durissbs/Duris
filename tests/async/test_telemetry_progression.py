@@ -28,8 +28,8 @@ def source_contract() -> None:
     capture = gain.index("telemetry_runtime_game_progression", storage)
     display = gain.index("display_gain(ch", capture)
     assert storage < capture < display
-    assert gain.index("const int computed_xp") < gain.index("BOUNDED", gain.index("const int computed_xp"))
-    assert gain.index("TELEMETRY_PROGRESSION_MODIFIER_FINAL_CAP") > gain.index("BOUNDED")
+    cap = gain.index("std::clamp(XP, -range, range)", gain.index("const int computed_xp"))
+    assert gain.index("TELEMETRY_PROGRESSION_MODIFIER_FINAL_CAP") > cap
     assert "progression_source_for_type(type)" in gain
     assert "progression_reason_for_type(type)" in gain
     assert "static_cast<std::int64_t>(before_exp)" in gain

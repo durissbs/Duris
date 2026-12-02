@@ -627,12 +627,16 @@ int main() {
     reset();
     new_exp_table[21] = 3L * (static_cast<long>(INT_MAX) + 1);
     assert(gain_exp(&player, nullptr, INT_MAX, EXP_BOON) == 100000);
-    // A boon payout is a share of an award that already passed the dial and rest.
+    // A legacy boon's share was already rested and dialled; crafting, mining and
+    // flat boon EXP (EXP_BOON) still are.
     reset();
     earned_multiplier = 1e8;
     rested_tag = TAG_WELLRESTED;
-    assert(gain_exp(&player, nullptr, 100, EXP_BOON) == 100);
-    for (int kind : {EXP_QUEST, EXP_WORLD_QUEST}) {
+    assert(gain_exp(&player, nullptr, 100, EXP_BOON_SHARE) == 100);
+    reset();
+    rested_tag = TAG_WELLRESTED;
+    assert(gain_exp(&player, nullptr, 100, EXP_BOON) == 200);
+    for (int kind : {EXP_BOON, EXP_QUEST, EXP_WORLD_QUEST}) {
         reset();
         earned_multiplier = 1e8;
         assert(gain_exp(&player, nullptr, 100, kind) == 3333);
@@ -1356,7 +1360,7 @@ int main() {
     assert(gain_exp(&player, &mob, 10000, EXP_KILL) == 3333);
     assert(boon_none_data == 3333);
     player.points.curr_exp = 0;
-    assert(gain_exp(&player, nullptr, 3333, EXP_BOON) == 3333);
+    assert(gain_exp(&player, nullptr, 3333, EXP_BOON_SHARE) == 3333);
     reset_divine();
     player.group = other.group = &tank_group;
     other.points.curr_exp = 0;

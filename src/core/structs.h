@@ -999,6 +999,7 @@ struct room_data
 #define EXP_TANKING 9
 #define EXP_BOON 10
 #define EXP_KILL_BONUS 11
+#define EXP_BOON_SHARE 12
 
 struct racial_data_type
 {
