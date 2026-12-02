@@ -185,7 +185,7 @@ float stone_skin_melee_share()
 // The share of what is left of a melee hit that shadow shield lets through.
 float shadow_shield_melee_share()
 {
-	return get_property("damage.reduction.shadowShield", 0.70);
+	return get_property("damage.reduction.shadowShield", 0.55);
 }
 
 // What barkskin multiplies fire damage by.

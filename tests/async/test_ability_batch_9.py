@@ -298,7 +298,7 @@ int GET_CHAR_SKILL_P(P_char, int) { return infuse_life; }
 float get_property(const char *key, double fallback) {
     if (!strcmp(key, "spell.area.damage.to.pc")) return 1.15f;
     if (!strcmp(key, "spell.dim.perlevel.modifier")) return 1.25f;
-    if (!strcmp(key, "damage.reduction.shadowShield")) return 0.70f;
+    if (!strcmp(key, "damage.reduction.shadowShield")) return 0.55f;
     return (float)fallback;
 }
 int get_property(const char *, int fallback) { return fallback; }
@@ -719,7 +719,7 @@ EXACT = r'''
         "  Casts: shadow shield on your group here, at level 36\n"
         "  Hits absorbed: 7-10\n"
         "  Each melee hit on them: 46 less\n"
-        "  Then, if over 10 is left: 70% of that\n"
+        "  Then, if over 10 is left: 55% of that\n"
         "  It applies before the raw damage modifiers.\n"
         "  Hits that ignore reductions go through it and use up nothing.\n"
         "  An attacker's fist of dragon can do the same.\n"
@@ -815,7 +815,7 @@ EXACT = r'''
     assert(shadow_shield_facts(&ch) ==
         "  Hits absorbed: 10-13 at your level, 56\n"
         "  Each melee hit on you: 46 less\n"
-        "  Then, if over 10 is left: 70% of that\n"
+        "  Then, if over 10 is left: 55% of that\n"
         "  It applies before the raw damage modifiers.\n"
         "  Hits that ignore reductions go through it and use up nothing.\n"
         "  An attacker's fist of dragon can do the same.\n"
@@ -1560,7 +1560,7 @@ EXACT = r'''
         "  Casts: shadow shield on your group here, at level 0\n"
         "  Hits absorbed: 1-4\n"
         "  Each melee hit on them: 46 less\n"
-        "  Then, if over 10 is left: 70% of that\n"
+        "  Then, if over 10 is left: 55% of that\n"
         "  It applies before the raw damage modifiers.\n"
         "  Hits that ignore reductions go through it and use up nothing.\n"
         "  An attacker's fist of dragon can do the same.\n"
