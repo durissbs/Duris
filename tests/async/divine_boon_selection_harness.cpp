@@ -732,25 +732,23 @@ int main()
 	authority = before_epic;
 
 	// Leave a Cargo vacancy, then prepare (but refuse) the next hourly write.
-	const auto cargo_index = std::find_if(
-		authority.slots.begin(), authority.slots.end(), [](const auto &slot)
-		{ return slot.category == divine_boon_category::cargo; });
+	auto is_cargo = [](const auto &s) { return s.category == divine_boon_category::cargo; };
+	auto cargo_index = std::find_if(authority.slots.begin(), authority.slots.end(), is_cargo);
 	assert(cargo_index != authority.slots.end());
 	assert(divine_boon_replace(&authority, cargo_index - authority.slots.begin(), 3631));
 	queue_accepts = false;
 	divine_boon_selection_pulse(7200);
 	const auto prepared_rotation = queued;
 	const auto before_targeted = authority;
-	assert(!divine_boon_regenerate_selection(&authority, exp_slot - authority.slots.begin(),
-						 7201));
+	const auto targeted_index = exp_slot - authority.slots.begin();
+	assert(!divine_boon_regenerate_selection(&authority, targeted_index, 7201));
 	assert(authority == before_targeted && !write_pending);
 	queue_accepts = true;
 	divine_boon_selection_pulse(7201);
 	assert(write_pending && queued == prepared_rotation);
 	authority = queued;
 	write_pending = false;
-	assert(std::any_of(authority.slots.begin(), authority.slots.end(), [](const auto &slot)
-			   { return slot.category == divine_boon_category::cargo; }));
+	assert(std::any_of(authority.slots.begin(), authority.slots.end(), is_cargo));
 	divine_boon_selection_pulse(7202);
 	// A refused hour is not replayed after the wall clock advances.
 	queue_accepts = false;
