@@ -196,6 +196,7 @@ static std::array<int64_t, 4> wallet(P_char ch)
 P_char character_list = nullptr;
 MYSQL *DB = nullptr;
 static divine_boon_state schedule;
+static bool boon_authority_available = true, boon_write_pending = false;
 static critical_command retained;
 static critical_submit_result admission = critical_submit_result::accepted;
 static uint64_t market_generation = 0;
@@ -215,11 +216,11 @@ NPCShipAI::NPCShipAI(P_ship s, P_char ch)
 }
 const divine_boon_state *divine_boon_runtime_state()
 {
-	return &schedule;
+	return boon_authority_available ? &schedule : nullptr;
 }
 bool divine_boon_runtime_pending()
 {
-	return false;
+	return boon_write_pending;
 }
 
 static std::vector<divine_trade_book> boot_books;
@@ -687,6 +688,28 @@ int main()
 	affect_to_char(&alice.ch, &progress);
 	trade_messages.clear();
 	nexus_multiplier = 1.1;
+	// A failed unrelated boon write must not hand qualifying cargo to ordinary
+	// settlement. Simulate both retryable and terminal unavailable authority.
+	const auto paid_book = divine_trade_runtime_book(buy.book_after.account, boon.id);
+	const auto paid_wallet = wallet(&alice.ch);
+	boon_authority_available = false;
+	for (bool retrying : { true, false })
+	{
+		boon_write_pending = retrying;
+		for (auto goods : { divine_trade_goods::cargo, divine_trade_goods::contraband })
+		{
+			assert(divine_trade_runtime_sale(&alice.ch, &ship, -1, 4, goods));
+			assert(divine_trade_runtime_purchase(&alice.ch, &ship, 0, 2, 1, 100,
+							     goods));
+		}
+		assert(!divine_trade_runtime_busy() && !capture_reserved &&
+		       ship.slot[0].val0 == 10 && ship.slot[0].val1 == 1000 &&
+		       wallet(&alice.ch) == paid_wallet && market_generation == 1);
+		assert(divine_trade_runtime_book(buy.book_after.account, boon.id) == paid_book);
+	}
+	assert(trade_messages.find("authority is unavailable") != std::string::npos);
+	boon_authority_available = true;
+	trade_messages.clear();
 	route_open = false; // Paid lots remain eligible after intermediate topology closes.
 	assert(divine_trade_runtime_sale(&alice.ch, &ship, -1, 4, divine_trade_goods::cargo));
 	assert(trade_messages.find("Trader") == std::string::npos &&

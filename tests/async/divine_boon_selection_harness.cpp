@@ -731,20 +731,41 @@ int main()
 	exits[0].exit_info = exits[1].exit_info = exits[4].exit_info = 0;
 	authority = before_epic;
 
-	// A refused hour is not replayed after the wall clock advances.
+	// Leave a Cargo vacancy, then prepare (but refuse) the next hourly write.
+	const auto cargo_index = std::find_if(
+		authority.slots.begin(), authority.slots.end(), [](const auto &slot)
+		{ return slot.category == divine_boon_category::cargo; });
+	assert(cargo_index != authority.slots.end());
+	assert(divine_boon_replace(&authority, cargo_index - authority.slots.begin(), 3631));
 	queue_accepts = false;
 	divine_boon_selection_pulse(7200);
-	const unsigned prior_rng = random_calls;
-	divine_boon_selection_pulse(10800); // 7200 remained refused.
-	assert(random_calls == prior_rng && queued.last_opportunity == 10800);
+	const auto prepared_rotation = queued;
+	const auto before_targeted = authority;
+	assert(!divine_boon_regenerate_selection(&authority, exp_slot - authority.slots.begin(),
+						 7201));
+	assert(authority == before_targeted && !write_pending);
 	queue_accepts = true;
-	divine_boon_selection_pulse(10801);
+	divine_boon_selection_pulse(7201);
+	assert(write_pending && queued == prepared_rotation);
+	authority = queued;
+	write_pending = false;
+	assert(std::any_of(authority.slots.begin(), authority.slots.end(), [](const auto &slot)
+			   { return slot.category == divine_boon_category::cargo; }));
+	divine_boon_selection_pulse(7202);
+	// A refused hour is not replayed after the wall clock advances.
+	queue_accepts = false;
+	divine_boon_selection_pulse(10800);
+	const unsigned prior_rng = random_calls;
+	divine_boon_selection_pulse(14400); // 10800 remained refused.
+	assert(random_calls == prior_rng && queued.last_opportunity == 14400);
+	queue_accepts = true;
+	divine_boon_selection_pulse(14401);
 	assert(write_pending);
 	authority = queued;
 	write_pending = false;
 	// A paused hour does not invent an alternative objective.
-	assert(divine_boon_set_paused(&authority, true, 10801));
-	divine_boon_selection_pulse(14400);
+	assert(divine_boon_set_paused(&authority, true, 14401));
+	divine_boon_selection_pulse(18000);
 	assert(write_pending);
 	authority = queued;
 	write_pending = false;

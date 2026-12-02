@@ -54,6 +54,8 @@ void regeneration()
 	pvp.category = divine_boon_category::pvp;
 	assert(divine_boon_rotate(&state, 2 * H, &pvp));
 	const auto before = state;
+	assert(!divine_boon_regenerate(&state, 0, 3 * H, choose_for_regeneration));
+	assert(state == before); // Targeted rerolls cannot consume a due hour.
 	assert(divine_boon_regenerate(&state, 0, 2 * H + 1, choose_for_regeneration));
 	assert(state.revision == before.revision + 1 && state.last_opportunity == 2 * H);
 	assert(state.slots[0].id == before.next_id && state.slots[0].category == exp.category);

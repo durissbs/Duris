@@ -373,6 +373,12 @@ void do_divineboon(P_char ch, char *argument, int /*cmd*/)
 					     ch);
 				return;
 			}
+			if (now - now % DIVINE_BOON_HOUR > state->last_opportunity)
+			{
+				send_to_char("Hourly rotation is due; retry after it commits.\r\n",
+					     ch);
+				return;
+			}
 		}
 		changed = divine_boon_regenerate_selection(&next, slot, now);
 		if (!changed)

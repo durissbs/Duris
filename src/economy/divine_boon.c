@@ -362,7 +362,8 @@ bool divine_boon_regenerate(divine_boon_state *state, size_t index, int64_t now,
 	    state->mode != divine_boon_mode::divine || state->paused || index > DIVINE_BOON_SLOTS ||
 	    hour(now) < state->last_opportunity ||
 	    (index < DIVINE_BOON_SLOTS &&
-	     (!divine_boon_active(state->slots[index], now) ||
+	     (hour(now) != state->last_opportunity ||
+	      !divine_boon_active(state->slots[index], now) ||
 	      state->slots[index].category == divine_boon_category::cargo)))
 		return false;
 	auto next = *state;

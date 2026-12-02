@@ -91,12 +91,20 @@ eligibility rules and current UTC hour. New EXP/Epic objectives expire eight
 hours after that hour boundary; Cargo/PvP expire four hours after it.
 At :59:59 the remaining durations are therefore 7h 1s and 3h 1s respectively.
 This deliberately retains the existing snapshot and rollback compatibility.
+A targeted regeneration waits until the current hourly opportunity has been
+committed; retry after the scheduler completes it. Bulk regeneration can
+consume the current opportunity because it also fills eligible vacancies.
 Use `divineboon status` for the exact expiry. Active Cargo contracts are
 protected from regeneration, including direct slot requests, because invoice
 proof and allowances are keyed by the original boon ID. Wait for expiry.
 The legacy `replace` command retires a boon without replacement and must not
 be used on live Cargo contracts unless loss of existing bonus eligibility
 is explicitly intended.
+
+Cargo and contraband purchases and sales are temporarily refused whenever
+boon authority is unavailable, including during a retryable write failure.
+Already admitted trades can finish. This prevents ordinary settlement from
+consuming paid Cargo proof without its qualifying bonus.
 
 A terminal Divine persistence conflict or invalid write fences all boon
 admissions; staff status reports the failure and the server error log records
