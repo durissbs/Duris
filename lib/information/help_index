@@ -1709,6 +1709,13 @@ proficiency of the caster.
 ===========================================================================
 
 #
+Blighter Spells
+Read 'help blighter skills' for spell circles and base skills, and
+'help blighter' for the class and specializations. 'spells blighter'
+browses its base spell progression. A listed spell still needs to be
+learned and prepared before you can cast it.
+
+#
 BLINDFIGHTING (Skill)
 ===========================================================================
 Your proficiency at blindfighting will affect your success at fighting
@@ -1898,6 +1905,13 @@ Type boon for your applicable targets, time remaining and next opportunity.
 See also: EXPERIENCE, EPIC, FRAG, SHIP CARGO, DIVINEBOON
 ===========================================================================
 See also: DIVINE BOONS, EXPERIENCE, EPIC, FRAGS, SHIP
+
+#
+Dark Dreamer Spells
+Dark Dreamer specializes Illusionist. Read 'help illusionist skills' for
+base spells by circle and 'help dark dreamer' for the spells the
+specialization adds or removes. 'spells dark dreamer' browses that
+progression. A listed spell still needs to be learned and prepared.
 
 #
 "DIVINE BOONS"
@@ -4981,6 +4995,13 @@ specialization/multiclass state. Type specialize to see personal choices.
 * Multiclass
 
 #
+Druid Spells
+Read 'help druid skills' for spell circles and base skills, and
+'help druid' for the class and specializations. 'spells druid'
+browses its base spell progression. A listed spell still needs to be
+learned and prepared before you can cast it.
+
+#
 "DUAL WIELD" (Skill)
 ===========================================================================
 "Dual Wield" allows you to wield a primary AND secondary weapon and to use
@@ -5862,6 +5883,13 @@ specialization/multiclass state. Type specialize to see personal choices.
 * Classes
 * Specialization
 * Multiclass
+
+#
+Ethermancer Spells
+Read 'help ethermancer skills' for spell circles and base skills, and
+'help ethermancer' for the class and specializations. 'spells
+ethermancer' browses its base spell progression. A listed spell still
+needs to be learned and prepared before you can cast it.
 
 #
 "ETHERPORTAL" (Spell)
@@ -14814,6 +14842,16 @@ period of time.
 See also: GUARDIAN
 
 #
+Ship Battle
+Read 'help ship combat' for firing arcs, range, targeting and damage
+between ships. 'help naval guide' covers sailing, crews and cargo.
+
+#
+Ship Fights
+Read 'help ship combat' for firing arcs, range, targeting and damage
+between ships. 'help naval guide' covers sailing, crews and cargo.
+
+#
 SHIP SHIPS
 ===========================================================================
 
@@ -20091,6 +20129,13 @@ level-51 gate; Water Affinity is a separate native-plane ability.
 * Unspecialization
 
 #
+Water Magus Skills
+Water Magus specializes Conjurer and adds no skills of its own. Read
+'help conjurer skills' for base grants and 'help water magus' for the
+spells and innate abilities the specialization adds. 'spells water
+magus' browses its spell progression.
+
+#
 "WATER TO LIFE" (Spell)
 ===========================================================================
 Area of effect: Self, Water elemental or water-formed victim
@@ -20737,6 +20782,12 @@ Requirements are registration values, not automatic learning or preparation. Bas
 * Cleric Skills
 * Specialization
 * Unspecialization
+
+#
+Yell
+There is no yell command. Use 'shout <text>' to call out to the
+players around you; read 'help shout'. 'help channels' lists the
+other ways to talk.
 
 #
 "ZONE GOD" (General Information)
