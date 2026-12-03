@@ -994,7 +994,8 @@ void spell_reflection(int level, P_char ch, char * /*arg*/, [[maybe_unused]] int
 
 	const auto caster_id = ch->runtime_id;
 	const auto victim_id = victim->runtime_id;
-	const auto still_live = [](P_char character, uint64_t id, uint64_t before) {
+	const auto still_live = [](P_char character, uint64_t id, uint64_t before)
+	{
 		return (before == character_removal_generation || char_in_list(character)) &&
 		       character->runtime_id == id && IS_ALIVE(character);
 	};
@@ -1027,8 +1028,8 @@ void spell_reflection(int level, P_char ch, char * /*arg*/, [[maybe_unused]] int
 			if (!still_live(victim, victim_id, before) || victim->in_room != NOWHERE)
 				return;
 			if (!char_to_room(victim, room, -2) ||
-			    !still_live(victim, victim_id, before) ||
-			    victim->in_room != room || !still_live(ch, caster_id, before))
+			    !still_live(victim, victim_id, before) || victim->in_room != room ||
+			    !still_live(ch, caster_id, before))
 				return;
 		}
 
