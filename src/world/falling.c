@@ -109,6 +109,13 @@ void event_falling_char(P_char ch, P_char /*victim*/, P_obj /*obj*/, void *data)
 		return;
 	}
 	const auto *payload = static_cast<const falling_event_payload *>(data);
+	// A flying mount can regain support while a queued falling step is pending.
+	if (ch && IS_RIDING(ch) && GET_MOUNT(ch)->in_room == ch->in_room &&
+	    (IS_AFFECTED(GET_MOUNT(ch), AFF_FLY) || IS_AFFECTED(GET_MOUNT(ch), AFF_LEVITATE)))
+		return;
+	// A newly supported carrier must not execute an obsolete gravity event.
+	if (ch && IS_NPC(ch) && IS_AFFECTED(ch, AFF_FLY) && GET_RIDER(ch))
+		return;
 	if (ch && ch->in_room != payload->room)
 	{
 		/* Summoned or teleported between two steps: that fall ends where it was
