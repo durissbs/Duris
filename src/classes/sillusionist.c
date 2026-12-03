@@ -1819,8 +1819,9 @@ void spell_detect_illusion(int level, P_char ch, char * /*arg*/, [[maybe_unused]
 	{
 		if (af1->type != SPELL_DETECT_ILLUSION || af1->duration < 0)
 			continue;
-		if (af1->flags &
-		    (AFFTYPE_SET_AFFECT | AFFTYPE_NOAPPLY | AFFTYPE_LINKED_OBJ | AFFTYPE_LINKED_CH))
+		if (af1->flags & (AFFTYPE_SET_AFFECT | AFFTYPE_NOAPPLY))
+			continue;
+		if (af1->flags & (AFFTYPE_LINKED_OBJ | AFFTYPE_LINKED_CH))
 			continue;
 		af1->duration = detect_illusion_duration(level);
 		return;

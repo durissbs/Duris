@@ -2184,6 +2184,7 @@ void list_char_to_char(P_char list, P_char ch, int mode)
 
 void list_char_to_char(P_char list, P_char ch, int /*mode*/, const OutputContext &context)
 {
+	constexpr const char *fmt = "&+rYou see the red shape of a %s living being %shere.%s\n";
 	P_char i;
 	char buf[MAX_STRING_LENGTH];
 	int higher, lower, vis_mode;
@@ -2258,9 +2259,7 @@ void list_char_to_char(P_char list, P_char ch, int /*mode*/, const OutputContext
 				else if (lower)
 					height = "below you ";
 				const char *size = size_types[GET_ALT_SIZE(i)];
-				constexpr const char *format =
-					"&+rYou see the red shape of a %s living being %shere.%s\n";
-				snprintf(buf, MAX_STRING_LENGTH, format, size, height, marker);
+				snprintf(buf, MAX_STRING_LENGTH, fmt, size, height, marker);
 				send_authored_output(buf, ch, context);
 			}
 			else

@@ -239,7 +239,7 @@ int main() {
     Exit north{1,0}; world[0].dir_option[0]=&north;
     remote.flags5=AFF5_OBSCURING_MIST;
     output.clear(); do_scan(&observer,nullptr,0);
-    assert(occurrences("Illusion")==0 && occurrences("mist blocks")==1);
+    assert(occurrences("Illusion")==0 && occurrences("blocks your vision")==1);
     assert(output.find("reflection")==std::string::npos);
     remote.flags5=0;
     north.exit_info=EX_CLOSED;
