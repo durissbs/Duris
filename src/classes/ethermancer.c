@@ -2064,10 +2064,10 @@ void spell_induce_tupor(int /*level*/, P_char ch, char * /*arg*/, [[maybe_unused
 	// Sleep immunity is independent of the saving throw, including the no-save roll.
 	for (int i = 0; i < MAX_WEAR; ++i)
 	{
-		if (victim->equipment[i] &&
-		    IS_SET(victim->equipment[i]->extra_flags, ITEM_NOSLEEP))
+		if (victim->equipment[i] && IS_SET(victim->equipment[i]->extra_flags, ITEM_NOSLEEP))
 		{
-			send_to_char("Your target appears to be protected against sleeping!\r\n", ch);
+			send_to_char("Your target appears to be protected against sleeping!\r\n",
+				     ch);
 			if (IS_PC(victim))
 				send_to_char("You stifle a yawn.\r\n", victim);
 			return;

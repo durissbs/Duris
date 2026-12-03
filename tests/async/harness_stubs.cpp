@@ -507,5 +507,11 @@ HARNESS_STUB double bard_spell_echo_factor()
 }
 
 // Isolated expiry fixtures never exercise offensive tupor unless they supply wake handlers.
-HARNESS_STUB void do_wake(P_char, char *, int) { std::abort(); }
-HARNESS_STUB void do_alert(P_char, char *, int) { std::abort(); }
+HARNESS_STUB void do_wake(P_char, char *, int)
+{
+	std::abort();
+}
+HARNESS_STUB void do_alert(P_char, char *, int)
+{
+	std::abort();
+}

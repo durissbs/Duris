@@ -2049,8 +2049,8 @@ void event_short_affect(P_char ch, P_char /*victim*/, P_obj /*obj*/, void *data)
 			   IS_SET(af->flags, AFFTYPE_NODISPEL);
 	wear_off_message(ch, af);
 	affect_remove(ch, af);
-	if (tupor && IS_ALIVE(ch) && GET_STAT(ch) == STAT_SLEEPING &&
-	    !IS_AFFECTED(ch, AFF_SLEEP) && !IS_AFFECTED(ch, AFF_KNOCKED_OUT))
+	if (tupor && IS_ALIVE(ch) && GET_STAT(ch) == STAT_SLEEPING && !IS_AFFECTED(ch, AFF_SLEEP) &&
+	    !IS_AFFECTED(ch, AFF_KNOCKED_OUT))
 	{
 		do_wake(ch, NULL, CMD_WAKE);
 		do_alert(ch, NULL, CMD_ALERT);
