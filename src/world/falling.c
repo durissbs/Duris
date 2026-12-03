@@ -162,8 +162,8 @@ falling_start_result falling_start(P_char ch)
 			ch);
 		return falling_start_result::not_applicable;
 	}
-	if (P_char mount = GET_MOUNT(ch); mount && mount->in_room == ch->in_room &&
-	    IS_ALIVE(mount) && GET_RIDER(mount) == ch &&
+	P_char mount = GET_MOUNT(ch);
+	if (mount && mount->in_room == ch->in_room && IS_ALIVE(mount) && GET_RIDER(mount) == ch &&
 	    (IS_AFFECTED(mount, AFF_LEVITATE) || IS_AFFECTED(mount, AFF_FLY)))
 	{
 		send_to_char("You grin as you realize you're floating upon a flying mount.", ch);
