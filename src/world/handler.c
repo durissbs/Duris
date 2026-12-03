@@ -23,6 +23,7 @@
 #include "core/files.h"
 #include "cmd/interp.h"
 #include "core/utils.h"
+#include "item/wind_blade_owner.h"
 #include "world/handler.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -5258,6 +5259,8 @@ int can_char_use_item(P_char ch, P_obj obj)
 	{
 		return (FALSE);
 	}
+	if (!wind_blade_use_allowed(ch, obj))
+		return FALSE;
 
 	// Images can't wear eq.
 	if (IS_NPC(ch) && (GET_RNUM(ch) == real_mobile(250)))

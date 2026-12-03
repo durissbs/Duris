@@ -20,6 +20,7 @@
 #include "mob/studioproc.h"
 #include "core/utility.h"
 #include "core/utils.h"
+#include "item/wind_blade_owner.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -4342,6 +4343,11 @@ void do_give(P_char ch, char *argument, int cmd)
 	if (IS_SET(obj->extra_flags, ITEM_NODROP) && !IS_TRUSTED(ch))
 	{
 		send_to_char("You can't let go of it! Yeech!!\r\n", ch);
+		return;
+	}
+	if (OBJ_VNUM(obj) == 98)
+	{
+		send_to_char("The winds will not let you give away their blade.\r\n", ch);
 		return;
 	}
 	// prevent soulbind quest items - Drannak

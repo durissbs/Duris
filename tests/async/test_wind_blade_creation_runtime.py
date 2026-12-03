@@ -39,6 +39,10 @@ assert "item_creation_grant_submit_to_player_with_completion" in grant
 assert "obj_to_char(blade, ch)" not in grant
 assert "wear(ch, blade, 12, TRUE)" not in grant
 assert "wind_blade_grant_completed" in grant
+assert "wind_blade_owner_token(GET_PID(ch))" in grant
+assert "STRUNG_DESC3" in grant
+assert "ITEM2_NOLOOT" in grant
+assert grant.index("IS_NPC(ch)") < grant.index("read_object(")
 assert "grant_wind_blade(ch);" in spell and "return;" in spell
 assert "item_movement_transaction_player_busy(ch)" in spell
 assert spell.index("item_movement_transaction_player_busy(ch)") < spell.index(

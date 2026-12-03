@@ -18,6 +18,7 @@
 #include "world/falling.h"
 #include "cmd/interp.h"
 #include "core/utils.h"
+#include "item/wind_blade_owner.h"
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
@@ -1732,6 +1733,8 @@ void all_affects(P_char ch, int mode)
 		{
 			continue;
 		}
+		if (!wind_blade_use_allowed(ch, ch->equipment[i]))
+			continue;
 		/* held items only have effect, if they can only be held */
 		if ((i == HOLD || i == WIELD || i == WIELD2 || i == WIELD3 || i == WIELD4) &&
 		    ch->equipment[i]->type != ITEM_WEAPON &&
