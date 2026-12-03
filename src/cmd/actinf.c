@@ -10195,12 +10195,13 @@ static const char *scan_illusion_prefix(P_char ch, P_char vict)
 	return "";
 }
 
-static void show_scan_direction(P_char ch, P_char vict, int distance, int dir)
+static void scan_direction(P_char ch, P_char vict, int distance, int dir)
 {
 	char buf[MAX_STRING_LENGTH];
 	const char *prefix = scan_illusion_prefix(ch, vict);
 	const char *distance_text = dist_name[MIN(distance, 6)];
-	snprintf(buf, MAX_STRING_LENGTH, "%s$N who is %s %s.", prefix, distance_text, dir_desc[dir]);
+	const char *direction = dir_desc[dir];
+	snprintf(buf, MAX_STRING_LENGTH, "%s$N who is %s %s.", prefix, distance_text, direction);
 	act(buf, FALSE, ch, 0, vict, TO_CHAR);
 }
 
@@ -10355,7 +10356,7 @@ void do_scan(P_char ch, char *argument, int /*cmd*/)
 						      (ch->specials.z_cord > 0)))
 						{
 							found = TRUE;
-							show_scan_direction(ch, vict, distance, dir);
+							scan_direction(ch, vict, distance, dir);
 						}
 					}
 				}
@@ -10431,7 +10432,7 @@ void do_scan(P_char ch, char *argument, int /*cmd*/)
 					    ch->specials.z_cord == vict->specials.z_cord)
 					{
 						found = TRUE;
-						show_scan_direction(ch, vict, distance, dir);
+						scan_direction(ch, vict, distance, dir);
 					}
 				}
 				ch->in_room = world[ch->in_room].dir_option[dir]->to_room;

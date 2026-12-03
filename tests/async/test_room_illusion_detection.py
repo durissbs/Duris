@@ -9,7 +9,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from _paths import extract_function
+from _paths import extract_function, source
+from _source_contract import function_body
 
 PREAMBLE = r"""
 #include <cassert>
@@ -255,6 +256,13 @@ int main() {
 
 
 def test_room_illusion_detection():
+    actinf = source("actinf.c").read_text(encoding="utf-8")
+    # The production list function contains a historic commented-out brace.
+    # Use the shared comment-aware parser to select the four-argument overload.
+    listing = function_body(
+        actinf, r"void list_char_to_char\(P_char list, P_char ch, int\s*,\s*const OutputContext &context\)"
+    )
+    assert listing is not None
     functions = [
         extract_function("sillusionist.c", "int is_illusion_char("),
         extract_function("utility.c", "int get_vis_mode("),
@@ -263,9 +271,9 @@ def test_room_illusion_detection():
         extract_function("actinf.c", "static const char *room_deception_status("),
         extract_function("actinf.c", "void create_in_room_status("),
         NORMAL_RENDER,
-        extract_function("actinf.c", "void list_char_to_char(P_char list, P_char ch, int /*mode*/"),
+        "void list_char_to_char(P_char list, P_char ch, int, const OutputContext &context) " + listing,
         extract_function("actinf.c", "static const char *scan_illusion_prefix("),
-        extract_function("actinf.c", "static void show_scan_direction("),
+        extract_function("actinf.c", "static void scan_direction("),
         extract_function("actinf.c", "void do_scan("),
     ]
     with tempfile.TemporaryDirectory() as temp:
@@ -277,7 +285,8 @@ def test_room_illusion_detection():
         subprocess.run([str(exe)], check=True)
 
     # Target inspection uses the same capability but retains its own visibility checks.
-    visual = extract_function("actinf.c", "void show_visual_status(")
+    visual = function_body(actinf, r"void show_visual_status\(")
+    assert visual is not None
     assert "detects_room_illusion(ch) && is_illusion_char(tar_char)" in visual
 
 
