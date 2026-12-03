@@ -2917,7 +2917,6 @@ void spell_induce_tupor(int, P_char, char *, int, P_char, P_obj);
 void spell_tempest_terrain(int, P_char, char *, int, P_char, P_obj);
 void event_tempest_terrain(P_char ch, P_char victim, P_obj obj, void *data);
 void event_tempest_terrain_bye(P_char ch, P_char victim, P_obj obj, void *data);
-void event_tupor_wake(P_char ch, P_char victim, P_obj obj, void *data);
 void spell_cosmic_vacuum(int, P_char, char *, int, P_char, P_obj);
 void spell_supernova(int, P_char, char *, int, P_char, P_obj);
 void spell_ethereal_discharge(int, P_char, char *, int, P_char, P_obj);

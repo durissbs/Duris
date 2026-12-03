@@ -70,6 +70,12 @@ assert "victim->equipment[i]" in induce_tupor[:immunity]
 assert "return;" in induce_tupor[immunity:save]
 assert save < induce_tupor.index("affect_to_char(victim, &af)")
 assert save < induce_tupor.index("stop_fighting(victim)")
+assert "event_tupor_wake" not in induce_tupor
+expiry = function_body((SRC / "affects.c").read_text(), "void event_short_affect(")
+assert expiry.index("af == event_data->af") < expiry.index("affect_remove(ch, af)")
+assert expiry.index("affect_remove(ch, af)") < expiry.index("do_wake(ch, NULL, CMD_WAKE)")
+assert "!IS_AFFECTED(ch, AFF_SLEEP)" in expiry
+assert "!IS_AFFECTED(ch, AFF_KNOCKED_OUT)" in expiry
 
 
 # Keep the behavior split intentional: the legacy AFF4-only innate helper is
