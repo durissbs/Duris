@@ -17,6 +17,9 @@ from _paths import HARNESS_STUBS, ROOT, extract_function, source
 HARNESS = r'''
 // INCLUDES
 #include "kingdom/kingdom_store_piece.h"
+#if __has_include("item/wind_blade_owner.h")
+#include "item/wind_blade_owner.h"
+#endif
 #include "combat/chaos_materials.h"
 #include <cassert>
 #include <cstdio>
@@ -55,7 +58,7 @@ P_obj read_object(int nr, int type)
 P_obj get_obj_in_list_vis(P_char, const char *name, P_obj, bool)
 {
 	for (P_obj obj : carried)
-		if (!std::strcmp(obj->name, name))
+		if (std::strstr(obj->name, name))
 			return obj;
 	return nullptr;
 }
@@ -106,6 +109,8 @@ static P_obj encrust(P_char ch, const char *binding, bool rejected = false)
 	equipment_affects(ch);
 	assert(!(equipment_bits & AFF_HASTE));
 	ch->equipment[HOLD] = nullptr;
+	if (index_fixture[1].virtual_number == RANDOM_OBJ_VNUM)
+		carried[1]->bitvector = 0; // legacy jewel uses the proc conversion
 	given = nullptr;
 	extracted.clear();
 	char argument[] = "sword jewel";
@@ -157,6 +162,15 @@ int main()
 	equipment_bits = 0;
 	equipment_affects(&other);
 	assert(!(equipment_bits & AFF_HASTE));
+	obj_data held{};
+	held.R_num = 0;
+	held.wear_flags = ITEM_TAKE | ITEM_HOLD;
+	held.bitvector = AFF_HASTE;
+	other.equipment[HOLD] = &held;
+	equipment_bits = 0;
+	equipment_affects(&other);
+	assert(equipment_bits & AFF_HASTE);
+	other.equipment[HOLD] = nullptr;
 	index_fixture[1].virtual_number = RANDOM_OBJ_VNUM;
 	P_obj legacy = encrust(&maker, nullptr);
 	assert(legacy->bitvector & AFF_HASTE);
