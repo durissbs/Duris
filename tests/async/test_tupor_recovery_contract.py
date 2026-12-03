@@ -62,6 +62,15 @@ assert "Waking or changing posture voluntarily ends the recovery without a shock
 
 induce_tupor = function_body(ETHERMANCER, "void spell_induce_tupor(")
 assert "stop_memorizing(victim, memorization_stop_reason::disrupted);" in induce_tupor
+# Worn sleep immunity must return before the no-save roll or any sleep effects.
+immunity = induce_tupor.index("ITEM_NOSLEEP")
+save = induce_tupor.index("if (induce_tupor_save_roll(live_rolls))")
+assert induce_tupor.index("i < MAX_WEAR") < immunity < save
+assert "victim->equipment[i]" in induce_tupor[:immunity]
+assert "return;" in induce_tupor[immunity:save]
+assert save < induce_tupor.index("affect_to_char(victim, &af)")
+assert save < induce_tupor.index("stop_fighting(victim)")
+
 
 # Keep the behavior split intentional: the legacy AFF4-only innate helper is
 # not allowed to become the player-facing recovery implementation by accident.
