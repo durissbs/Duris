@@ -5880,8 +5880,11 @@ bool char_falling(P_char ch)
 	if (!ch || !IS_ALIVE(ch) || ch->in_room < 0 || ch->in_room > top_of_world)
 		return false;
 	P_char mount = GET_MOUNT(ch);
-	if (mount &&
-	    (!IS_ALIVE(mount) || mount->in_room != ch->in_room || GET_RIDER(mount) != ch))
+	if (mount && !IS_ALIVE(mount))
+		mount = nullptr;
+	if (mount && mount->in_room != ch->in_room)
+		mount = nullptr;
+	if (mount && GET_RIDER(mount) != ch)
 		mount = nullptr;
 
 	return (((world[(ch)->in_room].sector_type == SECT_NO_GROUND) ||
