@@ -253,8 +253,9 @@ static void transport_restore_flight(P_char carrier)
 {
 	SET_BIT(carrier->specials.affected_by, AFF_FLY);
 	disarm_char_nevents(carrier, event_falling_char);
-	if (P_char rider = GET_RIDER(carrier); rider && GET_MOUNT(rider) == carrier &&
-	    rider->in_room == carrier->in_room && IS_ALIVE(rider))
+	P_char rider = GET_RIDER(carrier);
+	if (rider && GET_MOUNT(rider) == carrier && rider->in_room == carrier->in_room &&
+	    IS_ALIVE(rider))
 		disarm_char_nevents(rider, event_falling_char);
 }
 
