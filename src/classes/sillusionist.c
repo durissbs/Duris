@@ -1062,8 +1062,6 @@ void spell_reflection(int level, P_char ch, char * /*arg*/, [[maybe_unused]] int
 
 		setup_pet(image, ch, reflection_image_control(), PET_NOCASH);
 
-		add_follower(image, ch);
-
 		/* string it */
 
 		snprintf(Gbuf1, MAX_STRING_LENGTH, "image %s %s", GET_NAME(victim),
@@ -1096,6 +1094,9 @@ void spell_reflection(int level, P_char ch, char * /*arg*/, [[maybe_unused]] int
 		GET_C_CHA(image) = 1;
 
 		remove_plushit_bits(image);
+
+		// Auto-grouping checks the image's copied faction in add_follower().
+		add_follower(image, ch);
 
 		if (targ == i && targ != spot)
 		{
