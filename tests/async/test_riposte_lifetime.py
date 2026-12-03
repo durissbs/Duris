@@ -14,6 +14,7 @@ from _paths import HARNESS_STUBS
 PREFIX = r'''
 #include "core/prototypes.h"
 #include "core/utils.h"
+#include "item/wind_blade_owner.h"
 #include "magic/spells.h"
 #include "net/comm.h"
 #include "combat/damage.h"

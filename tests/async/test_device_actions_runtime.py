@@ -40,6 +40,7 @@ commands = "\n".join([
 
 HARNESS = r'''
 #include "item/device_actions.c"
+#include "item/wind_blade_owner.h"
 void update_wonder_action_properties() {}
 #include "sql/sql.h"
 Skill skills[MAX_SKILLS] = {};

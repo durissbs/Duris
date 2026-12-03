@@ -65,6 +65,7 @@ bool shop_case() { return npc_case() && strcmp(getenv("COPYOVER_TEST_CASE"),"npc
 int singleton_shop_id(P_char mob) { return mob && mob->only.npc ? mob->only.npc->shopkeeper_shop_id : -1; }
 
 #include "classes/necromancy.h"
+#include "item/wind_blade_owner.h"
 #include "persistence/locker_async.h"
 #include "persistence/maintenance_scheduler.h"
 #include "persistence/critical_command_coordinator.h"
