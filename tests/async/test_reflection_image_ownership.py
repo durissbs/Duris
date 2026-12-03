@@ -124,6 +124,12 @@ bool char_to_room(P_char ch, int room, int) {
     return true;
 }
 void add_follower(P_char mob, P_char ch) {
+    // Production add_follower auto-groups NPC followers immediately.
+    // All player Reflection targets in this harness are on the caster's side.
+    if (GET_VNUM(mob) == IMAGE_REFLECTION_VNUM && IS_PC(ch)) {
+        assert(GET_RACEWAR(mob) == GET_RACEWAR(ch));
+        assert(!strncmp(mob->player.name, "image ", 6));
+    }
     auto *follow = new follow_type{};
     follow->follower = mob;
     follow->next = ch->followers;
@@ -277,6 +283,7 @@ static void scenario(int level, int expected, int pets, bool combat,
     }
     caster.player.name = const_cast<char *>("Mirror");
     caster.player.level = level;
+    GET_RACEWAR(&caster) = combat ? RACEWAR_EVIL : RACEWAR_GOOD;
     caster.in_room = target.in_room = attacker.in_room = NOWHERE;
     SET_POS(&caster, STAT_NORMAL + POS_STANDING);
     char_to_room(&caster, 0, 0);
@@ -284,6 +291,7 @@ static void scenario(int level, int expected, int pets, bool combat,
     if (other_target) {
         target.player.name = const_cast<char *>("Target");
         target.player.level = level;
+        GET_RACEWAR(&target) = GET_RACEWAR(&caster);
         SET_POS(&target, STAT_NORMAL + POS_STANDING);
         char_to_room(&target, 0, 0);
     }
@@ -375,6 +383,7 @@ static void shambler_admission(int image_count, int pets, bool summoned,
     char_data caster{}, nonpet{};
     pc_only_data pc{};
     caster.only.pc = &pc;
+    GET_RACEWAR(&caster) = RACEWAR_GOOD;
     caster.player.name = const_cast<char *>("Mirror");
     caster.in_room = NOWHERE;
     SET_POS(&caster, STAT_NORMAL + POS_STANDING);
