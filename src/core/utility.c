@@ -5877,7 +5877,12 @@ int get_takedown_size(P_char ch)
 
 bool char_falling(P_char ch)
 {
-	P_char mount = get_linked_char(ch, LNK_RIDING);
+	if (!ch || !IS_ALIVE(ch) || ch->in_room < 0 || ch->in_room > top_of_world)
+		return false;
+	P_char mount = GET_MOUNT(ch);
+	if (mount && (!IS_ALIVE(mount) || mount->in_room != ch->in_room ||
+		      GET_RIDER(mount) != ch))
+		mount = nullptr;
 
 	return (((world[(ch)->in_room].sector_type == SECT_NO_GROUND) ||
 		 (world[(ch)->in_room].sector_type == SECT_UNDRWLD_NOGROUND) ||
