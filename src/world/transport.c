@@ -774,8 +774,8 @@ bool flying_transport_cmd_give(P_char ch, P_char victim, char *arg)
 			ch);
 		return true;
 	}
-	// The route is resolved and access checked before extraction frees the ticket.
-	extract_obj(ticket, TRUE);
+	// Restore native flight support before attaching a paid passenger.
+	SET_BIT(victim->specials.affected_by, AFF_FLY);
 	TRANSPORT_ROUTE(victim) = route_index;
 	TRANSPORT_STEP(victim) = 0;
 #if defined(CTF_MUD) && (CTF_MUD == 1)
@@ -785,9 +785,20 @@ bool flying_transport_cmd_give(P_char ch, P_char victim, char *arg)
 		drop_ctf_flag(ch);
 	}
 #endif
+	link_char(ch, victim, LNK_RIDING);
+	if (GET_MOUNT(ch) != victim || GET_RIDER(victim) != ch)
+	{
+		nevent_cancel(nevent_find_next(victim, event_flying_transport_move));
+		if (GET_MOUNT(ch) == victim || GET_RIDER(victim) == ch)
+			unlink_char(ch, victim, LNK_RIDING);
+		TRANSPORT_ROUTE(victim) = -1;
+		send_to_char("Unable to board the carrier. Keep your ticket and try again.\n", ch);
+		return true;
+	}
+	// Consume the ticket only after the passenger is attached.
+	extract_obj(ticket, TRUE);
 	act("You climb up and ride $n.", FALSE, victim, 0, ch, TO_VICT);
 	act("$N climbs up and rides $n.", FALSE, victim, 0, ch, TO_NOTVICT);
-	link_char(ch, victim, LNK_RIDING);
 	ch->specials.z_cord = 10;
 	victim->specials.z_cord = 10;
 	TRANSPORT_STATE(victim) = TRANSPORT_STATE_MOVING;
@@ -888,6 +899,8 @@ void event_flying_transport_move(P_char ch, P_char /*victim*/, P_obj /*obj*/, vo
 		return;
 	}
 
+	// Reassert native flight before each occupied movement.
+	SET_BIT(ch->specials.affected_by, AFF_FLY);
 	const auto &path = transport_routes[TRANSPORT_ROUTE(ch)].path;
 	if (TRANSPORT_STEP(ch) == static_cast<int>(path.size()))
 	{
@@ -981,6 +994,7 @@ void event_flying_transport_return(P_char ch, P_char /*victim*/, P_obj /*obj*/, 
 		return;
 	}
 
+	SET_BIT(ch->specials.affected_by, AFF_FLY);
 	const int dir = rev_dir[transport_routes[TRANSPORT_ROUTE(ch)].path[--TRANSPORT_STEP(ch)]];
 
 	int was_in = ch->in_room;
