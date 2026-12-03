@@ -1229,6 +1229,11 @@ void do_encrust(P_char ch, char *argument, int /*cmd*/)
 		return;
 	}
 
+	if (OBJ_VNUM(item) == 98)
+	{
+		send_to_char("The winds will not let you encrust their blade.\r\n", ch);
+		return;
+	}
 	if (IS_ARTIFACT(item))
 	{
 		act("You are unable to encrust an artifact.", FALSE, ch, 0, 0, TO_CHAR);

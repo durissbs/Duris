@@ -2262,6 +2262,13 @@ void equip_char(P_char ch, P_obj obj, int pos, int nodrop)
 		return;
 	}
 
+	if (!wind_blade_use_allowed(ch, obj))
+	{
+		// Saved or directly published equipment must not bypass the binding.
+		// Preserve custody rather than destroy a legacy blade.
+		obj_to_char(obj, ch);
+		return;
+	}
 	ch->equipment[pos] = obj;
 	obj->loc.wearing = ch;
 	obj->loc_p = LOC_WORN;

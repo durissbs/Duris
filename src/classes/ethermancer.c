@@ -695,8 +695,6 @@ bool has_wind_blade(P_char ch)
 {
 	P_obj obj, next_obj;
 
-	int blade_vnum = WIND_BLADE;
-
 	if (has_wind_blade_wielded(ch))
 		return TRUE;
 
@@ -704,8 +702,7 @@ bool has_wind_blade(P_char ch)
 	{
 		next_obj = obj->next_content;
 
-		if (obj_index[obj->R_num].virtual_number == blade_vnum &&
-		    wind_blade_use_allowed(ch, obj))
+		if (wind_blade_is(obj) && wind_blade_use_allowed(ch, obj))
 		{
 			return TRUE;
 		}
@@ -886,9 +883,10 @@ void spell_wind_blade(int /*level*/, P_char ch, char * /*arg*/, int /*type*/, P_
 			for (obj = ch->carrying; obj; obj = next_obj)
 			{
 				next_obj = obj->next_content;
-				if (obj_index[obj->R_num].virtual_number == WIND_BLADE)
+				if (wind_blade_is(obj) && wind_blade_use_allowed(ch, obj))
 				{
-					wear(ch, obj, 12, TRUE);
+					if (wear(ch, obj, 12, TRUE))
+						break;
 				}
 			}
 		}

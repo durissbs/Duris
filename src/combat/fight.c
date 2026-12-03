@@ -7997,7 +7997,7 @@ bool hit(P_char ch, P_char victim, P_obj weapon, int *damAccumulator)
 		return FALSE;
 	}
 
-	if (weapon && weapon->type != ITEM_WEAPON)
+	if (weapon && (weapon->type != ITEM_WEAPON || !wind_blade_use_allowed(ch, weapon)))
 		weapon = NULL;
 
 	if (plushit_blocks(
