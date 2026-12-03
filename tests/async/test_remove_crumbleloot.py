@@ -24,6 +24,7 @@ production = '\n'.join([
 harness = r'''
 #include "core/prototypes.h"
 #include "core/utils.h"
+#include "item/wind_blade_owner.h"
 #include "net/comm.h"
 #include "magic/spells.h"
 #include "item/encumbrance_policy.h"

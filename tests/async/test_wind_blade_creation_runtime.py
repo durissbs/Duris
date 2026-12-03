@@ -74,7 +74,7 @@ PRELUDE = r'''
 
 #define WIND_BLADE 98
 
-static index_data wind_index[99]{};
+static index_data wind_index[100]{};
 P_index obj_index = wind_index;
 static int wear_calls = 0;
 static int attack_calls = 0;
@@ -122,13 +122,13 @@ int main() {
     blade.R_num = WIND_BLADE;
     blade.loc_p = LOC_NOWHERE;
     blade.action_description = const_cast<char *>(token.c_str());
-    char_data other{};
+    char_data nonowner{};
     pc_only_data other_pc{};
-    other.only.pc = &other_pc;
+    nonowner.only.pc = &other_pc;
     other_pc.pid = 104;
     assert(wind_blade_pickup_owner(&actor, &blade));
-    assert(!wind_blade_use_allowed(&other, &blade));
-    assert(!wind_blade_pickup_owner(&other, &blade));
+    assert(!wind_blade_use_allowed(&nonowner, &blade));
+    assert(!wind_blade_pickup_owner(&nonowner, &blade));
     blade.action_description = nullptr;
     assert(!wind_blade_use_allowed(&actor, &blade));
     blade.action_description = const_cast<char *>(token.c_str());
@@ -139,7 +139,7 @@ int main() {
     assert(wind_blade_tree_contains(&bag));
     nested.contains = nullptr;
     assert(!wind_blade_tree_contains(&bag));
-    assert(wind_blade_use_allowed(&other, &bag));
+    assert(wind_blade_use_allowed(&nonowner, &bag));
 
     auto failed = context_for(blade.obj_uid);
     output.clear();
