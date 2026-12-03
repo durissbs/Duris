@@ -7788,7 +7788,8 @@ bool single_stab(P_char ch, P_char victim, P_obj weapon)
 			      weapon->value[2], skill);
 		}
 		if (melee_damage(ch, victim, dam, PHSDAM_NOREDUCE | PHSDAM_NOPOSITION, &messages) ||
-		    continuation.room < 1 || !check_attack_continuation(continuation).can_continue())
+		    continuation.room < 1 ||
+		    !check_attack_continuation(continuation).can_continue())
 		{
 			return TRUE;
 		}
