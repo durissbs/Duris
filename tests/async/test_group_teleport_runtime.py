@@ -50,6 +50,10 @@ int main() {
                     zones[1].hometown = restriction == -1;
                     rooms[1].sector_type = restriction ? SECT_CITY : SECT_OCEAN;
                     char_data caster{}, ally{}, absent{}, opponent{};
+                    npc_only_data image_npc{};
+                    // The local grouped NPC (e.g. a reflection) travels with the group.
+                    ally.specials.act = ACT_ISNPC;
+                    ally.only.npc = &image_npc;
                     absent.in_room = 3;
                     caster.specials.fighting = ally.specials.fighting = &opponent;
                     ally.specials.affected_by = AFF_HIDE;
