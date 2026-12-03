@@ -37,7 +37,8 @@ files = "\n".join(extract_function("core/files.c", signature) for signature in (
     "unsigned long long getUnsignedLongLong(", "char *getString(",
     "int writeObject(", "P_obj restoreObjects(",
 ))
-commands = "\n".join(extract_function("cmd/actobj.c", signature) for signature in (
+commands = "static void relog_floor_tree(P_obj) {}\nvoid redis_remove_floor_drop(unsigned long) {}\n" + \
+    "\n".join(extract_function("cmd/actobj.c", signature) for signature in (
     "bool bulk_put_permitted(", "void start_empty(", "bool put(",
 ))
 chests = "\n".join(extract_function("item/storage_lockers.c", signature) for signature in (

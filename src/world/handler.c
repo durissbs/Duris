@@ -2793,15 +2793,14 @@ bool delayed_water_drop_eligible(P_obj object, int room)
 	    world[room].sector_type == SECT_UNDERWATER_GR ||
 	    world[room].sector_type == SECT_WATER_PLANE || object->z_cord != 0 ||
 	    IS_SET(object->extra_flags, ITEM_FLOAT) ||
-	    IS_SET(object->extra_flags, ITEM_TRANSIENT) || IS_ARTIFACT(object) ||
-	    object->contains || object->type == ITEM_CONTAINER || object->type == ITEM_QUIVER ||
-	    object->type == ITEM_SPELLBOOK)
+	    IS_SET(object->extra_flags, ITEM_TRANSIENT) || IS_ARTIFACT(object))
 		return false;
 
-	// Mutable container trees retain legacy placement until floor recovery can
-	// reconcile partial pickups. Only delay items already routed to the vault.
+	// Only delay items already routed to the vault. Money stays legacy because
+	// floor coins merge into existing piles.
 	return (object->type >= ITEM_SCROLL && object->type <= ITEM_WORN) ||
-	       (object->type >= ITEM_PICK && object->type <= ITEM_TOTEM) ||
+	       object->type == ITEM_CONTAINER ||
+	       (object->type >= ITEM_QUIVER && object->type <= ITEM_TOTEM) ||
 	       object->type == ITEM_SHIELD;
 }
 
@@ -2858,6 +2857,13 @@ bool arm_water_drop(P_obj object, int room)
 		       sizeof(state)))
 		logit(LOG_SYS, "Delayed water drop: could not arm sinking warning");
 	return true;
+}
+// World recovery skips coin piles on the floor and restores them from their floor
+// record, so a pile that grows by a merge rewrites that record.
+void log_merged_coins(P_obj pile, int room)
+{
+	if (pile->obj_uid)
+		redis_log_floor_drop(pile, world[room].number);
 }
 } // namespace
 
@@ -2940,6 +2946,7 @@ static void obj_to_room_impl(P_obj object, int room, bool dropped)
 			object->loc_p = LOC_NOWHERE;
 			object->loc.room = NOWHERE;
 			extract_obj(object);
+			log_merged_coins(world[room].contents, room);
 			return;
 		}
 		else
@@ -2964,6 +2971,7 @@ static void obj_to_room_impl(P_obj object, int room, bool dropped)
 					object->loc_p = LOC_NOWHERE;
 					object->loc.room = NOWHERE;
 					extract_obj(object);
+					log_merged_coins(o->next_content, room);
 					return;
 				}
 				object->next_content = o->next_content;

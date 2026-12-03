@@ -686,10 +686,11 @@ bool capture_one_record()
 			if (!OBJ_ROOM(obj))
 				return true;
 			const int vnum = OBJ_VNUM(obj);
-			if (vnum == VOBJ_PANEL || vnum == VOBJ_ALL_SHIPS ||
-			    vnum == VOBJ_CARGO_CRATE)
+			if (world_recovery_restored_elsewhere(obj))
 				return true;
-			if (obj->type == ITEM_CORPSE && IS_SET(obj->value[1], PC_CORPSE))
+			// Taking coins credits a wallet at once, so a captured pile could come
+			// back after the coins were spent. Floor piles live in floor records.
+			if (obj->type == ITEM_MONEY)
 				return true;
 			if (vnum == 2 && obj->value[6] > 0 &&
 			    time(NULL) - static_cast<time_t>(obj->value[6]) > 86400)
@@ -809,6 +810,19 @@ bool world_recovery_pipeline_set_sequence_floor(uint64_t durable_sequence)
 	health.last_acknowledged_sequence =
 		std::max(health.last_acknowledged_sequence, durable_sequence);
 	return true;
+}
+
+bool world_recovery_restored_elsewhere(P_obj obj)
+{
+	const int vnum = OBJ_VNUM(obj);
+	return vnum == VOBJ_PANEL || vnum == VOBJ_ALL_SHIPS || vnum == VOBJ_CARGO_CRATE ||
+	       (obj->type == ITEM_CORPSE && IS_SET(obj->value[1], PC_CORPSE));
+}
+
+uint64_t world_recovery_pipeline_floor_sequence(void)
+{
+	std::lock_guard<std::mutex> lock(recovery_mutex);
+	return next_sequence - 1;
 }
 
 void world_recovery_pipeline_shutdown(void)
@@ -1106,30 +1120,29 @@ bool existing_tree_matches(const planned_object &planned)
 	return live_count == planned.items.size();
 }
 
-bool add_object_record(recovery_plan *plan, const unsigned char *data, size_t size,
-		       artifact_payload_domain domain, uint64_t context,
-		       std::optional<size_t> roamer = {}, int wear_slot = -1)
+bool add_object_tree(recovery_plan *plan, int room_vnum,
+		     std::vector<world_recovery_item_snapshot> items,
+		     artifact_payload_domain domain, uint64_t context,
+		     std::optional<size_t> roamer = {}, int wear_slot = -1)
 {
-	if (!plan)
+	if (!plan || items.empty())
 		return false;
-	world_recovery_object_record record = {};
 	planned_object planned;
 	planned.source_domain = domain;
 	planned.source_context = context;
 	planned.roamer = roamer;
 	planned.wear_slot = wear_slot;
 	planned.detached = roamer.has_value();
-	if (!world_recovery_read_object_record(data, size, &record, &planned.items))
-		return false;
-	planned.room_vnum = record.room_vnum;
-	planned.room_rnum = real_room(record.room_vnum);
+	planned.items = std::move(items);
+	planned.room_vnum = room_vnum;
+	planned.room_rnum = real_room(room_vnum);
 	if (planned.room_rnum < 0 || planned.room_rnum > top_of_world)
 		return false;
 	if (roamer)
 	{
 		copyover_mob owner{};
 		memcpy(&owner, plan->mobs[*roamer].record.data(), sizeof(owner));
-		if (owner.room != record.room_vnum)
+		if (owner.room != room_vnum)
 			return false;
 	}
 	const auto root_uid = planned.items[0].item_uid;
@@ -1167,6 +1180,39 @@ bool add_object_record(recovery_plan *plan, const unsigned char *data, size_t si
 		return false;
 	}
 	return true;
+}
+
+bool add_object_record(recovery_plan *plan, const unsigned char *data, size_t size,
+		       artifact_payload_domain domain, uint64_t context,
+		       std::optional<size_t> roamer = {}, int wear_slot = -1)
+{
+	world_recovery_object_record record = {};
+	std::vector<world_recovery_item_snapshot> items;
+	return plan && world_recovery_read_object_record(data, size, &record, &items) &&
+	       add_object_tree(plan, record.room_vnum, std::move(items), domain, context, roamer,
+			       wear_slot);
+}
+
+// Remove the items `gone` selects from a tree, with everything inside them, and
+// return their uids. Removing the root empties the tree.
+template <typename Selector> std::unordered_set<uint64_t>
+prune_items(std::vector<world_recovery_item_snapshot> *items, Selector gone)
+{
+	std::unordered_set<uint64_t> removed;
+	for (bool grew = true; grew;)
+	{
+		grew = false;
+		for (const world_recovery_item_snapshot &item : *items)
+			if (!removed.count(item.item_uid) &&
+			    (gone(item.item_uid) || removed.count(item.parent_item_uid)))
+			{
+				removed.insert(item.item_uid);
+				grew = true;
+			}
+	}
+	std::erase_if(*items, [&](const world_recovery_item_snapshot &item)
+		      { return removed.count(item.item_uid) != 0; });
+	return removed;
 }
 
 bool build_recovery_plan(const unsigned char *data, size_t size, int max_age_seconds,
@@ -1367,9 +1413,9 @@ bool floor_record_repeats(const recovery_plan &plan, const std::vector<unsigned 
 }
 
 // An item the capture saw on the floor without an owner is held once its taker's save, or
-// a command of the economy, has recorded it. The holder has the item, so the tree it was
-// captured in is left out; put back, the next taker's save would claim the uid and the
-// first holder would lose the item.
+// a command of the economy, has recorded it. The holder has the item, so it is left out
+// of the tree it was captured in; put back, the next taker's save would claim the uid and
+// the first holder would lose the item.
 bool leave_out_owned_trees(recovery_plan *plan)
 {
 	std::vector<world_recovery_authority_item> items;
@@ -1389,26 +1435,22 @@ bool leave_out_owned_trees(recovery_plan *plan)
 			return true;
 		if (!sql_persistence_world_recovery_items_owned(items, &owned))
 			return false;
+		// Only the owned items leave, with whatever is inside them: the rest of
+		// the tree has no other body and stays where it was captured.
+		for (planned_object &object : plan->objects)
+			left_out.merge(prune_items(&object.items, [&](uint64_t uid)
+						   { return owned.count(uid) != 0; }));
 		std::erase_if(plan->objects,
-			      [&](const planned_object &object)
-			      {
-				      for (const world_recovery_item_snapshot &item : object.items)
-					      if (owned.count(item.item_uid))
-					      {
-						      left_out.insert(object.items[0].item_uid);
-						      return true;
-					      }
-				      return false;
-			      });
+			      [](const planned_object &object) { return object.items.empty(); });
 	}
 	catch (const std::bad_alloc &)
 	{
 		return false;
 	}
 	std::erase_if(plan->authority_items, [&](const world_recovery_authority_item &item)
-		      { return left_out.count(item.root_item_uid) != 0; });
+		      { return left_out.count(item.item_uid) != 0; });
 	if (!left_out.empty())
-		logit(LOG_SYS, "redis: world recovery left out %zu object trees that have an owner",
+		logit(LOG_SYS, "redis: world recovery left out %zu items that have an owner",
 		      left_out.size());
 	return true;
 }
@@ -1711,7 +1753,8 @@ static bool prepare_recovery_plan(const unsigned char *data, size_t size, int ma
 				  uint64_t minimum_sequence,
 				  const unsigned char *const *floor_records,
 				  const size_t *floor_record_sizes, size_t floor_record_count,
-				  recovery_plan *plan, bool boot_preflight)
+				  const uint64_t *floor_record_sequences, recovery_plan *plan,
+				  bool boot_preflight)
 {
 	if ((!floor_records || !floor_record_sizes) && floor_record_count)
 		return false;
@@ -1726,26 +1769,104 @@ static bool prepare_recovery_plan(const unsigned char *data, size_t size, int ma
 	for (const auto &tree : plan->roamer_items)
 		for (const auto &item : tree.items)
 			plan->item_uids.erase(item.item_uid);
-	size_t repeated = 0;
-	for (size_t index = 0; index < floor_record_count; ++index)
+
+	// A floor record is rewritten whenever its tree changes on the floor. One stamped
+	// at or after this generation's capture began is the newer copy of every item it
+	// holds; one stamped before is older than the generation's copies. Unstamped
+	// records are of unknown age and keep the conservative rules below.
+	struct floor_tree
 	{
-		std::vector<unsigned char> native_record;
-		const bool decoded = world_recovery_decode_record(
-			world_recovery_record_type::object, floor_records[index],
-			floor_record_sizes[index], &native_record);
-		if (decoded && floor_record_repeats(*plan, native_record))
+		size_t index;
+		uint64_t sequence;
+		int room_vnum;
+		std::vector<world_recovery_item_snapshot> items;
+	};
+	std::vector<floor_tree> stamped;
+	std::vector<std::pair<size_t, std::vector<unsigned char>>> unstamped;
+	std::unordered_set<uint64_t> newer_uids;
+	size_t repeated = 0;
+	auto reject = [](size_t index)
+	{
+		logit(LOG_SYS, "redis: world recovery floor record rejected index=%zu", index);
+		return false;
+	};
+	try
+	{
+		for (size_t index = 0; index < floor_record_count; ++index)
+		{
+			std::vector<unsigned char> native_record;
+			if (!world_recovery_decode_record(
+				    world_recovery_record_type::object, floor_records[index],
+				    floor_record_sizes[index], &native_record))
+				return reject(index);
+			const uint64_t sequence =
+				floor_record_sequences ? floor_record_sequences[index] : 0;
+			if (!sequence)
+			{
+				unstamped.emplace_back(index, std::move(native_record));
+				continue;
+			}
+			world_recovery_object_record record = {};
+			floor_tree tree = { index, sequence, 0, {} };
+			if (!world_recovery_read_object_record(native_record.data(),
+							       native_record.size(), &record,
+							       &tree.items))
+				return reject(index);
+			tree.room_vnum = record.room_vnum;
+			if (sequence >= plan->header.sequence)
+				for (const auto &item : tree.items)
+					newer_uids.insert(item.item_uid);
+			stamped.push_back(std::move(tree));
+		}
+
+		// Newer floor trees supersede the generation's copies of their items.
+		std::unordered_set<uint64_t> superseded;
+		for (planned_object &object : plan->objects)
+			superseded.merge(prune_items(&object.items, [&](uint64_t uid)
+						     { return newer_uids.count(uid) != 0; }));
+		std::erase_if(plan->objects,
+			      [](const planned_object &object) { return object.items.empty(); });
+		std::erase_if(plan->authority_items, [&](const world_recovery_authority_item &item)
+			      { return superseded.count(item.item_uid) != 0; });
+		for (uint64_t uid : superseded)
+			plan->item_uids.erase(uid);
+		for (floor_tree &tree : stamped)
+			if (tree.sequence >= plan->header.sequence &&
+			    !add_object_tree(plan, tree.room_vnum, std::move(tree.items),
+					     artifact_payload_domain::redis_floor,
+					     plan->header.sequence))
+				return reject(tree.index);
+
+		// Older floor trees give way to every copy already planned.
+		for (floor_tree &tree : stamped)
+		{
+			if (tree.sequence >= plan->header.sequence)
+				continue;
+			prune_items(&tree.items,
+				    [&](uint64_t uid) { return plan->item_uids.count(uid) != 0; });
+			if (tree.items.empty())
+				++repeated;
+			else if (!add_object_tree(plan, tree.room_vnum, std::move(tree.items),
+						  artifact_payload_domain::redis_floor,
+						  plan->header.sequence))
+				return reject(tree.index);
+		}
+	}
+	catch (const std::bad_alloc &)
+	{
+		return false;
+	}
+
+	for (const auto &[index, native_record] : unstamped)
+	{
+		if (floor_record_repeats(*plan, native_record))
 		{
 			++repeated;
 			continue;
 		}
-		if (!decoded ||
-		    !add_object_record(plan, native_record.data(), native_record.size(),
+		if (!add_object_record(plan, native_record.data(), native_record.size(),
 				       artifact_payload_domain::redis_floor, plan->header.sequence))
-		{
-			logit(LOG_SYS, "redis: world recovery floor record rejected index=%zu",
-			      index);
-			return false;
-		}
+			return reject(index);
 	}
 	try
 	{
@@ -1772,24 +1893,28 @@ static bool prepare_recovery_plan(const unsigned char *data, size_t size, int ma
 bool world_recovery_validate_with_floor(const unsigned char *data, size_t size, int max_age_seconds,
 					uint64_t minimum_sequence,
 					const unsigned char *const *floor_records,
-					const size_t *floor_record_sizes, size_t floor_record_count)
+					const size_t *floor_record_sizes, size_t floor_record_count,
+					const uint64_t *floor_record_sequences)
 {
 	recovery_plan plan;
 	// Artifact preflight precedes initialize_ships(), which creates ship hatches.
 	// Restore builds the plan again and requires every live door before mutation.
 	return prepare_recovery_plan(data, size, max_age_seconds, minimum_sequence, floor_records,
-				     floor_record_sizes, floor_record_count, &plan, true);
+				     floor_record_sizes, floor_record_count, floor_record_sequences,
+				     &plan, true);
 }
 
 bool world_recovery_restore_with_floor(const unsigned char *data, size_t size, int max_age_seconds,
 				       uint64_t minimum_sequence,
 				       const unsigned char *const *floor_records,
 				       const size_t *floor_record_sizes, size_t floor_record_count,
-				       world_recovery_header *header_out)
+				       world_recovery_header *header_out,
+				       const uint64_t *floor_record_sequences)
 {
 	recovery_plan plan;
 	if (!prepare_recovery_plan(data, size, max_age_seconds, minimum_sequence, floor_records,
-				   floor_record_sizes, floor_record_count, &plan, false))
+				   floor_record_sizes, floor_record_count, floor_record_sequences,
+				   &plan, false))
 		return false;
 	if (!leave_out_owned_trees(&plan))
 	{

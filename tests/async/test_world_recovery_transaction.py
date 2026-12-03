@@ -43,9 +43,9 @@ for token in (
 ):
     assert token in capture_tree
 
-plan = section(PIPELINE, "bool add_object_record", "bool build_recovery_plan")
+plan = section(PIPELINE, "bool add_object_tree", "bool build_recovery_plan")
 for token in (
-    "real_room(record.room_vnum)",
+    "real_room(room_vnum)",
     "real_object(item.vnum)",
     "plan->item_uids.insert",
     "world_recovery_read_object_record",

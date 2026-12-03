@@ -47,6 +47,7 @@ void writeCorpse(P_obj) { ++corpse_writes; }
 static bool item_get_ack_publication = false;
 static bulk_get_state *corpse_bulk_get(P_char, uint64_t) { return haul; }
 void debug(const char *, ...) {}
+static void relog_floor_tree(P_obj) {}
 ''' + extract_function("utility.c", "char *coins_to_string(") + "\n" + \
     extract_function("actobj.c", "struct coin_get_submission_options") + ";\n" + \
     extract_function("actobj.c", "static bool change_nonpersistent_coins(") + "\n" + \

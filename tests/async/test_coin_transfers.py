@@ -32,8 +32,12 @@ static std::vector<P_char> characters;
 static P_obj destination = nullptr;
 static obj_data created = {};
 static bool allocation_fails = false, placement_fails = false;
-static int placed = 0, extracted = 0, announcements = 0;
+static int placed = 0, extracted = 0, announcements = 0, floor_logs = 0;
 static std::string feedback;
+static room_data rooms[2] = {};
+void redis_log_floor_drop(P_obj, int) { ++floor_logs; }
+P_obj find_live_object(P_obj object, uint64_t) { return object; }
+bool world_recovery_restored_elsewhere(P_obj) { return false; }
 
 P_char find_character_by_runtime_id(uint64_t id)
 {
@@ -59,6 +63,7 @@ P_obj create_money(int c,int s,int g,int p)
     if (allocation_fails) return nullptr;
     created = {};
     created.type = ITEM_MONEY;
+    created.obj_uid = 500;
     created.value[0]=c; created.value[1]=s; created.value[2]=g; created.value[3]=p;
     return &created;
 }
@@ -90,7 +95,7 @@ void announce_coin_give(P_char,P_char recipient,const coin_give_credit_context &
 }
 ''' + "".join(function(signature) for signature in (
     "static bool change_nonpersistent_coins(", "static bool credit_coins(",
-    "int64_t coin_debit_value(", "void refund_committed_coin_debit(",
+    "int64_t coin_debit_value(", "static void relog_floor_tree(", "void refund_committed_coin_debit(",
     "bool coin_put_destination_available(", "void coin_give_credit_completion(",
     "bool begin_coin_give_credit(", "void finish_coin_put_publication(",
     "bool publish_transient_coin_put(", "bool publish_pc_corpse_coin_put(",
@@ -102,7 +107,8 @@ static void reset()
     currency_transaction_reset_for_tests();
     order.clear(); feedback.clear(); characters.clear();
     destination=nullptr;allocation_fails=placement_fails=refuse_audit=false;
-    placed=extracted=announcements=dirty=alerts=0;
+    placed=extracted=announcements=dirty=alerts=floor_logs=0;
+    world=rooms;
     invalid_account=nullptr;
 }
 static void purse(P_char ch, std::array<int64_t,4> coins)
@@ -148,7 +154,7 @@ int main()
             assert(order[0]=="save:44" || kind!=0);
         } else if(action==coin_debit_action::put) {
             assert(bag.contains && bag.contains->value[2]==40);
-        } else assert(placed==4 && created.value[2]==10);
+        } else assert(placed==4 && created.value[2]==10 && floor_logs==4);
     }
     // A refused audit for an existing pile restores the debited wallet once.
     {

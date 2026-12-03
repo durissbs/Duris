@@ -40,6 +40,7 @@ struct owned_mutation
 	std::string value;
 	bool remove = false;
 	bool encode_world_object = false;
+	uint64_t sequence = 0;
 };
 
 enum class job_type : uint8_t
@@ -112,8 +113,9 @@ bool execute_group(redisContext *context, const std::shared_ptr<floor_job> &job,
 				redisAppendCommand(context, "ZREM %b %llu", job->index_key.data(),
 						   job->index_key.size(),
 						   (unsigned long long)mutation.uid) :
-				redisAppendCommand(context, "ZADD %b 0 %llu", job->index_key.data(),
-						   job->index_key.size(),
+				redisAppendCommand(context, "ZADD %b %llu %llu",
+						   job->index_key.data(), job->index_key.size(),
+						   (unsigned long long)mutation.sequence,
 						   (unsigned long long)mutation.uid);
 		if (result != REDIS_OK || index_result != REDIS_OK)
 			return false;
@@ -424,6 +426,7 @@ bool redis_floor_store_submit(const char *key, const char *index_key,
 			mutation.uid = source.uid;
 			mutation.remove = source.remove;
 			mutation.encode_world_object = source.encode_world_object;
+			mutation.sequence = source.sequence;
 			if (!source.remove)
 			{
 				mutation.value.assign(reinterpret_cast<const char *>(source.value),

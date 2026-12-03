@@ -43,7 +43,7 @@ assert floor_store.count("redisAppendCommand(") == 6
 assert floor_store.count("redisGetReply(context,") == 1
 assert 'redisAppendCommand(context, "MULTI")' in floor_store
 assert 'redisAppendCommand(context, "EXEC")' in floor_store
-assert 'redisAppendCommand(context, "ZADD %b 0 %llu"' in floor_store
+assert 'redisAppendCommand(context, "ZADD %b %llu %llu"' in floor_store
 assert 'redisAppendCommand(context, "ZREM %b %llu"' in floor_store
 assert "redisConnect(" not in store
 assert "redisConnectWithTimeout(" not in store

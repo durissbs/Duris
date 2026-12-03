@@ -72,13 +72,17 @@ static int restore_calls = 0;
 static bool restore_succeeds = true;
 static std::vector<unsigned char> restored_generation;
 static std::vector<std::vector<unsigned char>> restored_floors;
+static std::vector<uint64_t> restored_sequences;
+static std::vector<uint64_t> floor_sequences;
+static uint64_t put_floor_sequence = 0;
 static bool semantic_succeeds = true;
 static std::vector<unsigned char> validated_generation;
 static std::vector<std::vector<unsigned char>> validated_floors;
 bool world_recovery_validate_with_floor(const unsigned char *data, size_t size, int age,
 					uint64_t sequence,
 					const unsigned char *const *floor_records,
-					const size_t *floor_sizes, size_t floor_count)
+					const size_t *floor_sizes, size_t floor_count,
+					const uint64_t *)
 {
 	assert(world_recovery_validate(data, size, age, sequence, nullptr));
 	validated_generation.assign(data, data + size);
@@ -92,9 +96,11 @@ bool world_recovery_validate_with_floor(const unsigned char *data, size_t size, 
 bool world_recovery_restore_with_floor(const unsigned char *data, size_t size, int age,
 				       uint64_t sequence, const unsigned char *const *floor_records,
 				       const size_t *floor_sizes, size_t floor_count,
-				       world_recovery_header *header)
+				       world_recovery_header *header,
+				       const uint64_t *floor_sequences)
 {
 	++restore_calls;
+	restored_sequences.assign(floor_sequences, floor_sequences + floor_count);
 	assert(world_recovery_validate(data, size, age, sequence, header));
 	restored_generation.assign(data, data + size);
 	restored_floors.clear();
@@ -155,9 +161,10 @@ static void put_floor(redisContext *context, uint64_t uid, const std::vector<uns
 			     static_cast<unsigned long long>(uid), bytes.data(), bytes.size()));
 	assert(reply && reply->type == REDIS_REPLY_INTEGER);
 	freeReplyObject(reply);
-	reply = static_cast<redisReply *>(redisCommand(context,
-						       "ZADD mud:season:42:floor_drop_index 0 %llu",
-						       static_cast<unsigned long long>(uid)));
+	reply = static_cast<redisReply *>(
+		redisCommand(context, "ZADD mud:season:42:floor_drop_index %llu %llu",
+			     static_cast<unsigned long long>(put_floor_sequence),
+			     static_cast<unsigned long long>(uid)));
 	assert(reply && reply->type == REDIS_REPLY_INTEGER);
 	freeReplyObject(reply);
 }
@@ -229,6 +236,14 @@ static void pinning_checks(redisContext *other, int port)
 		world_writer_token.clear();
 		world_writer_epoch = 0;
 	};
+	// The floor index score reaches recovery as the record's sequence stamp.
+	put_floor_sequence = 9;
+	seeded();
+	put_floor_sequence = 0;
+	assert(redis_world_prepare_boot() == redis_world_boot_result::ready &&
+	       redis_load_world_state() && restored_sequences == std::vector<uint64_t>{ 9 });
+	assert(redis_consume_world_state());
+
 	uint64_t retained = 0;
 	sealed();
 	assert(redis_world_prepare_copyover(checkpoint) && restore_calls == 0 && floor_quiesced);
@@ -321,7 +336,7 @@ static void pinning_checks(redisContext *other, int port)
 		       std::vector<unsigned char>(floor.begin() + WORLD_RECOVERY_FLOOR_PREFIX_BYTES,
 						  floor.end()));
 	assert(redis_load_world_state() && restore_calls == 1 && restored_generation == first &&
-	       restored_floors.size() == 1 &&
+	       restored_floors.size() == 1 && restored_sequences == std::vector<uint64_t>{ 0 } &&
 	       restored_floors[0] ==
 		       std::vector<unsigned char>(floor.begin() + WORLD_RECOVERY_FLOOR_PREFIX_BYTES,
 						  floor.end()));
@@ -330,7 +345,8 @@ static void pinning_checks(redisContext *other, int port)
 	uint64_t sequence = 0;
 	assert(redis_world_boot_sequence(&sequence) && sequence == 2);
 	std::vector<std::vector<unsigned char>> current_floors;
-	assert(redis_read_floor_records(&current_floors, WORLD_RECOVERY_MAX_FLOOR_BYTES) &&
+	assert(redis_read_floor_records(&current_floors, &floor_sequences,
+					WORLD_RECOVERY_MAX_FLOOR_BYTES) &&
 	       current_floors[0] == replacement);
 
 	seeded();
@@ -342,7 +358,8 @@ static void pinning_checks(redisContext *other, int port)
 	put_floor(other, 202, floor);
 	assert(redis_consume_world_state() && !redis_consume_world_state());
 	assert(redis_world_boot_sequence(&sequence) && !sequence);
-	assert(redis_read_floor_records(&current_floors, WORLD_RECOVERY_MAX_FLOOR_BYTES) &&
+	assert(redis_read_floor_records(&current_floors, &floor_sequences,
+					WORLD_RECOVERY_MAX_FLOOR_BYTES) &&
 	       current_floors.empty());
 
 	seeded();
@@ -362,7 +379,8 @@ static void pinning_checks(redisContext *other, int port)
 	// Repeating one expected UID must not satisfy the count and delete an
 	// unexamined second value. Reject the contradictory consume input intact.
 	assert(!redis_world_store_consume_generation(&config, 1, first, { floor, floor }));
-	assert(redis_read_floor_records(&current_floors, WORLD_RECOVERY_MAX_FLOOR_BYTES) &&
+	assert(redis_read_floor_records(&current_floors, &floor_sequences,
+					WORLD_RECOVERY_MAX_FLOOR_BYTES) &&
 	       current_floors.size() == 2);
 	assert(redis_world_prepare_boot() == redis_world_boot_result::ready &&
 	       redis_load_world_state() && redis_consume_world_state());
@@ -374,7 +392,8 @@ static void pinning_checks(redisContext *other, int port)
 	assert(redis_world_prepare_boot() == redis_world_boot_result::failed &&
 	       !redis_world_boot_evidence());
 	assert(!redis_load_world_state() && restore_calls == 0);
-	assert(redis_read_floor_records(&current_floors, WORLD_RECOVERY_MAX_FLOOR_BYTES) &&
+	assert(redis_read_floor_records(&current_floors, &floor_sequences,
+					WORLD_RECOVERY_MAX_FLOOR_BYTES) &&
 	       current_floors[0] == replacement);
 	// Failure stays failed for this boot, even when storage is repaired later.
 	put_floor(other, 202, floor);
@@ -549,7 +568,8 @@ int main(int argc, char **argv)
 		freeReplyObject(reply);
 		std::vector<std::vector<unsigned char>> records;
 		const bool valid = field == "18446744073709551615";
-		assert(redis_read_floor_records(&records, WORLD_RECOVERY_MAX_FLOOR_BYTES) == valid);
+		assert(redis_read_floor_records(&records, &floor_sequences,
+						WORLD_RECOVERY_MAX_FLOOR_BYTES) == valid);
 		assert(records.size() == (valid ? 1 : 0));
 	}
 	command("DEL mud:season:42:floor_drops mud:season:42:floor_drop_index");

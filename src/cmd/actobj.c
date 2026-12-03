@@ -31,6 +31,7 @@
 #include "guild/artifact_admission.h"
 #include "persistence/persistence_checkpoint.h"
 #include "redis/redis_floor_runtime.h"
+#include "world/world_recovery_pipeline.h"
 #include "core/safe_format.h"
 #include "magic/spells.h"
 #include "sql/sql.h"
@@ -302,6 +303,17 @@ static bulk_get_state *corpse_bulk_get(P_char actor, uint64_t container_uid)
 		       NULL;
 }
 
+// A floor record holds a whole tree, so a change inside a tree on the floor rewrites
+// the record of its root. Otherwise recovery would put back what was taken out.
+static void relog_floor_tree(P_obj object)
+{
+	while (OBJ_INSIDE(object))
+		object = object->loc.inside;
+	if (object && OBJ_ROOM(object) && object->obj_uid &&
+	    !world_recovery_restored_elsewhere(object))
+		redis_log_floor_drop(object, world[object->loc.room].number);
+}
+
 // NPCs and characters without a persistent identity do not use the player transaction
 // facade. Check the whole vector before changing any denomination.
 static bool change_nonpersistent_coins(P_char actor, const currency_vector &delta)
@@ -385,6 +397,7 @@ static bool take_coins(P_char actor, P_obj money, P_obj container, int showit,
 		extract_obj(money, FALSE);
 	else
 		add_coins(money, 0, 0, 0, 0);
+	relog_floor_tree(container ? container : emptied ? NULL : money);
 	if (!item_get_ack_publication && container && container->type == ITEM_CORPSE &&
 	    IS_SET(container->value[CORPSE_FLAGS], PC_CORPSE))
 		writeCorpse(container);
@@ -442,6 +455,7 @@ static bool publish_container_get(P_char ch, P_obj o_obj, P_obj s_obj, int showi
 	}
 	obj_to_char(o_obj, ch);
 	audit.Commit();
+	relog_floor_tree(s_obj);
 	if (GET_ITEM_TYPE(s_obj) == ITEM_STORAGE)
 	{
 		// The writer keeps this order, so no crash can leave the item with neither owner.
@@ -820,6 +834,7 @@ publish_after_ack:
 		{
 			writeCorpse(corpse);
 		}
+		relog_floor_tree(o_obj ? o_obj : s_obj);
 
 		item_get_rejected = false;
 
@@ -2981,11 +2996,13 @@ bool publish_coin_put(P_char actor, const coin_debit_context &context)
 			break;
 		}
 
-	if (GET_ITEM_TYPE(container) == ITEM_CORPSE &&
-	    IS_SET(container->value[CORPSE_FLAGS], PC_CORPSE))
-		return publish_pc_corpse_coin_put(actor, container, old_money, context);
-
-	return publish_transient_coin_put(actor, container, old_money, context);
+	const bool put = GET_ITEM_TYPE(container) == ITEM_CORPSE &&
+					 IS_SET(container->value[CORPSE_FLAGS], PC_CORPSE) ?
+				 publish_pc_corpse_coin_put(actor, container, old_money, context) :
+				 publish_transient_coin_put(actor, container, old_money, context);
+	if (put)
+		relog_floor_tree(find_live_item_uid(context.container_uid));
+	return put;
 }
 
 void publish_coin_drop(P_char actor, const coin_debit_context &context)
@@ -3037,7 +3054,11 @@ void publish_coin_drop(P_char actor, const coin_debit_context &context)
 		      context.amount[3], context.amount[2], context.amount[1], context.amount[0],
 		      world[context.room].number);
 	}
+	// Floor coins are recovered only from their floor record (obj_to_room logs a merge).
+	const uint64_t uid = money->obj_uid;
 	obj_to_room(money, context.room);
+	if (P_obj pile = find_live_object(money, uid); pile && OBJ_ROOM(pile))
+		relog_floor_tree(pile);
 }
 
 void coin_debit_completion(P_char actor, bool committed, const currency_command_result &,
@@ -4023,6 +4044,7 @@ bool put(P_char ch, P_obj o_obj, P_obj s_obj, int showit, bool *trap_rejected)
 						obj_from_char(o_obj);
 						obj_to_obj(o_obj, s_obj);
 						audit.Commit();
+						relog_floor_tree(s_obj);
 						s_obj->value[3]++;
 					}
 					else
@@ -4033,6 +4055,9 @@ bool put(P_char ch, P_obj o_obj, P_obj s_obj, int showit, bool *trap_rejected)
 						 */
 						obj_to_obj(o_obj, s_obj);
 						audit.Commit();
+						if (o_obj->obj_uid)
+							redis_remove_floor_drop(o_obj->obj_uid);
+						relog_floor_tree(s_obj);
 						/*
 						 * Do we need obj_to_room???(s_obj, ch);
 						 */
@@ -4137,6 +4162,7 @@ bool put(P_char ch, P_obj o_obj, P_obj s_obj, int showit, bool *trap_rejected)
 							obj_from_char(o_obj);
 							obj_to_obj(o_obj, s_obj);
 							audit.Commit();
+							relog_floor_tree(s_obj);
 #if USE_SPACE
 							s_obj->space += GET_OBJ_SPACE(o_obj);
 #endif
@@ -4150,6 +4176,10 @@ bool put(P_char ch, P_obj o_obj, P_obj s_obj, int showit, bool *trap_rejected)
 							obj_from_room(o_obj);
 							obj_to_obj(o_obj, s_obj);
 							audit.Commit();
+							if (o_obj->obj_uid)
+								redis_remove_floor_drop(
+									o_obj->obj_uid);
+							relog_floor_tree(s_obj);
 						}
 
 						if (IS_TRUSTED(ch))

@@ -6,6 +6,7 @@ import tempfile
 from _paths import ROOT, HARNESS_STUBS, extract_function
 
 functions = extract_function("actobj.c", "struct bulk_put_state") + ";\n"
+functions += "static void relog_floor_tree(P_obj) {}\nvoid redis_remove_floor_drop(unsigned long) {}\n"
 functions += "\n".join(extract_function("actobj.c", signature) for signature in (
     "static bool get_can_continue(", "void save_filled_container(", "void report_bulk_put(",
     "bool bulk_put_destination_available(", "void start_bulk_put(",

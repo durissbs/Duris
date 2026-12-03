@@ -111,7 +111,7 @@ int main(int argc, char **argv)
     memcpy(native_object.data(), &object, sizeof(object));
     memcpy(native_object.data() + sizeof(object), &item, sizeof(item));
     redis_floor_mutation encoded[] = {
-        {600, native_object.data(), native_object.size(), false, true}};
+        {600, native_object.data(), native_object.size(), false, true, 41}};
     assert(redis_floor_store_submit("mud:season:1:floor_drops",
                                     "mud:season:1:floor_drop_index", encoded, 1));
     assert(redis_floor_store_drain(2000));
@@ -122,6 +122,10 @@ int main(int argc, char **argv)
     assert(world_recovery_floor_object_root_uid(
         reinterpret_cast<const unsigned char *>(reply->str), reply->len, &root_uid));
     assert(root_uid == 600);
+    freeReplyObject(reply);
+    // The index score carries the record's capture-sequence stamp.
+    reply = (redisReply *)redisCommand(context, "ZSCORE mud:season:1:floor_drop_index 600");
+    assert(reply && reply->type == REDIS_REPLY_STRING && !strcmp(reply->str, "41"));
     freeReplyObject(reply);
     health = redis_floor_store_health_copy();
     assert(health.operations.calls >= 3);

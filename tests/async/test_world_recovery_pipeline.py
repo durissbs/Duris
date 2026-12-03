@@ -835,6 +835,39 @@ int main()
         assert(!completion.published && !completion.attempts && !completion.expired);
         assert(world_recovery_pipeline_health_copy().last_acknowledged_age_sec >= 0);
 
+        // A coin pile on the floor is left to its floor record, since taking coins credits
+        // a wallet at once; coins inside a bag stay with the bag. A floor record stamped
+        // once the capture has begun is not older than it.
+        obj_data pile = {}, purse = {}, purse_coins = {};
+        pile.obj_uid = 91000;
+        pile.type = ITEM_MONEY;
+        pile.loc_p = LOC_ROOM;
+        purse.obj_uid = 91001;
+        purse.type = ITEM_CONTAINER;
+        purse.loc_p = LOC_ROOM;
+        purse.contains = &purse_coins;
+        purse_coins.obj_uid = 91002;
+        purse_coins.type = ITEM_MONEY;
+        purse_coins.loc_p = LOC_INSIDE;
+        purse_coins.loc.inside = &purse;
+        pile.next = &purse;
+        purse.next = &purse_coins;
+        object_list = &pile;
+        const uint64_t before_capture = world_recovery_pipeline_floor_sequence();
+        assert(world_recovery_pipeline_request());
+        assert(world_recovery_pipeline_floor_sequence() == before_capture + 1);
+        while (!world_recovery_pipeline_take_completion(&completion))
+        {
+            world_recovery_pipeline_pulse();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        object_list = nullptr;
+        assert(completion.published && completion.sequence == before_capture + 1);
+        world_recovery_header coins = {};
+        assert(world_recovery_validate(published.data(), published.size(), 300,
+                                       completion.sequence, &coins));
+        assert(coins.object_count == 1);
+
         // Moving a captured child into an unvisited bag must not publish a generation
         // which silently drops that bag and its other contents. Keep the prior generation
         // and let a fresh capture recover both bags and every child.
@@ -966,9 +999,78 @@ int main()
         assert(objects_read==before && !object_list && !materializing);
     }
 
-    // An item a player took after the capture and saved has an ownership record. The tree
-    // it was captured in is left out, with the custody of the tree's other items; the
-    // other trees are restored. A failed lookup restores nothing.
+    // A stamped floor record is ordered against the generation (sequence 77): stamped at
+    // or after it, the record is the newer copy of every item it holds; before it, older.
+    {
+        auto floor_wire = [](int room, const std::vector<world_recovery_item_snapshot> &items)
+        {
+            world_recovery_object_record record = {room, static_cast<uint32_t>(items.size())};
+            std::vector<unsigned char> native(sizeof(record) + items.size() * sizeof(items[0]));
+            memcpy(native.data(), &record, sizeof(record));
+            memcpy(native.data() + sizeof(record), items.data(), items.size() * sizeof(items[0]));
+            std::vector<unsigned char> wire(WORLD_RECOVERY_MAX_RECORD_BYTES);
+            size_t size = 0;
+            assert(world_recovery_encode_record(world_recovery_record_type::object,
+                native.data(), native.size(), wire.data(), wire.size(), &size));
+            wire.resize(size);
+            return wire;
+        };
+        auto restore = [](const std::vector<unsigned char> &generation,
+                          const std::vector<unsigned char> &wire, uint64_t sequence)
+        {
+            const unsigned char *records[] = {wire.data()};
+            const size_t sizes[] = {wire.size()};
+            return world_recovery_restore_with_floor(generation.data(), generation.size(), 300,
+                                                     77, records, sizes, 1, nullptr, &sequence);
+        };
+        auto roots = []
+        {
+            std::vector<P_obj> found;
+            for (P_obj object = object_list; object; object = object->next)
+                if (OBJ_ROOM(object))
+                    found.push_back(object);
+            return found;
+        };
+        auto clear = []
+        {
+            while (object_list)
+            {
+                P_obj object = object_list;
+                while (OBJ_INSIDE(object))
+                    object = object->loc.inside;
+                extract_obj(object, FALSE);
+            }
+        };
+
+        // Something was taken out of a bag after the capture: the newer record wins
+        // instead of failing the whole recovery on the overlap.
+        const auto filled_bag = object_generation({{item(500, 500, 0), item(501, 500, 500)}});
+        assert(restore(filled_bag, floor_wire(200, {item(500, 500, 0)}), 77));
+        auto found = roots();
+        assert(found.size() == 1 && found[0]->obj_uid == 500 && !found[0]->contains &&
+               world[found[0]->loc.room].number == 200);
+        clear();
+
+        // Before the capture: the generation's copy is the newer one.
+        assert(restore(valid_objects, floor_wire(200, {item(500, 500, 0), item(501, 500, 500)}),
+                       76));
+        found = roots();
+        assert(found.size() == 1 && found[0]->obj_uid == 500 && !found[0]->contains &&
+               world[found[0]->loc.room].number == 100);
+        clear();
+
+        // An item moved into another tree after the capture leaves its old place.
+        const auto two_roots = object_generation({{item(500, 500, 0)}, {item(510, 510, 0)}});
+        assert(restore(two_roots, floor_wire(100, {item(510, 510, 0), item(500, 510, 510)}), 78));
+        found = roots();
+        assert(found.size() == 1 && found[0]->obj_uid == 510 && found[0]->contains &&
+               found[0]->contains->obj_uid == 500 && !found[0]->contains->next_content);
+        clear();
+    }
+
+    // An item a player took after the capture and saved has an ownership record. It is
+    // left out of the tree it was captured in; the rest of that tree and the other trees
+    // are restored. A failed lookup restores nothing.
     {
         auto loose = item(610, 610, 0), taken = item(621, 620, 620);
         loose.flags = taken.flags = 0;
@@ -976,9 +1078,12 @@ int main()
             {{loose}, {item(620, 620, 0), taken}, {item(630, 630, 0)}});
         owned_items = {621};
         assert(world_recovery_restore(floor.data(), floor.size(), 300, 77, nullptr));
-        assert(hydrated_entries.size() == 1 && hydrated_entries[0].item_uid == 630);
+        assert(hydrated_entries.size() == 2 && hydrated_entries[0].item_uid == 620 &&
+               hydrated_entries[1].item_uid == 630);
         assert(object_list && object_list->obj_uid == 630 && object_list->next &&
-               object_list->next->obj_uid == 610 && !object_list->next->next);
+               object_list->next->obj_uid == 620 && !object_list->next->contains &&
+               object_list->next->next && object_list->next->next->obj_uid == 610 &&
+               !object_list->next->next->next);
         while (object_list)
             extract_obj(object_list, FALSE);
         owned_items.clear();

@@ -162,8 +162,7 @@ int main() {
     assert(OBJ_IN_ROOM(&other, 1) && OBJ_NOWHERE(&weapon));
     obj_from_room(&other);
 
-    // Empty and filled mutable containers must not expose stale floor trees
-    // to the new surface recovery window.
+    // Empty and filled containers float, then sink with their contents.
     for (int type : {ITEM_CONTAINER, ITEM_QUIVER, ITEM_SPELLBOOK}) {
         auto bag = item(type);
         auto a = item(), b = item();
@@ -172,6 +171,9 @@ int main() {
             bag.contains = filled ? &a : nullptr;
             a.next_content = &b;
             obj_to_room_dropped(&bag, 0);
+            assert(OBJ_IN_ROOM(&bag, 0) && events.size() == 2);
+            dispatch(240);
+            dispatch(360);
             assert(OBJ_IN_ROOM(&bag, 1) && events.empty());
             assert(bag.contains == (filled ? &a : nullptr));
             obj_from_room(&bag);

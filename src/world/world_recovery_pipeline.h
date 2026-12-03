@@ -174,6 +174,12 @@ typedef bool (*world_recovery_publish_fn)(const unsigned char *data, size_t size
 
 bool world_recovery_pipeline_init(world_recovery_publish_fn publish, void *context);
 bool world_recovery_pipeline_set_sequence_floor(uint64_t durable_sequence);
+// Ship panels and hulls, cargo crates and player corpses have their own persistence;
+// world recovery neither captures nor journals them.
+bool world_recovery_restored_elsewhere(P_obj obj);
+// The newest generation whose capture began before now; 0 when none is known.
+// A floor record stamped with it is at least as new as that generation.
+uint64_t world_recovery_pipeline_floor_sequence(void);
 void world_recovery_pipeline_shutdown(void);
 void world_recovery_pipeline_cancel(void);
 bool world_recovery_pipeline_request(void);
@@ -190,16 +196,19 @@ bool world_recovery_restore(const unsigned char *data, size_t size, int max_age_
 			    uint64_t minimum_sequence, world_recovery_header *header_out);
 // Read-only semantic validation against loaded rooms, exits, zones and prototypes.
 // Uses the same plan builder as restoration, without custody mutation/materialization.
+// floor_record_sequences holds each record's stamp (see world_recovery_pipeline_floor_sequence);
+// 0, or a null array, means the record predates stamping and its age is unknown.
 bool world_recovery_validate_with_floor(const unsigned char *data, size_t size, int max_age_seconds,
 					uint64_t minimum_sequence,
 					const unsigned char *const *floor_records,
-					const size_t *floor_record_sizes,
-					size_t floor_record_count);
+					const size_t *floor_record_sizes, size_t floor_record_count,
+					const uint64_t *floor_record_sequences = nullptr);
 bool world_recovery_restore_with_floor(const unsigned char *data, size_t size, int max_age_seconds,
 				       uint64_t minimum_sequence,
 				       const unsigned char *const *floor_records,
 				       const size_t *floor_record_sizes, size_t floor_record_count,
-				       world_recovery_header *header_out);
+				       world_recovery_header *header_out,
+				       const uint64_t *floor_record_sequences = nullptr);
 int world_recovery_write_object_to_buffer(P_obj obj, int room_vnum, char *buf, size_t max_len);
 
 int world_recovery_write_copyover_object_to_buffer(P_obj obj, int room_vnum, char *buf,

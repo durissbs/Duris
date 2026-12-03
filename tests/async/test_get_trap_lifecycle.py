@@ -144,6 +144,7 @@ trap_definitions = trap_source[trap_source.index('#define TRAP_DAM_SLEEP'):trap_
 parts=[prelude, trap_definitions,
        '''P_char find_character_by_runtime_id(uint64_t id) { for(P_char c=character_list;c;c=c->next) if(id&&c->runtime_id==id) return c; return nullptr; }''',
        '''P_obj find_live_object(P_obj expected,uint64_t uid) { for(P_obj o=object_list;o;o=o->next) if(o==expected&&o->obj_uid==uid) return o; return nullptr; }''',
+       'static void relog_floor_tree(P_obj) {}',
        take('P_obj find_live_item_uid('), take('static bool get_can_continue('),
        take('struct synchronous_get_item')+';',take('struct bulk_get_state')+';',
        take('struct coin_get_submission_options')+';',
