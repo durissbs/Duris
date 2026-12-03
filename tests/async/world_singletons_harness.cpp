@@ -389,6 +389,15 @@ nevent_schedule_result add_event(event_func f, int, P_char ch, P_char rider, P_o
 	scheduled[ch] = { f, rider };
 	return {};
 }
+void event_falling_char(P_char, P_char, P_obj, void *)
+{
+	abort();
+}
+void disarm_char_nevents(P_char ch, event_func_type f)
+{
+	if (scheduled.count(ch) && (!f || scheduled.at(ch).callback == f))
+		scheduled.erase(ch);
+}
 void do_dismount(P_char rider, char *, int)
 {
 	mounts.erase(rider);
