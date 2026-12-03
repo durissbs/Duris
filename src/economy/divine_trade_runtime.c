@@ -679,7 +679,17 @@ try
 		return true;
 	}
 	const auto *state = divine_boon_runtime_state();
-	if (!state || state->mode != divine_boon_mode::divine || !ch || IS_NPC(ch))
+	if (!ch || IS_NPC(ch))
+		return false;
+	// Unknown authority is not proof that a trade has no Divine entitlement.
+	// Returning false here would allow ordinary settlement to consume it.
+	if (!state)
+	{
+		send_to_char("Divine trade authority is unavailable. Please try again later.\r\n",
+			     ch);
+		return true;
+	}
+	if (state->mode != divine_boon_mode::divine)
 		return false;
 	const int64_t now = time(nullptr);
 	const divine_boon_slot *boon = nullptr;
@@ -806,7 +816,17 @@ try
 		return true;
 	}
 	const auto *state = divine_boon_runtime_state();
-	if (!state || state->mode != divine_boon_mode::divine || !ch || IS_NPC(ch))
+	if (!ch || IS_NPC(ch))
+		return false;
+	// Unknown authority is not proof that a trade has no Divine entitlement.
+	// Returning false here would allow ordinary settlement to consume it.
+	if (!state)
+	{
+		send_to_char("Divine trade authority is unavailable. Please try again later.\r\n",
+			     ch);
+		return true;
+	}
+	if (state->mode != divine_boon_mode::divine)
 		return false;
 	const int64_t now = time(nullptr);
 	const divine_boon_slot *boon = nullptr;
