@@ -22,6 +22,7 @@ PRELUDE = r'''
 #include "abilities/abilities.h"
 #include "core/prototypes.h"
 #include "core/utils.h"
+#include "cmd/interp.h"
 #include "world/events.h"
 #include "world/db.h"
 #include "world/map.h"
