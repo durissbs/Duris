@@ -32,4 +32,16 @@ assert contains(shadow, "af.bitvector = AFF_SNEAK;")
 assert contains(shadow, "af.bitvector |= AFF_HIDE;")
 assert not contains(shadow, "af.bitvector = AFF_HIDE;")
 
+# Raw jewel payload must not become an equipped affect, even for legacy gems.
+affects = (SRC / "affects.c").read_text()
+equipment = affects.split("void all_affects(P_char ch, int mode)", 1)[1].split(
+    "for (af = ch->affected", 1
+)[0]
+assert contains(equipment, "if (ch->equipment[i]->R_num >= 0 && IS_ENCRUSTABLE(ch->equipment[i]))")
+assert equipment.index("IS_ENCRUSTABLE") < equipment.index("affect_modify(")
+assert "continue;" in equipment.split("IS_ENCRUSTABLE", 1)[1].split("affect_modify(", 1)[0]
+encrust = (SRC / "salchemist.c").read_text()
+assert contains(encrust, "SET_BIT(new_item->bitvector, item->bitvector | jewel->bitvector)")
+assert contains(encrust, "set_encrust_affect(new_item, jewel->value[6])")
+
 print("spell affect regression contracts passed")
