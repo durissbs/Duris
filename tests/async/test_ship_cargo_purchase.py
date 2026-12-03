@@ -63,6 +63,15 @@ void queue_ship_save(P_ship ship, const char *) {
     order.push_back("ship");
     ship->save_pending = true;
 }
+static int recorded_purchases = 0, recorded_crates = 0;
+static int64_t recorded_paid = 0;
+void record_cargo_trade(int, int, bool sale, bool, int, int, int crates, int64_t amount,
+                        int64_t cost_basis) {
+    assert(!sale && cost_basis == 0);
+    ++recorded_purchases;
+    recorded_crates = crates;
+    recorded_paid = amount;
+}
 const char *cargo_type_name(int) { return "cargo"; }
 const char *contra_type_name(int) { return "contraband"; }
 char *coin_stringv(int, int) { static char text[] = "coins"; return text; }
@@ -164,6 +173,8 @@ int main() {
                ship.slot[0].val1 == 2 * per_crate);
         assert(market_changes == 1 && updates == 1 && ship.save_pending);
         assert((order == std::vector<std::string>{"save:44", "ship"}));
+        // Racewar analytics records each settled purchase.
+        assert(recorded_purchases > 0 && recorded_crates == 2 && recorded_paid == 2 * per_crate);
         reset_observers();
         assert(buy(&captain.ch, &ship, one) == TRUE);
         assert(ship.slot[0].val0 == 3 && ship.slot[0].val1 == 3 * per_crate &&

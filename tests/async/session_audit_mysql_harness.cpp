@@ -35,6 +35,7 @@ uint64_t scalar(MYSQL *db, const std::string &sql)
 void cleanup(MYSQL *db)
 {
 	execute(db, "DELETE FROM session_audit_outcome WHERE pid=" + std::to_string(PID));
+	execute(db, "DELETE FROM player_data WHERE pid=" + std::to_string(PID));
 	execute(db, "DELETE FROM critical_operation_inbox WHERE created_at>=@audit_started "
 		    "AND command_type=13");
 }
@@ -50,6 +51,8 @@ int main()
 				  getenv("DB_NAME"), port, nullptr, 0));
 	execute(db, "SET @audit_started=CURRENT_TIMESTAMP(6)");
 	cleanup(db);
+	execute(db, "INSERT INTO player_data(pid,name,racewar,level) VALUES(" +
+			    std::to_string(PID) + ",'AuditPlayer',2,30)");
 	critical_operation_id operation = {};
 	assert(critical_operation_id_generate(&operation));
 	critical_command command = {};
@@ -59,9 +62,9 @@ int main()
 	command.accepted_at_usec = 1;
 	const critical_apply_result applied = critical_command_repository_apply(db, command);
 	assert(applied.outcome == critical_apply_outcome::applied);
-	assert(scalar(db, "SELECT COUNT(*) FROM session_audit_outcome WHERE pid=" +
-				  std::to_string(PID) +
-				  " AND event_type=1 AND account_name='alice' AND is_staff=0") ==
+	assert(scalar(db,
+		      "SELECT COUNT(*) FROM session_audit_outcome WHERE pid=" + std::to_string(PID) +
+			      " AND event_type=1 AND account_name='alice' AND is_staff=0 AND racewar=2 AND level=30") ==
 	       1);
 	assert(critical_command_repository_apply(db, command).outcome ==
 	       critical_apply_outcome::already_applied);
@@ -95,13 +98,17 @@ int main()
 	       critical_apply_outcome::applied);
 	assert(critical_command_repository_apply(db, command).outcome ==
 	       critical_apply_outcome::already_applied);
-	assert(scalar(db, "SELECT COUNT(*) FROM session_audit_outcome WHERE pid=" +
-				  std::to_string(PID + 6) +
-				  " AND account_name IS NULL AND is_staff IS NULL") == 1);
+	assert(scalar(db,
+		      "SELECT COUNT(*) FROM session_audit_outcome WHERE pid=" +
+			      std::to_string(PID + 6) +
+			      " AND account_name IS NULL AND is_staff IS NULL AND racewar=0 AND level=0") ==
+	       1);
 	assert(scalar(db,
 		      "SELECT COUNT(*) FROM critical_operation_inbox i JOIN session_audit_outcome s "
 		      "ON s.operation_id=i.operation_id WHERE i.expected_outbox_events IS NULL OR i.expected_outbox_events<>0") ==
 	       0);
+	// The exporter test which follows creates its own row for this character.
+	execute(db, "DELETE FROM player_data WHERE pid=" + std::to_string(PID));
 	mysql_close(db);
 	std::cout << "typed session audit apply and replay passed\n";
 }

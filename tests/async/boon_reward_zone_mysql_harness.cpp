@@ -57,6 +57,7 @@ void cleanup(MYSQL *db)
 		    "AND command_type IN (11,12)");
 	execute(db, "DELETE FROM zone_touches WHERE zone_number=" + std::to_string(ZONE));
 	execute(db, "DELETE FROM zones WHERE number=" + std::to_string(ZONE));
+	execute(db, "DELETE FROM player_data WHERE pid=" + std::to_string(PARTICIPANT_PID));
 	execute(db, "DELETE FROM boons_progress WHERE pid=" + std::to_string(PID));
 	execute(db, "DELETE FROM boons_shop WHERE pid=" + std::to_string(PID));
 	execute(db, "DELETE FROM boons WHERE author='transaction-harness'");
@@ -115,8 +116,11 @@ int main()
 	assert(scalar(db, "SELECT points FROM boons_shop WHERE pid=" + std::to_string(PID)) ==
 	       7 * BOON_REWARD_MAX_RESULTS);
 
-	execute(db, "INSERT INTO zones(number,name,epic_type,alignment) VALUES(" +
-			    std::to_string(ZONE) + ",'transaction harness',1,0)");
+	execute(db, "INSERT INTO zones(number,name,epic_type,alignment,difficulty) VALUES(" +
+			    std::to_string(ZONE) + ",'transaction harness',1,0,3)");
+	// Only the second participant has a saved row; the toucher's snapshot stays unknown.
+	execute(db, "INSERT INTO player_data(pid,name,racewar,level) VALUES(" +
+			    std::to_string(PARTICIPANT_PID) + ",'ZoneParticipant',2,44)");
 	zone_touch_payload zone = {};
 	zone.zone_number = ZONE;
 	zone.toucher_pid = PID;
@@ -142,6 +146,13 @@ int main()
 			  "operation_id IN (SELECT operation_id FROM zone_touch_outcome WHERE "
 			  "zone_number=" +
 				  std::to_string(ZONE) + ")") == 2);
+	assert(scalar(db, "SELECT difficulty FROM zone_touch_outcome WHERE zone_number=" +
+				  std::to_string(ZONE)) == 3);
+	assert(scalar(db,
+		      "SELECT racewar*100+level FROM zone_touch_outcome_participant WHERE pid=" +
+			      std::to_string(PARTICIPANT_PID)) == 244);
+	assert(scalar(db, "SELECT racewar+level FROM zone_touch_outcome_participant WHERE pid=" +
+				  std::to_string(PID)) == 0);
 	assert(critical_command_repository_apply(db, zone_command).outcome ==
 	       critical_apply_outcome::already_applied);
 	assert(scalar(db, "SELECT COUNT(*) FROM zone_touches WHERE zone_number=" +

@@ -89,6 +89,10 @@
 #include "ships/ship_npc_ai.h"
 #include "magic/spells.h"
 #include "abilities/abilities.h"
+#include "sql/sql.h"
+#include "sql/sql_async.h"
+#include <algorithm>
+#include <string>
 
 // char  arc[3];
 extern char buf[MAX_STRING_LENGTH];
@@ -551,6 +555,27 @@ bool ship_gain_money(P_ship ship, P_ship target, int salvage, int bounty)
  *
  * Always returns true.
  */
+// Racewar analytics: one row per sinking with the sinking's undivided frags, salvage and
+// bounty. Queued beside the sinking, not in a transaction with its rewards.
+static void record_ship_sinking(P_ship ship, P_ship attacker, int frags, int salvage, int bounty)
+{
+	const auto owner = [](P_ship owned)
+	{
+		return owned && !IS_NPC_SHIP(owned) && SHIP_OWNER(owned) ?
+			       escape_str(SHIP_OWNER(owned)) :
+			       std::string();
+	};
+	(void)sql_queue("INSERT INTO ship_sink_event(ship_id,ship_class,ship_racewar,owner_pid,"
+			"attacker_ship_id,attacker_class,attacker_racewar,attacker_pid,ship_frags,"
+			"salvage_copper,bounty_copper) SELECT %d,%d,%d,"
+			"COALESCE((SELECT MAX(pid) FROM player_data WHERE name='%s'),0),%d,%d,%d,"
+			"COALESCE((SELECT MAX(pid) FROM player_data WHERE name='%s'),0),%d,%d,%d",
+			ship->db_id, ship->m_class, std::max(ship->race, 0), owner(ship).c_str(),
+			attacker ? attacker->db_id : -1, attacker ? attacker->m_class : -1,
+			attacker ? std::max(attacker->race, 0) : 0, owner(attacker).c_str(), frags,
+			salvage, bounty);
+}
+
 bool sink_ship(P_ship ship, P_ship attacker)
 {
 	int i;
@@ -620,6 +645,8 @@ bool sink_ship(P_ship ship, P_ship attacker)
 		int frag_loss = 0; // the sunk ship loses the whole, however many share it
 		int salvage = 0;
 		int bounty = 0;
+		int salvage_total = 0;
+		int bounty_total = 0;
 
 		P_ship gainer = attacker;
 		if (IS_NPC_SHIP(attacker))
@@ -655,6 +682,8 @@ bool sink_ship(P_ship ship, P_ship attacker)
 				wizlog(56, "Bounty %d", bounty);
 			}
 
+			salvage_total = salvage;
+			bounty_total = bounty;
 			int fleet_size_grouped = 1;
 			int fleet_size_total = 1;
 			int k = getcontacts(ship);
@@ -706,6 +735,7 @@ bool sink_ship(P_ship ship, P_ship attacker)
 
 		ship_loss_on_sink(ship, attacker, frag_loss);
 		queue_ship_save(ship, "sink resolution");
+		record_ship_sinking(ship, attacker, frag_loss, salvage_total, bounty_total);
 
 		if (attacker->target == ship)
 		{
@@ -716,6 +746,8 @@ bool sink_ship(P_ship ship, P_ship attacker)
 				attacker->timer[T_BSTATION] = 0;
 		}
 	}
+	else
+		record_ship_sinking(ship, nullptr, 0, 0, 0);
 	return true;
 }
 

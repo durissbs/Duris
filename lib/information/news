@@ -4,10 +4,36 @@
 &+R                   PWIPE HAPPENED &+YOCT 28TH 1800 UTC!&n
 &+G                     A NEW SEASON OF BLOOD BEGINS&n
 &+W======================================================================&n
-&+WUpdated: November 27, 2026&n
+&+WUpdated: December 2, 2026&n
 
-Welcome back! Grab dropped gear before it sinks.
+Welcome back! See which side leads the racewar.
 Newest first. The full archive is on the website.
+
+&+R12/02/26&n &+L-&n &+YWho is winning the racewar?&n
+&+W----------------------------------------------------------------------&n
+
+&+CRacewar balance trial&n
+&+Y-&n New &+C'racewar'&n command compares good and evil over the last seven
+  days: zone clears, epics earned, active players, land and ship PvP,
+  and cargo trading. Each area shows which side is ahead, or even.
+&+Y-&n Figures update once a day and run a day behind, so they reveal
+  nothing live. Expect "not enough data" for about a week while records
+  build up. It is a trial: no side gets a bonus. &+C'help racewar'&n
+
+&+CCombat&n
+&+Y-&n Shadow Shield again cuts the remaining eligible melee damage by
+  &+Y45%&n instead of &+Y30%&n, after the same flat deduction.
+
+&+CServer transparency&n
+&+Y-&n Every command run on the game server's machine, by staff or AI
+  agents, is published at &+Chttps://playduris.com/server-commands&n.
+  Commands typed in the game are not included.
+
+&+CHelp&n
+&+Y-&n New topics point the way: &+C'help druid spells'&n,
+  &+C'help dark dreamer spells'&n, &+C'help ethermancer spells'&n,
+  &+C'help blighter spells'&n, &+C'help water magus skills'&n,
+  &+C'help ship battle'&n and &+C'help yell'&n.
 
 &+R11/27/26&n &+L-&n &+YGrab it before it sinks&n
 &+W----------------------------------------------------------------------&n

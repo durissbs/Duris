@@ -109,6 +109,7 @@ bool sql_persistence_reconcile_world_recovery_items(const world_recovery_authori
 bool world_recovery_rehydrate_npc_items(P_char const *, size_t) { std::abort(); }
 bool item_creation_grant_batches_pending() { return false; }
 void flush_pending_ship_saves() {}
+void flush_racewar_xp(bool) {}
 bool drain_pending_ship_saves() { return true; }
 int locker_async_drain(int) { return 1; }
 bool artifact_guild_transaction_drain(uint64_t) { return true; }

@@ -66,13 +66,14 @@ struct crew {
  void rpar_skill_raise(float) {++raises;}
 };
 struct character {int in_room=0,money=0;};
-struct ship {int location=0; ShipSlot slot[MAXSLOTS]; struct crew crew; bool save_pending=false;};
+struct ship {int location=0; ShipSlot slot[MAXSLOTS]; struct crew crew; bool save_pending=false; int db_id=3;};
 using P_char=character *; using P_ship=ship *;
 struct room {int number=7;} world[1];
 struct port {int loc_room=7; const char *loc_name="Port";} ports[NUM_PORTS];
 struct affected_type {int modifier=0;} achievement;
 char buf[4096];
 #define GET_NAME(ch) "Trader"
+#define GET_PID(ch) 42
 #define IS_WARSHIP(ship) false
 #define ADD_MONEY(ch,amount) ((ch)->money+=(amount))
 bool has_eq_diplomat(P_ship) {return false;}
@@ -101,6 +102,10 @@ void queue_ship_save(P_ship value,const char *) {value->save_pending=true;}
 enum class divine_trade_goods {cargo,contraband};
 bool divine_trade_runtime_sale(P_char,P_ship,int,int,divine_trade_goods) {return false;}
 bool divine_trade_runtime_loss(P_ship,int,int) {return true;}
+struct recorded_sale {bool sale,contraband; int crates; int64_t amount,cost_basis;};
+std::vector<recorded_sale> recorded;
+void record_cargo_trade(int pid,int ship_id,bool sale,bool contraband,int,int,int crates,int64_t amount,int64_t cost_basis)
+{assert(pid==42 && ship_id==3); recorded.push_back({sale,contraband,crates,amount,cost_basis});}
 // REAL_FUNCTIONS
 int main() {
  MYSQL db;
@@ -127,6 +132,10 @@ int main() {
     assert(ch.money==(zero ? 0 : goods==SLOT_CARGO ? 1010 : 2010));
     assert(boat.crew.raises==(zero ? 0 : 2));
     assert(achievement.modifier==(goods==SLOT_CARGO ? 10 : 0));
+    // Racewar analytics records the sale with the load's purchase cost.
+    const recorded_sale &last=recorded.back();
+    assert(last.sale && last.contraband==(goods==SLOT_CONTRABAND) && last.crates==10 &&
+           last.amount==ch.money && last.cost_basis==1000);
    }
  // Batch overflow must retain the unpayable slot and pay the accepted slot.
  for(int goods : {SLOT_CARGO,SLOT_CONTRABAND}) {

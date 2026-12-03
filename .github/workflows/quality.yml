@@ -42,6 +42,10 @@ jobs:
           python3 tests/async/test_newbie_kit_readiness_contract.py
           python3 tests/async/test_creation_grant_batch_submission.py
           python3 tests/async/test_creation_grant_reconciliation.py
+      - name: Check server command audit
+        run: |
+          python3 tests/async/test_command_audit.py
+          bash -n deploy/audit/setup-command-audit.sh
       - name: Compile C++20 with warnings as errors
         run: make -C src -j"$(nproc)"
       - name: Check Session 14 Python and shell entry points

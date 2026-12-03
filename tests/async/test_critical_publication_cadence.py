@@ -51,6 +51,7 @@ static int gmcp_ship_bridges() { return 0; }
 static void gmcp_flush_dirty_ship_contacts(int) { calls.emplace_back("gmcp_flush_dirty_ship_contacts"); }
 static void gmcp_flush_dirty_ship_info(int) { calls.emplace_back("gmcp_flush_dirty_ship_info"); }
 SPY(flush_pending_ship_saves)
+static void flush_racewar_xp(bool) { calls.emplace_back("flush_racewar_xp"); }
 SPY(retry_unplaced_ships)
 SPY(locker_async_pulse)
 SPY(critical_gameplay_publish_outbox)
@@ -134,7 +135,8 @@ static void tick(int number) {
     if (!(pulse % 2))
         expected = {"gmcp_flush_initial_states", "gmcp_flush_dirty_rooms",
                     "gmcp_flush_dirty_ship_contacts", "gmcp_flush_dirty_ship_info",
-                    "flush_pending_ship_saves", "retry_unplaced_ships", "locker_async_pulse"};
+                    "flush_pending_ship_saves", "flush_racewar_xp", "retry_unplaced_ships",
+                    "locker_async_pulse"};
     expected.emplace_back("critical");
     expected.emplace_back("combat_outcome_transaction_pulse");
     if (!(pulse % 2)) {

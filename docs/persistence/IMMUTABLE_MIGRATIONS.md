@@ -1,5 +1,26 @@
 # Immutable Migration Ledger
 
+## Racewar analytics facts (0063)
+
+`0063_racewar_analytics_facts` supports Phase 1 of
+[adaptive racewar analytics](../operations/ADAPTIVE_RACEWAR_ANALYTICS.md). It adds
+`racewar` and `level` (0 = unknown) to `combat_outcome_participant`,
+`zone_touch_outcome_participant`, `session_audit_outcome` and `epic_ledger`, `epic_base` to
+`combat_outcome_participant` and `difficulty` to `zone_touch_outcome`, so each outcome
+keeps the faction and level it committed with. It creates `ship_sink_event`,
+`cargo_trade`, `xp_gain_hour` and `racewar_score`. All additions are guarded and re-run
+safely; existing rows are not rewritten. Apply it before starting the new server.
+
+`run --online-racewar-analytics` accepts only the sealed 64-step manifest ending at
+this migration, with every earlier step applied, on MariaDB 11.8 with all five altered
+tables in InnoDB. Existing writers use named columns and leave the new NOT NULL
+DEFAULT 0 columns at their defaults; the four new tables are unused until the new
+server starts. The runner strengthens each sealed ALTER to `ALTER ONLINE TABLE`,
+requires INSTANT DDL, and bounds metadata and row-lock waits to one second. Production
+target, allow-list, fresh backup, advisory lock, checksums, ordered history and
+success-last verification remain required. Contention or unsupported DDL fails
+without stopping services; immutable files and ledger checksums stay unchanged.
+
 ## Why a character last left (0062)
 
 `0062_player_save_intent` adds `player_data.save_intent TINYINT UNSIGNED NOT NULL

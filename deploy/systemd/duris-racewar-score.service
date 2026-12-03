@@ -1,0 +1,17 @@
+[Unit]
+Description=Score Duris racewar balance for each completed hour (observation only)
+Wants=duris-mariadb.service
+After=duris-mariadb.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/duris
+# Holds RACEWAR_SCORE_DB_DATABASE, RACEWAR_SCORE_DB_USER and RACEWAR_SCORE_DB_PASSWORD; keep it mode 0600.
+EnvironmentFile=%h/.config/duris/racewar-score.env
+Environment=RACEWAR_SCORE_DB_HOST=127.0.0.1 RACEWAR_SCORE_DB_PORT=3307
+ExecStart=/usr/bin/python3 %h/duris/scripts/racewar_score_job.py
+NoNewPrivileges=true
+Restart=on-failure
+RestartSec=5min
+TimeoutStartSec=10min

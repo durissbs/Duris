@@ -59,10 +59,13 @@ bool session_audit_repository_execute(MYSQL *connection, const critical_command 
 	const std::string staff = result->account_name.empty() ? "NULL" :
 								 (result->is_staff ? "1" : "0");
 	const std::string sql =
-		"INSERT INTO session_audit_outcome(operation_id,pid,event_type,occurred_at,account_name,is_staff) "
-		"VALUES(UNHEX('" +
+		"INSERT INTO session_audit_outcome(operation_id,pid,event_type,occurred_at,account_name,"
+		"is_staff,racewar,level) SELECT UNHEX('" +
 		operation + "')," + std::to_string(result->pid) + "," +
 		std::to_string(static_cast<unsigned int>(result->event)) + ",FROM_UNIXTIME(" +
-		std::to_string(result->occurred_at) + ")," + account + "," + staff + ")";
+		std::to_string(result->occurred_at) + ")," + account + "," + staff +
+		// The faction and level saved for the character when the event commits.
+		",COALESCE(MAX(racewar),0),COALESCE(MAX(level),0) FROM player_data WHERE pid=" +
+		std::to_string(result->pid);
 	return mysql_real_query(connection, sql.data(), sql.size()) == 0;
 }

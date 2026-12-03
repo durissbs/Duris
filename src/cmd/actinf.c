@@ -10,7 +10,10 @@
 
 #include "persistence/persistence_log.h"
 #include "sql/item_extra_descr_codec.h"
+#include "sql/sql_async.h"
 #include <algorithm>
+#include <cjson/cJSON.h>
+#include <cmath>
 #include <cerrno>
 #include <ctype.h>
 #include <fnmatch.h>
@@ -4126,18 +4129,19 @@ void show_vnums(P_char ch)
 #define WORLD_CARGO 10
 #define WORLD_DEBUG_E 11
 #define WORLD_TELEMETRY 12
-#define MAX_WORLD 12
+#define WORLD_RACEWAR 13
+#define MAX_WORLD 13
 
 const char *world_keywords[MAX_WORLD + 2] = { "stats",	     "zones",	"events", "rooms",
 					      "objects",     "mobiles", "debug",  "vnums",
 					      "persistence", "quests",	"cargo",  "debug_events",
-					      "telemetry",   "\n" };
+					      "telemetry",   "racewar", "\n" };
 
-const int world_values[] = {
-	WORLD_STATS,	 WORLD_ZONES, WORLD_EVENTS,	 WORLD_ROOMS,  WORLD_OBJECTS, WORLD_MOBILES,
-	WORLD_DEBUG,	 WORLD_VNUMS, WORLD_PERSISTENCE, WORLD_QUESTS, WORLD_CARGO,   WORLD_DEBUG_E,
-	WORLD_TELEMETRY, -1
-};
+const int world_values[] = { WORLD_STATS,     WORLD_ZONES,   WORLD_EVENTS,
+			     WORLD_ROOMS,     WORLD_OBJECTS, WORLD_MOBILES,
+			     WORLD_DEBUG,     WORLD_VNUMS,   WORLD_PERSISTENCE,
+			     WORLD_QUESTS,    WORLD_CARGO,   WORLD_DEBUG_E,
+			     WORLD_TELEMETRY, WORLD_RACEWAR, -1 };
 
 extern const char *get_function_name(void *);
 
@@ -4664,6 +4668,167 @@ static void show_world_persistence(P_char ch)
 	send_to_char(line, ch);
 }
 
+// Racewar analytics Phase 1: the latest hourly score written by
+// scripts/racewar_score_job.py. Staff only; it has no gameplay effect.
+static void show_world_racewar(P_char ch)
+{
+	sql_read_for(
+		ch,
+		"SELECT DATE_FORMAT(hour_start,'%Y-%m-%d %H:00'),season_epoch,coverage,good_score,"
+		"target_tier,tier,candidate,streak,available,domains,"
+		"TIMESTAMPDIFF(HOUR,hour_start,UTC_TIMESTAMP()) FROM racewar_score "
+		"ORDER BY season_epoch DESC,hour_start DESC LIMIT 1",
+		[](P_char actor, const sql_rows &rows)
+		{
+			if (rows.empty())
+			{
+				send_to_char(
+					"No racewar score yet: is duris-racewar-score.timer running?\r\n",
+					actor);
+				return;
+			}
+			const sql_row &row = rows.front();
+			const auto number = [&](size_t index)
+			{ return row[index] ? atoi(row[index]) : 0; };
+			const auto side = [](int tier) {
+				return tier > 0 ? "Good" : tier < 0 ? "Evil" : "neither side";
+			};
+			send_to_char_f(
+				actor,
+				"&+WRacewar balance&n (observation only, no gameplay effect)\r\n"
+				"Hour %s UTC, season %s, %d%% of weight covered%s\r\n",
+				row[0], row[1], number(2),
+				number(10) > 2 ? "  &+R(stale: is the scoring job running?)&n" :
+						 "");
+			if (!number(8) || !row[3])
+				send_to_char(
+					"Score: unavailable (too little or incomplete data).\r\n",
+					actor);
+			else
+			{
+				const double good = atof(row[3]);
+				send_to_char_f(actor, "Score: Good %.2f%%, Evil %.2f%%\r\n", good,
+					       100.0 - good);
+			}
+			const int tier = number(5), candidate = number(6);
+			send_to_char_f(actor, "Hypothetical assistance: tier %d for %s", abs(tier),
+				       side(tier));
+			if (row[4])
+				send_to_char_f(actor, "; target tier %d for %s", abs(number(4)),
+					       side(number(4)));
+			if (candidate != tier)
+				send_to_char_f(actor, "; moving to tier %d after %d/%d hours",
+					       abs(candidate), number(7),
+					       abs(candidate) > abs(tier) ? 24 : 48);
+			send_to_char("\r\n", actor);
+			cJSON *domains = row[9] ? cJSON_Parse(row[9]) : nullptr;
+			if (!domains)
+				return;
+			send_to_char("Domain         Good share  Samples\r\n", actor);
+			for (const cJSON *domain = domains->child; domain; domain = domain->next)
+			{
+				const double g =
+					cJSON_GetNumberValue(cJSON_GetObjectItem(domain, "good"));
+				const double e =
+					cJSON_GetNumberValue(cJSON_GetObjectItem(domain, "evil"));
+				if (cJSON_IsFalse(cJSON_GetObjectItem(domain, "scored")))
+				{
+					send_to_char_f(
+						actor,
+						"%-14s Good %.0f, Evil %.0f held (not scored)\r\n",
+						domain->string, g, e);
+					continue;
+				}
+				const double samples = cJSON_GetNumberValue(
+					cJSON_GetObjectItem(domain, "samples"));
+				const bool valid =
+					cJSON_IsTrue(cJSON_GetObjectItem(domain, "valid"));
+				if (g + e > 0)
+					send_to_char_f(actor, "%-14s %9.1f%%  %7.0f%s\r\n",
+						       domain->string, 100.0 * g / (g + e), samples,
+						       valid ? "" : "  (too little data)");
+				else
+					send_to_char_f(actor, "%-14s %10s  %7.0f\r\n",
+						       domain->string, "no data", samples);
+			}
+			cJSON_Delete(domains);
+		});
+}
+
+// Racewar analytics Phase 1, public view: yesterday's seven-day score, updated once a
+// day and a day behind so it gives no live intelligence. Each area shows only who is
+// ahead, and areas with too little data are hidden. No tiers: nothing is applied yet.
+void do_racewar(P_char ch, char * /*argument*/, int /*cmd*/)
+{
+	if (IS_NPC(ch))
+		return;
+	sql_read_for(
+		ch,
+		"SELECT DATE_FORMAT(hour_start,'%Y-%m-%d'),available,good_score,domains "
+		"FROM racewar_score WHERE hour_start=DATE_SUB(UTC_DATE(),INTERVAL 1 HOUR) "
+		"ORDER BY season_epoch DESC LIMIT 1",
+		[](P_char actor, const sql_rows &rows)
+		{
+			send_to_char(
+				"&+WRacewar balance trial&n: observation only. No bonuses, nothing "
+				"changes in game, and the formula will change.\r\n",
+				actor);
+			if (rows.empty())
+			{
+				send_to_char("No daily figures yet.\r\n", actor);
+				return;
+			}
+			const sql_row &row = rows.front();
+			send_to_char_f(actor,
+				       "Seven days to the end of %s UTC (updated daily):\r\n",
+				       row[0]);
+			if (!row[1] || !atoi(row[1]) || !row[2])
+				send_to_char("Overall: not enough data yet.\r\n", actor);
+			else
+			{
+				const long good = lround(atof(row[2]));
+				send_to_char_f(actor, "Overall: Good %ld%%, Evil %ld%%\r\n", good,
+					       100 - good);
+			}
+			cJSON *domains = row[3] ? cJSON_Parse(row[3]) : nullptr;
+			if (!domains)
+				return;
+			static const char *const areas[][2] = {
+				{ "zones", "Zone clears" },	    { "epics", "Epics earned" },
+				{ "population", "Active players" }, { "land_pvp", "Land PvP" },
+				{ "naval_pvp", "Ship PvP" },	    { "cargo", "Cargo trading" },
+				{ "artifacts", "Major artifacts" },
+			};
+			for (const auto &[key, label] : areas)
+			{
+				const cJSON *area = cJSON_GetObjectItem(domains, key);
+				if (!area)
+					continue;
+				const double g =
+					cJSON_GetNumberValue(cJSON_GetObjectItem(area, "good"));
+				const double e =
+					cJSON_GetNumberValue(cJSON_GetObjectItem(area, "evil"));
+				const bool scored =
+					!cJSON_IsFalse(cJSON_GetObjectItem(area, "scored"));
+				const char *standing = "not enough data";
+				if ((scored ? cJSON_IsTrue(cJSON_GetObjectItem(area, "valid")) :
+					      true) &&
+				    g + e > 0)
+				{
+					const double good_share = 100.0 * g / (g + e);
+					standing = good_share >= 55 ? "Good ahead" :
+						   good_share <= 45 ? "Evil ahead" :
+								      "even";
+				}
+				else if (!scored)
+					standing = "none held";
+				send_to_char_f(actor, "  %-16s %s%s\r\n", label, standing,
+					       scored ? "" : " (not scored)");
+			}
+			cJSON_Delete(domains);
+		});
+}
+
 static void show_world_telemetry(P_char ch)
 {
 	telemetry_monotonic_usec now = 0U;
@@ -5173,6 +5338,10 @@ void do_world(P_char ch, char *argument, int /*cmd*/)
 
 	case WORLD_TELEMETRY:
 		show_world_telemetry(ch);
+		break;
+
+	case WORLD_RACEWAR:
+		show_world_racewar(ch);
 		break;
 
 	case WORLD_CARGO:

@@ -1462,6 +1462,7 @@ bool copyover_save(int mother_desc, int mother_desc_ssl, int ws_desc)
 	logit(LOG_STATUS, "copyover: world=%p top_of_world=%d", (void *)world, top_of_world);
 
 	// Prove each persistence prerequisite while the live process owns the sockets.
+	flush_racewar_xp(true);
 	flush_pending_ship_saves();
 	if (!drain_pending_ship_saves())
 	{

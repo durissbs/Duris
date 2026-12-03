@@ -192,7 +192,7 @@ corrosyvile ancient black dragon~
 &+Lfiery red eyes and a bony body.  It screeches while flying, beating
 &+Lits massive wings of bone.
 ~
-2122 0 0 0 24 0 0 0 -1000 S
+2122 0 0 0 134217752 0 0 0 -1000 S
 d 0 1 0 7
 60 0 0 1d1+1 1d1+1
 0.0.0.0 0
@@ -209,7 +209,7 @@ huge wyvern~
 &+yThe wyvern's face comes to a beak: glossy-black and razor-sharp,
 &+ymuch like its talons.
 ~
-2506 0 0 0 24 0 0 0 -500 S
+2506 0 0 0 134217752 0 0 0 -500 S
 dk 0 1 0 6
 60 0 0 1d1+1 1d1+1
 0.0.0.0 0
@@ -226,7 +226,7 @@ mailed wyvern~
 &+yguards around its neck and head outline the the spikes and
 &+yfeathers that peak around the leather and through the chainmail.
 ~
-2378 0 0 0 24 0 0 0 -500 S
+2378 0 0 0 134217752 0 0 0 -500 S
 dk 0 1 0 6
 60 0 0 1d1+1 1d1+1
 0.0.0.0 0
@@ -242,7 +242,7 @@ armored wyvern~
 &+RKeep.&+L The &+ywyvern&+L is very large and quick for it's size, eagerly
 &+Lawaiting it's next flight.
 ~
-2378 0 0 0 24 0 0 0 -500 S
+2378 0 0 0 134217752 0 0 0 -500 S
 dk 0 1 0 6
 60 0 0 1d1+1 1d1+1
 0.0.0.0 0
@@ -257,7 +257,7 @@ great white hippogriff~
 &+Whorse. It stands majestically, flapping its huge, white
 &+Wwings occasionally in anticipation of its next flight.
 ~
-2122 0 0 0 24 0 0 0 500 S
+2122 0 0 0 134217752 0 0 0 500 S
 b 0 1 0 5
 56 0 0 1d1+1 1d1+1
 0.0.0.0 0
@@ -273,7 +273,7 @@ great white griffin~
 &+Wit moves more like an eagle, flying high and distant in reliance
 &+Won it's keen eyesight.
 ~
-2122 0 0 0 24 0 0 0 500 S
+2122 0 0 0 134217752 0 0 0 500 S
 b 0 1 0 6
 60 0 0 1d1+1 1d1+1
 0.0.0.0 0
@@ -289,7 +289,7 @@ huge griffin~
 &+Wit moves more like an eagle, flying high and distant in reliance
 &+Won it's keen eyesight.
 ~
-2250 0 0 0 24 0 0 0 500 S
+2250 0 0 0 134217752 0 0 0 500 S
 b 0 1 0 6
 60 0 0 1d1+1 1d1+1
 0.0.0.0 0
@@ -305,7 +305,7 @@ flying carpet~
 &+Mof its next rider. The carpet moves and reacts, stiffening and
 &+Wsoftening with its own will as it slices through the air.
 ~
-2122 0 0 0 24 0 0 0 0 S
+2122 0 0 0 134217752 0 0 0 0 S
 b 0 1 0 6
 56 0 0 1d1+1 1d1+1
 0.0.0.0 0
@@ -322,7 +322,7 @@ azerathrax ancient blue dragon~
 &+Binto a gargantuan beast with wings that span a few dozen feet
 &+Ba twin-barbed tail that crackles with occasional sparks.
 ~
-2122 0 0 0 24 0 0 0 -1000 S
+2122 0 0 0 134217752 0 0 0 -1000 S
 d 0 1 0 -1
 60 0 0 1d1+1 1d1+1
 0.0.0.0 0
@@ -469,7 +469,7 @@ mighty wyvern~
 &+yThe wyvern's face comes to a beak: glossy-black and razor-sharp,
 &+ymuch like its talons.
 ~
-2506 0 0 0 24 0 0 0 -500 S
+2506 0 0 0 134217752 0 0 0 -500 S
 dk 0 1 0 6
 60 0 0 1d1+1 1d1+1
 0.0.0.0 0
@@ -485,7 +485,7 @@ mighty griffin~
 &+Wit moves more like an eagle, flying high and distant in reliance
 &+Won it's keen eyesight.
 ~
-2250 0 0 0 24 0 0 0 500 S
+2250 0 0 0 134217752 0 0 0 500 S
 b 0 1 0 6
 60 0 0 1d1+1 1d1+1
 0.0.0.0 0
@@ -500,7 +500,7 @@ large hippogriff~
 &+Whorse. It stands majestically, flapping its huge, white
 &+Wwings occasionally in anticipation of its next flight.
 ~
-2122 0 0 0 24 0 0 0 500 S
+2122 0 0 0 134217752 0 0 0 500 S
 b 0 1 0 5
 56 0 0 1d1+1 1d1+1
 0.0.0.0 0
@@ -516,7 +516,7 @@ large griffin~
 &+Wit moves more like an eagle, flying high and distant in reliance
 &+Won it's keen eyesight.
 ~
-2250 0 0 0 24 0 0 0 500 S
+2250 0 0 0 134217752 0 0 0 500 S
 b 0 1 0 6
 56 0 0 1d1+1 1d1+1
 0.0.0.0 0
@@ -599,7 +599,7 @@ large wyvern~
 &+yThe wyvern's face comes to a beak: glossy-black and razor-sharp,
 &+ymuch like its talons.
 ~
-2506 0 0 0 24 0 0 0 -500 S
+2506 0 0 0 134217752 0 0 0 -500 S
 dk 0 1 0 6
 60 0 0 1d1+1 1d1+1
 0.0.0.0 0

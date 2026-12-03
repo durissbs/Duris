@@ -59,6 +59,7 @@ P_char get_linked_char(P_char ch, ush_int) {
     return riding && ch == &person ? &mount : nullptr;
 }
 P_char get_linking_char(P_char ch, ush_int) {
+    if (riding && ch == &mount) return &person;
     return has_rider && ch == &person ? &rider : nullptr;
 }
 void unlink_char(P_char, P_char, ush_int) { ++unlinks; }
@@ -259,9 +260,14 @@ int main() {
         assert(falling_start(&person) == falling_start_result::not_applicable);
         assert(schedule_attempts == 0);
         reset(); ledge(); riding = true; mount.specials.affected_by = flag;
+        SET_POS(&mount, STAT_NORMAL + POS_STANDING);
         assert(falling_start(&person) == falling_start_result::not_applicable);
         assert(schedule_attempts == 0);
     }
+    reset(); ledge(); riding = true; mount.in_room = 2;
+    SET_POS(&mount, STAT_NORMAL + POS_STANDING);
+    mount.specials.affected_by = AFF_FLY;
+    assert(falling_start(&person) == falling_start_result::scheduled);
     reset(); ledge(); riding = true; climbing = true; climb_skill = 100; roll = 51;
     assert(falling_start(&person) == falling_start_result::scheduled);
     reset(); ledge(); climbing = true; climb_skill = 100; roll = 1;

@@ -1294,7 +1294,8 @@ const char *command[MAX_CMD] = {
 	"keptchar",
 	"copyover",
 	"sideswap",
-	"\n" /* MAX_CMD = 879, MAX_CMD_LIST = 1000 */
+	"racewar",
+	"\n" /* MAX_CMD = 880, MAX_CMD_LIST = 1000 */
 };
 
 const char *fill_words[] = { "in", "from", "with", "the", "on", "at", "to", "\n" };
@@ -3498,6 +3499,7 @@ void assign_command_pointers(void)
 	CMD_Y(CMD_WIZHELP, STAT_DEAD + POS_PRONE, do_wizhelp, IMMORTAL, FALSE);
 	CMD_Y(CMD_WIZMSG, STAT_DEAD + POS_PRONE, do_wizmsg, MINLVLIMMORTAL, FALSE);
 	CMD_Y(CMD_WORLD, STAT_DEAD + POS_PRONE, do_world, 0, FALSE);
+	CMD_Y(CMD_RACEWAR, STAT_DEAD + POS_PRONE, do_racewar, 0, FALSE);
 	CMD_Y(CMD_CAPTURE, STAT_NORMAL + POS_STANDING, do_capture, 0, TRUE);
 	CMD_Y(CMD_ROUNDKICK, STAT_NORMAL + POS_STANDING, do_roundkick, 0, TRUE);
 	CMD_Y(CMD_HAMSTRING, STAT_NORMAL + POS_STANDING, do_hamstring, 0, TRUE);

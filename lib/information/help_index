@@ -1709,6 +1709,13 @@ proficiency of the caster.
 ===========================================================================
 
 #
+Blighter Spells
+Read 'help blighter skills' for spell circles and base skills, and
+'help blighter' for the class and specializations. 'spells blighter'
+browses its base spell progression. A listed spell still needs to be
+learned and prepared before you can cast it.
+
+#
 BLINDFIGHTING (Skill)
 ===========================================================================
 Your proficiency at blindfighting will affect your success at fighting
@@ -1854,7 +1861,7 @@ boon, plus cargo and PvP when eligible and their slots are vacant.
 Categories cannot borrow each other's slots. A vacant slot can stay empty.
 Downtime skips missed opportunities. Expiry times survive restarts.
 
-Zone EXP: 200% of eligible NPC combat base EXP for eight real hours.
+Zone EXP: double (200%) NPC combat EXP for eight real hours.
 Damage, tanking, healing and kill shares qualify in your designated zone.
 Quest, resurrection, PvP and other non-combat EXP do not qualify.
 Epic zone: +50% eligible epic-stone base payout for eight real hours.
@@ -1898,6 +1905,13 @@ Type boon for your applicable targets, time remaining and next opportunity.
 See also: EXPERIENCE, EPIC, FRAG, SHIP CARGO, DIVINEBOON
 ===========================================================================
 See also: DIVINE BOONS, EXPERIENCE, EPIC, FRAGS, SHIP
+
+#
+Dark Dreamer Spells
+Dark Dreamer specializes Illusionist. Read 'help illusionist skills' for
+base spells by circle and 'help dark dreamer' for the spells the
+specialization adds or removes. 'spells dark dreamer' browses that
+progression. A listed spell still needs to be learned and prepared.
 
 #
 "DIVINE BOONS"
@@ -4981,6 +4995,13 @@ specialization/multiclass state. Type specialize to see personal choices.
 * Multiclass
 
 #
+Druid Spells
+Read 'help druid skills' for spell circles and base skills, and
+'help druid' for the class and specializations. 'spells druid'
+browses its base spell progression. A listed spell still needs to be
+learned and prepared before you can cast it.
+
+#
 "DUAL WIELD" (Skill)
 ===========================================================================
 "Dual Wield" allows you to wield a primary AND secondary weapon and to use
@@ -5862,6 +5883,13 @@ specialization/multiclass state. Type specialize to see personal choices.
 * Classes
 * Specialization
 * Multiclass
+
+#
+Ethermancer Spells
+Read 'help ethermancer skills' for spell circles and base skills, and
+'help ethermancer' for the class and specializations. 'spells
+ethermancer' browses its base spell progression. A listed spell still
+needs to be learned and prepared before you can cast it.
 
 #
 "ETHERPORTAL" (Spell)
@@ -13276,6 +13304,26 @@ more intricate details will be revealed as they unfold.
 See also: RACES
 
 #
+RACEWAR (Command)
+===========================================================================
+Syntax: racewar
+
+Shows how good and evil compare over the last seven days, as measured by the
+racewar balance trial. Figures update once a day and run a day behind, so
+they give no live picture of the other side.
+
+The overall share weighs zone clears, epics earned, active players, land and
+ship PvP, and cargo trading. Each area shows which side is ahead, or that it
+is even. An area with too little data says so and does not count. Major
+artifacts held are shown alongside but do not count. Immortals are left out,
+and logging in to idle does not count as activity.
+
+This is a trial: it changes nothing in the game, no side gets any bonus, and
+the measures and weights will change as staff and players review the results.
+
+See also: RACEWARS, "RACEWAR CHAT"
+===========================================================================
+#
 RAID (General Information)
 ===========================================================================
 If you are trying to retrieve your corpse/EQ after dying in PvP combat you
@@ -14792,6 +14840,16 @@ damage and causing the target to be unable to respond to any commands for a
 period of time.
 ===========================================================================
 See also: GUARDIAN
+
+#
+Ship Battle
+Read 'help ship combat' for firing arcs, range, targeting and damage
+between ships. 'help naval guide' covers sailing, crews and cargo.
+
+#
+Ship Fights
+Read 'help ship combat' for firing arcs, range, targeting and damage
+between ships. 'help naval guide' covers sailing, crews and cargo.
 
 #
 SHIP SHIPS
@@ -20071,6 +20129,13 @@ level-51 gate; Water Affinity is a separate native-plane ability.
 * Unspecialization
 
 #
+Water Magus Skills
+Water Magus specializes Conjurer and adds no skills of its own. Read
+'help conjurer skills' for base grants and 'help water magus' for the
+spells and innate abilities the specialization adds. 'spells water
+magus' browses its spell progression.
+
+#
 "WATER TO LIFE" (Spell)
 ===========================================================================
 Area of effect: Self, Water elemental or water-formed victim
@@ -20717,6 +20782,12 @@ Requirements are registration values, not automatic learning or preparation. Bas
 * Cleric Skills
 * Specialization
 * Unspecialization
+
+#
+Yell
+There is no yell command. Use 'shout <text>' to call out to the
+players around you; read 'help shout'. 'help channels' lists the
+other ways to talk.
 
 #
 "ZONE GOD" (General Information)
