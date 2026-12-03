@@ -1046,6 +1046,14 @@ void list_obj_to_char(P_obj list, P_char ch, int mode, bool show, const OutputCo
 		send_authored_output("Nothing.\n", ch, context);
 }
 
+static bool detects_room_illusion(P_char ch)
+{
+	return IS_AFFECTED4(ch, AFF4_DETECT_ILLUSION) || has_innate(ch, INNATE_DET_SUBVERSION) ||
+	       (has_innate(ch, INNATE_OPHIDIAN_EYES) &&
+		(GET_SPEC(ch, CLASS_DRAGOON, SPEC_DRAGON_HUNTER) ||
+		 GET_SPEC(ch, CLASS_DRAGOON, SPEC_DRAGON_PRIEST)));
+}
+
 #define SVS(string) (act(string, FALSE, ch, 0, tar_char, TO_CHAR))
 
 void show_visual_status(P_char ch, P_char tar_char)
@@ -1158,8 +1166,7 @@ void show_visual_status(P_char ch, P_char tar_char)
 			SVS("&+B$E is in the back rank.");
 	}
 
-	if ((IS_AFFECTED4(ch, AFF4_DETECT_ILLUSION) || has_innate(ch, INNATE_DET_SUBVERSION)) &&
-	    is_illusion_char(tar_char))
+	if (detects_room_illusion(ch) && is_illusion_char(tar_char))
 		SVS("&+m$E seems to waver slightly.");
 
 	if (IS_AFFECTED(tar_char, AFF_BARKSKIN))
@@ -1321,14 +1328,6 @@ void show_visual_status(P_char ch, P_char tar_char)
 }
 
 #undef SVS
-
-static bool detects_room_illusion(P_char ch)
-{
-	return IS_AFFECTED4(ch, AFF4_DETECT_ILLUSION) || has_innate(ch, INNATE_DET_SUBVERSION) ||
-	       (has_innate(ch, INNATE_OPHIDIAN_EYES) &&
-		(GET_SPEC(ch, CLASS_DRAGOON, SPEC_DRAGON_HUNTER) ||
-		 GET_SPEC(ch, CLASS_DRAGOON, SPEC_DRAGON_PRIEST)));
-}
 
 static const char *room_deception_status(P_char ch, P_char i)
 {
@@ -2247,20 +2246,21 @@ void list_char_to_char(P_char list, P_char ch, int /*mode*/, const OutputContext
 		// CAN_SEE returns TRUE for infravision sight.
 		if (CAN_SEE(ch, i))
 		{
-			// Infravision: Too dark for day people or too bright for night people, but has infra.
-			//   red shape if infra + ( dayblind and lit and no darkness globe, or nightblind and dark and no mage flame)
+			// Fallback vision shows silhouettes when full vision is unavailable.
 			if (vis_mode == 3)
 			{
-				const bool illusion = is_illusion_char(i) && detects_room_illusion(ch);
-				const char *marker = illusion ? " (&+mIllusion&n)" : "";
+				const char *marker = "";
+				if (is_illusion_char(i) && detects_room_illusion(ch))
+					marker = " (&+mIllusion&n)";
 				const char *height = "";
 				if (higher)
 					height = "above you ";
 				else if (lower)
 					height = "below you ";
-				snprintf(buf, MAX_STRING_LENGTH,
-					 "&+rYou see the red shape of a %s living being %shere.%s\n",
-					 size_types[GET_ALT_SIZE(i)], height, marker);
+				const char *size = size_types[GET_ALT_SIZE(i)];
+				const char *format =
+					"&+rYou see the red shape of a %s living being %shere.%s\n";
+				snprintf(buf, MAX_STRING_LENGTH, format, size, height, marker);
 				send_authored_output(buf, ch, context);
 			}
 			else
@@ -10236,7 +10236,10 @@ void do_scan(P_char ch, char *argument, int /*cmd*/)
 			vict_next = vict->next_in_room;
 			if (CAN_SEE_Z_CORD(ch, vict) && ch != vict)
 			{
-				snprintf(buf, MAX_STRING_LENGTH, "$N is %s here.",
+				const char *format = "$N is %s here.";
+				if (detects_room_illusion(ch) && is_illusion_char(vict))
+					format = "&+m(Illusion)&n $N is %s here.";
+				snprintf(buf, MAX_STRING_LENGTH, format,
 					 GET_POS(vict) == POS_PRONE    ? "reclining" :
 					 GET_POS(vict) == POS_KNEELING ? "kneeling" :
 					 GET_POS(vict) == POS_SITTING  ? "sitting" :
@@ -10337,8 +10340,11 @@ void do_scan(P_char ch, char *argument, int /*cmd*/)
 						{
 							found = TRUE;
 							/* TASFALEN checking for limits */
-							snprintf(buf, MAX_STRING_LENGTH,
-								 "$N who is %s %s.",
+							const char *format = "$N who is %s %s.";
+							if (detects_room_illusion(ch) &&
+							    is_illusion_char(vict))
+								format = "&+m(Illusion)&n $N who is %s %s.";
+							snprintf(buf, MAX_STRING_LENGTH, format,
 								 dist_name[((distance > 6) ?
 										    6 :
 										    distance)],
@@ -10418,8 +10424,7 @@ void do_scan(P_char ch, char *argument, int /*cmd*/)
 					if (CAN_SEE(ch, vict) && (percent > 5) &&
 					    ch->specials.z_cord == vict->specials.z_cord)
 					{
-						if (IS_AFFECTED4(ch, AFF4_DETECT_ILLUSION) &&
-						    is_illusion_char(vict))
+						if (detects_room_illusion(ch) && is_illusion_char(vict))
 						{
 							snprintf(buf, MAX_STRING_LENGTH,
 								 "&+m(Illusion)&n $N who is %s %s.",
