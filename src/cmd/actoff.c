@@ -6899,8 +6899,8 @@ void event_bleedproc(P_char ch, P_char victim, P_obj /*obj*/, void *data)
 		return;
 
 	// Deliver damage with no reductions or messages.
-	if (raw_damage(ch, victim, sneaky_strike_bleed_damage(live_rolls), PHSDAM_NOREDUCE, NULL) !=
-	    DAM_NONEDEAD)
+	if (raw_damage(ch, victim, sneaky_strike_bleed_damage(live_rolls),
+		       PHSDAM_NOREDUCE | RAWDAM_PASSIVE_BLEED, NULL) != DAM_NONEDEAD)
 		return;
 
 	// Show messages..
@@ -7129,11 +7129,11 @@ void event_sneaky_strike(P_char ch, P_char victim, P_obj obj, void *data)
 		debug("event_sneaky_strike: (%s) striking (%s) dam (%d).", GET_NAME(ch),
 		      GET_NAME(victim), dam);
 	}
-	melee_damage(ch, victim, dam, PHSDAM_NOREDUCE | PHSDAM_NOPOSITION, &messages);
-	if (!ch || !victim || !IS_ALIVE(victim) || !IS_ALIVE(ch))
-	{
+	const auto continuation = begin_attack_continuation(ch, victim, weapon, WIELD);
+	if (melee_damage(ch, victim, dam, PHSDAM_NOREDUCE | PHSDAM_NOPOSITION, &messages) !=
+		    DAM_NONEDEAD ||
+	    !check_attack_continuation(continuation).can_continue())
 		return;
-	}
 
 	if (GET_SPEC(ch, CLASS_ROGUE, SPEC_THIEF) ||
 	    (GET_CLASS(ch,
@@ -7149,7 +7149,9 @@ void event_sneaky_strike(P_char ch, P_char victim, P_obj obj, void *data)
 				    FALSE, ch, 0, victim, TO_CHAR);
 				act("$n &+Lquickly steps into the sh&+wad&+Wows&+L, and suddenly appears behind $N &+Lstriking violently...",
 				    TRUE, ch, 0, victim, TO_NOTVICT);
-				single_stab(ch, victim, weapon);
+				if (single_stab(ch, victim, weapon) ||
+				    !check_attack_continuation(continuation).can_continue())
+					return;
 				/* Commenting out 2nd stab
 				            act("&+L...you then meld into your victim's sh&+wad&+Wow&+L, only to attack again!",
 				              FALSE, ch, 0, victim, TO_CHAR);
@@ -7164,7 +7166,9 @@ void event_sneaky_strike(P_char ch, P_char victim, P_obj obj, void *data)
 				    FALSE, ch, 0, victim, TO_CHAR);
 				act("$n &+Lquickly steps into the sh&+wad&+Wows&+L, and suddenly appears behind $N &+Lstriking violently...",
 				    TRUE, ch, 0, victim, TO_NOTVICT);
-				single_stab(ch, victim, weapon);
+				if (single_stab(ch, victim, weapon) ||
+				    !check_attack_continuation(continuation).can_continue())
+					return;
 			}
 			else if (!IS_AFFECTED(victim, AFF_BLIND))
 			{
@@ -7175,6 +7179,8 @@ void event_sneaky_strike(P_char ch, P_char victim, P_obj obj, void *data)
 				act("$n &+Lfades into the sh&+wad&+Wows&+L and quickly strikes at $N's &+Wface&+L, causing them to see stars.",
 				    TRUE, ch, 0, victim, TO_NOTVICT);
 				blind(ch, victim, sneaky_strike_blind());
+				if (!check_attack_continuation(continuation).can_continue())
+					return;
 			}
 		}
 	} // end thief|bard spec check
@@ -7198,7 +7204,9 @@ void event_sneaky_strike(P_char ch, P_char victim, P_obj obj, void *data)
 					  sizeof(numb));
 				act("&+L...$n &+Lthen quickly fades into the sh&+wad&+Wow&+L, re-appearing only to attack again!",
 				    TRUE, ch, 0, victim, TO_NOTVICT);
-				single_stab(ch, victim, weapon);
+				if (single_stab(ch, victim, weapon) ||
+				    !check_attack_continuation(continuation).can_continue())
+					return;
 			}
 			else
 			{
@@ -7213,7 +7221,9 @@ void event_sneaky_strike(P_char ch, P_char victim, P_obj obj, void *data)
 					  sizeof(numb));
 				act("&+L...$n &+Lthen quickly fades into the sh&+wad&+Wow&+L, re-appearing only to attack again!",
 				    TRUE, ch, 0, victim, TO_NOTVICT);
-				single_stab(ch, victim, weapon);
+				if (single_stab(ch, victim, weapon) ||
+				    !check_attack_continuation(continuation).can_continue())
+					return;
 			}
 		}
 	} // endassassinspeccheck
@@ -7231,6 +7241,8 @@ void event_sneaky_strike(P_char ch, P_char victim, P_obj obj, void *data)
 				act("$n &+yseems to fill with unearthly &+RRAGE&+y, and strikes $N &+ywith all of their &+Bmight&+y!",
 				    TRUE, ch, 0, victim, TO_NOTVICT);
 				Stun(victim, ch, PULSE_VIOLENCE, FALSE);
+				if (!check_attack_continuation(continuation).can_continue())
+					return;
 			}
 			else
 			{
