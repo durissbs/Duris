@@ -1732,6 +1732,9 @@ void all_affects(P_char ch, int mode)
 		{
 			continue;
 		}
+		// Raw encrust jewels carry the effects to be copied by encrust, not worn.
+		if (ch->equipment[i]->R_num >= 0 && IS_ENCRUSTABLE(ch->equipment[i]))
+			continue;
 		/* held items only have effect, if they can only be held */
 		if ((i == HOLD || i == WIELD || i == WIELD2 || i == WIELD3 || i == WIELD4) &&
 		    ch->equipment[i]->type != ITEM_WEAPON &&
