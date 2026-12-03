@@ -22,6 +22,7 @@
 #include "world/events.h"
 #include "cmd/interp.h"
 #include "core/utils.h"
+#include "item/wind_blade_owner.h"
 #include <stdio.h>
 #include <string.h>
 #include "combat/ctf.h"
@@ -684,7 +685,7 @@ bool has_wind_blade_wielded(P_char ch)
 	if (!obj)
 		return FALSE;
 
-	if (obj->R_num == real_object(blade_vnum))
+	if (obj->R_num == real_object(blade_vnum) && wind_blade_use_allowed(ch, obj))
 		return TRUE;
 	else
 		return FALSE;
@@ -694,8 +695,6 @@ bool has_wind_blade(P_char ch)
 {
 	P_obj obj, next_obj;
 
-	int blade_vnum = WIND_BLADE;
-
 	if (has_wind_blade_wielded(ch))
 		return TRUE;
 
@@ -703,7 +702,7 @@ bool has_wind_blade(P_char ch)
 	{
 		next_obj = obj->next_content;
 
-		if (obj_index[obj->R_num].virtual_number == blade_vnum)
+		if (wind_blade_is(obj) && wind_blade_use_allowed(ch, obj))
 		{
 			return TRUE;
 		}
@@ -789,6 +788,9 @@ static void wind_blade_grant_completed(P_char actor, bool committed,
 
 void grant_wind_blade(P_char ch)
 {
+	// The durable creation-grant queue only supports saved player recipients.
+	if (!ch || IS_NPC(ch) || GET_PID(ch) <= 0)
+		return;
 	P_obj blade;
 
 	int blade_vnum = WIND_BLADE;
@@ -800,6 +802,9 @@ void grant_wind_blade(P_char ch)
 		logit(LOG_DEBUG, "spell_wind_blade(): obj 98 not loadable");
 		return;
 	}
+	blade->action_description = str_dup(wind_blade_owner_token(GET_PID(ch)).c_str());
+	SET_BIT(blade->str_mask, STRUNG_DESC3);
+	SET_BIT(blade->extra2_flags, ITEM2_NOLOOT);
 	blade->bitvector = 0;
 	/* how about some gay de procs for wind blade? Yeah baby! */
 	if (wind_blade_procs_ice_missile(ch))
@@ -878,9 +883,10 @@ void spell_wind_blade(int /*level*/, P_char ch, char * /*arg*/, int /*type*/, P_
 			for (obj = ch->carrying; obj; obj = next_obj)
 			{
 				next_obj = obj->next_content;
-				if (obj_index[obj->R_num].virtual_number == WIND_BLADE)
+				if (wind_blade_is(obj) && wind_blade_use_allowed(ch, obj))
 				{
-					wear(ch, obj, 12, TRUE);
+					if (wear(ch, obj, 12, TRUE))
+						break;
 				}
 			}
 		}

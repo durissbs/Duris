@@ -39,6 +39,10 @@ assert "item_creation_grant_submit_to_player_with_completion" in grant
 assert "obj_to_char(blade, ch)" not in grant
 assert "wear(ch, blade, 12, TRUE)" not in grant
 assert "wind_blade_grant_completed" in grant
+assert "wind_blade_owner_token(GET_PID(ch))" in grant
+assert "STRUNG_DESC3" in grant
+assert "ITEM2_NOLOOT" in grant
+assert grant.index("IS_NPC(ch)") < grant.index("read_object(")
 assert "grant_wind_blade(ch);" in spell and "return;" in spell
 assert "item_movement_transaction_player_busy(ch)" in spell
 assert spell.index("item_movement_transaction_player_busy(ch)") < spell.index(
@@ -64,11 +68,14 @@ PRELUDE = r'''
 #include "core/prototypes.h"
 #include "core/structs.h"
 #include "core/utils.h"
+#include "item/wind_blade_owner.h"
 #include "net/comm.h"
 #include "item/item_movement_transaction.h"
 
 #define WIND_BLADE 98
 
+static index_data wind_index[100]{};
+P_index obj_index = wind_index;
 static int wear_calls = 0;
 static int attack_calls = 0;
 static P_char attacked = nullptr;
@@ -103,14 +110,36 @@ static wind_blade_grant_context context_for(uint64_t uid) {
 }
 
 int main() {
+    wind_index[WIND_BLADE].virtual_number = WIND_BLADE;
     char_data actor{};
     pc_only_data player_data{};
     actor.only.pc = &player_data;
+    player_data.pid = 1042;
+    const auto token = wind_blade_owner_token(1042);
     obj_data blade{};
     actor.carrying = nullptr;
     blade.obj_uid = 88001;
     blade.R_num = WIND_BLADE;
     blade.loc_p = LOC_NOWHERE;
+    blade.action_description = const_cast<char *>(token.c_str());
+    char_data nonowner{};
+    pc_only_data other_pc{};
+    nonowner.only.pc = &other_pc;
+    other_pc.pid = 104;
+    assert(wind_blade_pickup_owner(&actor, &blade));
+    assert(!wind_blade_use_allowed(&nonowner, &blade));
+    assert(!wind_blade_pickup_owner(&nonowner, &blade));
+    blade.action_description = nullptr;
+    assert(!wind_blade_use_allowed(&actor, &blade));
+    blade.action_description = const_cast<char *>(token.c_str());
+    obj_data bag{}, nested{};
+    bag.R_num = nested.R_num = 0;
+    bag.contains = &nested;
+    nested.contains = &blade;
+    assert(wind_blade_tree_contains(&bag));
+    nested.contains = nullptr;
+    assert(!wind_blade_tree_contains(&bag));
+    assert(wind_blade_use_allowed(&nonowner, &bag));
 
     auto failed = context_for(blade.obj_uid);
     output.clear();

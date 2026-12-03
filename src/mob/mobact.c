@@ -3352,10 +3352,7 @@ bool CastEtherSpell(P_char ch, P_char victim, int helping)
 	if (spl && ch)
 		return (MobCastSpell(ch, target, 0, spl, lvl));
 
-	if (!spl && !number(0, 9) &&
-	    (!ch->equipment[PRIMARY_WEAPON] || has_wind_blade_wielded(ch)) &&
-	    npc_has_spell_slot(ch, SPELL_WIND_BLADE))
-		spl = SPELL_WIND_BLADE;
+	// Wind Blade is a durable player grant; NPCs must not select it.
 
 	if (!spl && npc_has_spell_slot(ch, SPELL_ARIEKS_SHATTERING_ICEBALL))
 		spl = SPELL_ARIEKS_SHATTERING_ICEBALL;

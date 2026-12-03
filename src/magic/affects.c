@@ -18,6 +18,7 @@
 #include "world/falling.h"
 #include "cmd/interp.h"
 #include "core/utils.h"
+#include "item/wind_blade_owner.h"
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
@@ -1728,7 +1729,7 @@ void all_affects(P_char ch, int mode)
 
 	for (i = 0; i < MAX_WEAR; i++)
 	{
-		if (!ch->equipment[i])
+		if (!ch->equipment[i] || !wind_blade_use_allowed(ch, ch->equipment[i]))
 		{
 			continue;
 		}

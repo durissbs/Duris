@@ -16,6 +16,7 @@ from test_mariadb_chaos_new_character_kit import world_object_text
 PRELUDE = r'''
 #include "core/prototypes.h"
 #include "core/utils.h"
+#include "item/wind_blade_owner.h"
 #include "core/utility.h"
 #include "magic/spells.h"
 #include "item/objmisc.h"

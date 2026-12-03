@@ -20,6 +20,7 @@
 #include "mob/studioproc.h"
 #include "core/utility.h"
 #include "core/utils.h"
+#include "item/wind_blade_owner.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -846,7 +847,8 @@ publish_after_ack:
 	if (s_obj)
 	{
 		if (!item_get_ack_publication && IS_OBJ_STAT2(o_obj, ITEM2_NOLOOT) &&
-		    !IS_TRUSTED(ch) && !account_bound_reward_owner(ch, o_obj))
+		    !IS_TRUSTED(ch) && !account_bound_reward_owner(ch, o_obj) &&
+		    !wind_blade_pickup_owner(ch, o_obj))
 		{
 			send_to_char("&+LYou cannot take that.&n\n\r", ch);
 			return;
@@ -862,7 +864,8 @@ publish_after_ack:
 	else
 	{
 		if (!item_get_ack_publication && IS_OBJ_STAT2(o_obj, ITEM2_NOLOOT) &&
-		    !IS_TRUSTED(ch) && !account_bound_reward_owner(ch, o_obj))
+		    !IS_TRUSTED(ch) && !account_bound_reward_owner(ch, o_obj) &&
+		    !wind_blade_pickup_owner(ch, o_obj))
 		{
 			send_to_char("&+LYou cannot take that.&n\n\r", ch);
 			return;
@@ -1631,7 +1634,8 @@ static bool select_bulk_get_item(P_char actor, P_obj container, P_obj object, co
 		return false;
 	}
 	if (!scrap && GET_ITEM_TYPE(object) != ITEM_MONEY && IS_OBJ_STAT2(object, ITEM2_NOLOOT) &&
-	    !IS_TRUSTED(actor) && !account_bound_reward_owner(actor, object))
+	    !IS_TRUSTED(actor) && !account_bound_reward_owner(actor, object) &&
+	    !wind_blade_pickup_owner(actor, object))
 	{
 		state.rejections.emplace_back("&+LYou cannot take that.&n\n\r");
 		state.failed = true;
@@ -3634,7 +3638,7 @@ bool bulk_put_permitted(P_char actor, P_obj object, P_obj container, int64_t &we
 			int64_t &space, int64_t &quiver_count)
 {
 	if (!actor || !object || !container || object == container ||
-	    (IS_ARTIFACT(object) && !IS_TRUSTED(actor)) ||
+	    wind_blade_tree_contains(object) || (IS_ARTIFACT(object) && !IS_TRUSTED(actor)) ||
 	    (IS_SET(object->extra_flags, ITEM_NODROP) && !IS_TRUSTED(actor)))
 		return false;
 	if (GET_ITEM_TYPE(container) == ITEM_QUIVER)
@@ -3970,6 +3974,12 @@ bool put(P_char ch, P_obj o_obj, P_obj s_obj, int showit, bool *trap_rejected)
 	if (trap_rejected)
 		*trap_rejected = false;
 
+	if (wind_blade_tree_contains(o_obj))
+	{
+		if (showit)
+			send_to_char("The winds will not let their blade be put away.\r\n", ch);
+		return FALSE;
+	}
 	if (!locker_container_access_allowed(ch, s_obj))
 	{
 		if (showit)
@@ -4372,6 +4382,11 @@ void do_give(P_char ch, char *argument, int cmd)
 	if (IS_SET(obj->extra_flags, ITEM_NODROP) && !IS_TRUSTED(ch))
 	{
 		send_to_char("You can't let go of it! Yeech!!\r\n", ch);
+		return;
+	}
+	if (wind_blade_tree_contains(obj))
+	{
+		send_to_char("The winds will not let you give away their blade.\r\n", ch);
 		return;
 	}
 	// prevent soulbind quest items - Drannak

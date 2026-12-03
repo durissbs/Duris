@@ -68,6 +68,7 @@ callbacks = "\n".join([
 
 DOUBLES = r'''
 #include "item/random_equipment.h"
+#include "item/wind_blade_owner.h"
 #include "combat/attack_continuation.c"
 #include "item/weapon_actions.c"
 #include "item/native_artifact_actions.h"

@@ -61,6 +61,7 @@ struct obj_data {
 };
 using P_obj = obj_data *;
 bool locker_container_access_allowed(P_char, P_obj) { return true; }
+static bool wind_blade_tree_contains(P_obj) { return false; }
 static bool refuse_audit;
 struct LockerMovementAudit {
     LockerMovementAudit(P_char, P_obj, P_obj, P_obj, const char * = nullptr) {}

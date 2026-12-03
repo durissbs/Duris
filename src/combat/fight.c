@@ -25,6 +25,7 @@
 #include "item/enhance.h"
 #include "core/utility.h"
 #include "core/utils.h"
+#include "item/wind_blade_owner.h"
 #include <algorithm>
 #include <math.h>
 #include <set>
@@ -7996,7 +7997,7 @@ bool hit(P_char ch, P_char victim, P_obj weapon, int *damAccumulator)
 		return FALSE;
 	}
 
-	if (weapon && weapon->type != ITEM_WEAPON)
+	if (weapon && (weapon->type != ITEM_WEAPON || !wind_blade_use_allowed(ch, weapon)))
 		weapon = NULL;
 
 	if (plushit_blocks(
@@ -8785,6 +8786,8 @@ static void cast_packed_weapon_spell(P_obj obj, P_char ch, P_char victim, int sp
 
 bool weapon_proc(P_obj obj, P_char ch, P_char victim)
 {
+	if (!wind_blade_use_allowed(ch, obj))
+		return FALSE;
 	struct extra_descr_data *ex;
 	if (IS_MONK_PROC_GLOVE(obj))
 	{

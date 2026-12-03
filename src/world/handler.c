@@ -23,6 +23,7 @@
 #include "core/files.h"
 #include "cmd/interp.h"
 #include "core/utils.h"
+#include "item/wind_blade_owner.h"
 #include "world/handler.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -2261,6 +2262,13 @@ void equip_char(P_char ch, P_obj obj, int pos, int nodrop)
 		return;
 	}
 
+	if (!wind_blade_use_allowed(ch, obj))
+	{
+		// Saved or directly published equipment must not bypass the binding.
+		// Preserve custody rather than destroy a legacy blade.
+		obj_to_char(obj, ch);
+		return;
+	}
 	ch->equipment[pos] = obj;
 	obj->loc.wearing = ch;
 	obj->loc_p = LOC_WORN;
@@ -5266,6 +5274,8 @@ int can_char_use_item(P_char ch, P_obj obj)
 	{
 		return (FALSE);
 	}
+	if (!wind_blade_use_allowed(ch, obj))
+		return FALSE;
 
 	// Images can't wear eq.
 	if (IS_NPC(ch) && (GET_RNUM(ch) == real_mobile(250)))

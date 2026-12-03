@@ -16,10 +16,13 @@ from _paths import HARNESS_STUBS
 PRELUDE = r'''
 #include "core/prototypes.h"
 #include "core/utils.h"
+#include "item/wind_blade_owner.h"
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
 
+static index_data wind_test_index[1]{};
+P_index obj_index = wind_test_index;
 int real_mobile(const int) { return -1; }
 int GET_CLASS(P_char ch, uint cls) { return ch->player.m_class & cls; }
 int GET_PRIME_CLASS(P_char ch, uint cls) { return ch->player.m_class & cls; }

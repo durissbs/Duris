@@ -57,6 +57,7 @@ loader = instance_loader + "\n" + slot_loader + "\n" + SQL[SQL.index("#define MA
 harness = r'''
 #include "core/prototypes.h"
 #include "core/utils.h"
+#include "item/wind_blade_owner.h"
 #include "core/files.h"
 #include "core/mm.h"
 #include "combat/trap_legacy.h"

@@ -182,6 +182,9 @@ int main()
 	index_fixture[0].virtual_number = VOBJ_KINGDOM_CRAFT_BLANK;
 	assert(!encrust(&maker, nullptr, true));
 	assert(!encrust(&maker, "legacy description without a buyer", true));
+	// Wind Blade cannot lose its ownership by becoming an encrusted vnum 1251.
+	index_fixture[0].virtual_number = 98;
+	assert(!encrust(&maker, nullptr, true));
 	for (P_obj obj : objects)
 	{
 		if (obj->str_mask & STRUNG_KEYS) free(obj->name);

@@ -24,6 +24,7 @@
 #include "cmd/interp.h"
 #include "core/utility.h"
 #include "core/utils.h"
+#include "item/wind_blade_owner.h"
 #include <algorithm>
 #include <errno.h>
 #include <ctype.h>
@@ -3814,6 +3815,8 @@ static void steal_from_player(P_char thief, P_char victim, P_obj object,
 
 static bool trusted_steal_binding_allows_recipient(P_char thief, P_obj object)
 {
+	if (!wind_blade_use_allowed(thief, object))
+		return false;
 	if (IS_OBJ_STAT2(object, ITEM2_ACCOUNT_BOUND) && !account_bound_reward_owner(thief, object))
 		return false;
 	return !IS_OBJ_STAT2(object, ITEM2_SOULBIND) || isname(GET_NAME(thief), object->name);

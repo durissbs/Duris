@@ -138,6 +138,7 @@ static void obj_to_char(P_obj o,P_char ch) {
 static bool item_movement_transaction_player_busy(P_char) { return false; }
 static bool isname(const char *a,const char *b) { return !strcmp(a,b); }
 static bool account_bound_reward_owner(P_char,P_obj) { return false; }
+static bool wind_blade_pickup_owner(P_char, P_obj) { return false; }
 struct artifact_counts { int by_type[4] = {}; };
 static void artifact_count_incoming(P_char, P_obj, artifact_counts &) {}
 static bool artifact_over_limit(P_char, const artifact_counts &, int) { return false; }
