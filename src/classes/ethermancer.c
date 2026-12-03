@@ -2121,7 +2121,6 @@ void spell_induce_tupor(int /*level*/, P_char ch, char * /*arg*/, [[maybe_unused
 	}
 
 	StopMercifulAttackers(victim);
-
 }
 
 // The terrain changes this many pulses after casting and changes back after this many more.

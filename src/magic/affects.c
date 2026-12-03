@@ -2045,8 +2045,7 @@ void event_short_affect(P_char ch, P_char /*victim*/, P_obj /*obj*/, void *data)
 
 	// Induce Tupor uses a short, non-dispellable SPELL_SLEEP affect. Its own
 	// expiry, not a second independent timer, owns the automatic wake.
-	const bool tupor = af->type == SPELL_SLEEP &&
-			   IS_SET(af->flags, AFFTYPE_SHORT) &&
+	const bool tupor = af->type == SPELL_SLEEP && IS_SET(af->flags, AFFTYPE_SHORT) &&
 			   IS_SET(af->flags, AFFTYPE_NODISPEL);
 	wear_off_message(ch, af);
 	affect_remove(ch, af);
