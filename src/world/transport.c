@@ -17,6 +17,7 @@
 #include "net/comm.h"
 #include "world/db.h"
 #include "world/events.h"
+#include "world/falling.h"
 #include "cmd/interp.h"
 #include "core/utility.h"
 #include "core/utils.h"
@@ -247,8 +248,19 @@ static P_char transport_relocate(P_char ch, int room, int dir)
 	return transport_survived(ch, runtime, removals) ? ch : nullptr;
 }
 
+// Only the paid transport lifecycle discards obsolete gravity events.
+static void transport_restore_flight(P_char carrier)
+{
+	SET_BIT(carrier->specials.affected_by, AFF_FLY);
+	disarm_char_nevents(carrier, event_falling_char);
+	if (P_char rider = GET_RIDER(carrier); rider && GET_MOUNT(rider) == carrier &&
+	    rider->in_room == carrier->in_room && IS_ALIVE(rider))
+		disarm_char_nevents(rider, event_falling_char);
+}
+
 static bool transport_land_at_home(P_char mob, int origin)
 {
+	transport_restore_flight(mob);
 	const auto runtime = mob->runtime_id;
 	const auto removals = character_removal_generation;
 	// An occupied legacy/duplicate flight is landed with its passenger before
@@ -270,6 +282,7 @@ static bool transport_land_at_home(P_char mob, int origin)
 		// A separately relocated player is no longer part of this flight.
 		if (rider->in_room == mob->in_room)
 		{
+			disarm_char_nevents(rider, event_falling_char);
 			rider->specials.z_cord = 0;
 			if (rider->in_room != origin)
 				transport_relocate(rider, origin, -1);
@@ -294,6 +307,7 @@ static bool transport_land_at_home(P_char mob, int origin)
 			logit(LOG_DEBUG, "Unable to schedule home recovery for %s", GET_NAME(mob));
 		return false;
 	}
+	transport_restore_flight(mob);
 	mob->specials.z_cord = 0;
 	TRANSPORT_STATE(mob) = TRANSPORT_STATE_WAITING;
 	TRANSPORT_ROUTE(mob) = -1;
@@ -477,7 +491,7 @@ void initialize_transport()
 			continue;
 		GET_HOME(mob) = GET_BIRTHPLACE(mob) = GET_ORIG_BIRTHPLACE(mob) =
 			transports[i].origin_vnum;
-		SET_BIT(mob->specials.affected_by, AFF_FLY);
+		transport_restore_flight(mob);
 		if (mob->only.npc->transport_recovery_pending)
 		{
 			mob->only.npc->transport_recovery_pending = false;
@@ -775,7 +789,7 @@ bool flying_transport_cmd_give(P_char ch, P_char victim, char *arg)
 		return true;
 	}
 	// Restore native flight support before attaching a paid passenger.
-	SET_BIT(victim->specials.affected_by, AFF_FLY);
+	transport_restore_flight(victim);
 	TRANSPORT_ROUTE(victim) = route_index;
 	TRANSPORT_STEP(victim) = 0;
 #if defined(CTF_MUD) && (CTF_MUD == 1)
@@ -795,6 +809,7 @@ bool flying_transport_cmd_give(P_char ch, P_char victim, char *arg)
 		send_to_char("Unable to board the carrier. Keep your ticket and try again.\n", ch);
 		return true;
 	}
+	transport_restore_flight(victim);
 	// Consume the ticket only after the passenger is attached.
 	extract_obj(ticket, TRUE);
 	act("You climb up and ride $n.", FALSE, victim, 0, ch, TO_VICT);
@@ -899,13 +914,14 @@ void event_flying_transport_move(P_char ch, P_char /*victim*/, P_obj /*obj*/, vo
 		return;
 	}
 
-	// Reassert native flight before each occupied movement.
-	SET_BIT(ch->specials.affected_by, AFF_FLY);
+	// Reassert native flight and clear stale gravity before occupied movement.
+	transport_restore_flight(ch);
 	const auto &path = transport_routes[TRANSPORT_ROUTE(ch)].path;
 	if (TRANSPORT_STEP(ch) == static_cast<int>(path.size()))
 	{
 		act("$n lands.", FALSE, ch, 0, victim, TO_ROOM);
 
+		disarm_char_nevents(victim, event_falling_char);
 		victim->specials.z_cord = 0;
 		// Landing is unconditional even where the player dismount command refuses.
 		unlink_char(victim, ch, LNK_RIDING);
@@ -953,6 +969,12 @@ void event_flying_transport_move(P_char ch, P_char /*victim*/, P_obj /*obj*/, vo
 		return;
 	// Room entry can remove or relocate the rider (or the carrier itself).
 	victim = GET_RIDER(ch);
+	if (victim && (victim->in_room != ch->in_room || GET_MOUNT(victim) != ch))
+	{
+		unlink_char(victim, ch, LNK_RIDING);
+		victim = nullptr;
+	}
+	transport_restore_flight(ch);
 	if (!transport_position_valid(ch, service))
 	{
 		transport_land_at_home(ch, real_room(transports[service].origin_vnum));
@@ -994,7 +1016,7 @@ void event_flying_transport_return(P_char ch, P_char /*victim*/, P_obj /*obj*/, 
 		return;
 	}
 
-	SET_BIT(ch->specials.affected_by, AFF_FLY);
+	transport_restore_flight(ch);
 	const int dir = rev_dir[transport_routes[TRANSPORT_ROUTE(ch)].path[--TRANSPORT_STEP(ch)]];
 
 	int was_in = ch->in_room;
@@ -1013,6 +1035,7 @@ void event_flying_transport_return(P_char ch, P_char /*victim*/, P_obj /*obj*/, 
 	ch = transport_relocate(ch, dest_room, dir);
 	if (!ch)
 		return;
+	transport_restore_flight(ch);
 	if (!transport_position_valid(ch, service))
 	{
 		transport_land_at_home(ch, real_room(transports[service].origin_vnum));
