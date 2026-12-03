@@ -1335,11 +1335,13 @@ static const char *room_deception_status(P_char ch, P_char i)
 	if (is_illusion_char(i))
 		return (IS_TRUSTED(ch) || detects_room_illusion(ch)) ? "(&+mIllusion&n)" : "";
 
-	if (IS_DISGUISE(i) &&
-	    (IS_TRUSTED(ch) || has_innate(ch, INNATE_DET_SUBVERSION) ||
-	     (has_innate(ch, INNATE_OPHIDIAN_EYES) &&
-	      GET_SPEC(ch, CLASS_DRAGOON, SPEC_DRAGON_PRIEST))))
-		return IS_DISGUISE_SHAPE(i) ? "(&+mShapechanged&n)" : "(&+mdisguised&n)";
+	if (IS_DISGUISE(i))
+	{
+		if (IS_TRUSTED(ch) || has_innate(ch, INNATE_DET_SUBVERSION) ||
+		    (has_innate(ch, INNATE_OPHIDIAN_EYES) &&
+		     GET_SPEC(ch, CLASS_DRAGOON, SPEC_DRAGON_PRIEST)))
+			return IS_DISGUISE_SHAPE(i) ? "(&+mShapechanged&n)" : "(&+mdisguised&n)";
+	}
 
 	return "";
 }
@@ -2249,15 +2251,16 @@ void list_char_to_char(P_char list, P_char ch, int /*mode*/, const OutputContext
 			//   red shape if infra + ( dayblind and lit and no darkness globe, or nightblind and dark and no mage flame)
 			if (vis_mode == 3)
 			{
+				const bool illusion = is_illusion_char(i) && detects_room_illusion(ch);
+				const char *marker = illusion ? " (&+mIllusion&n)" : "";
+				const char *height = "";
+				if (higher)
+					height = "above you ";
+				else if (lower)
+					height = "below you ";
 				snprintf(buf, MAX_STRING_LENGTH,
 					 "&+rYou see the red shape of a %s living being %shere.%s\n",
-					 size_types[GET_ALT_SIZE(i)],
-					 higher ? "above you " :
-					 lower	? "below you " :
-						  "",
-					 is_illusion_char(i) && detects_room_illusion(ch) ?
-						 " (&+mIllusion&n)" :
-						 "");
+					 size_types[GET_ALT_SIZE(i)], height, marker);
 				send_authored_output(buf, ch, context);
 			}
 			else
