@@ -1,5 +1,6 @@
 #include "core/prototypes.h"
 #include "core/utils.h"
+#include "item/wind_blade_owner.h"
 #include "item/storage_lockers.h"
 #include "net/comm.h"
 #include "magic/spells.h"

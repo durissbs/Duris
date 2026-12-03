@@ -25,7 +25,7 @@ inline bool wind_blade_use_allowed(P_char ch, P_obj obj)
 {
 	if (!wind_blade_is(obj))
 		return true;
-	return ch && IS_PC(ch) && GET_PID(ch) > 0 && obj->action_description &&
+	return ch && IS_PC(ch) && ch->only.pc && GET_PID(ch) > 0 && obj->action_description &&
 	       wind_blade_owner_token(GET_PID(ch)) == obj->action_description;
 }
 
