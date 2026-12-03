@@ -852,6 +852,10 @@ bool add_object_record(recovery_plan *plan,const unsigned char *,size_t,artifact
  plan->objects.push_back(tree); return true;
 }
 bool leave_out_owned_trees(recovery_plan *) { return true; }
+bool add_object_tree(recovery_plan *,int,std::vector<world_recovery_item_snapshot>,artifact_payload_domain,uint64_t) { return false; }
+template <typename Selector>
+std::unordered_set<uint64_t> prune_items(std::vector<world_recovery_item_snapshot> *,Selector) { return {}; }
+bool world_recovery_read_object_record(const unsigned char *,size_t,world_recovery_object_record *,std::vector<world_recovery_item_snapshot> *) { return false; }
 bool world_recovery_decode_record(world_recovery_record_type,const unsigned char *,size_t,std::vector<unsigned char> *) { return false; }
 bool sql_persistence_reconcile_world_recovery_items(const world_recovery_authority_item *,size_t,item_ownership_runtime_entry *,size_t) { return true; }
 void redis_floor_runtime_set_materializing(bool active) { materializing=active; }

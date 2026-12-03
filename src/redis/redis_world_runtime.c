@@ -307,6 +307,18 @@ bool redis_positive_u64(const redisReply *reply, uint64_t *value)
 	return true;
 }
 
+// A floor index score: the record's capture-sequence stamp, 0 for records written
+// before stamping. Only whole non-negative integers are valid.
+bool floor_index_sequence(const redisReply *reply, uint64_t *value)
+{
+	*value = 0;
+	if (!reply || reply->type != REDIS_REPLY_STRING || !reply->str || !reply->len)
+		return false;
+	const char *end = reply->str + reply->len;
+	const auto result = std::from_chars(reply->str, end, *value);
+	return result.ec == std::errc{} && result.ptr == end;
+}
+
 // The current generation's sequence. Only a genuine missing key succeeds with 0;
 // malformed or unavailable evidence fails, rather than establishing absence.
 bool redis_world_boot_sequence(uint64_t *sequence)
@@ -571,9 +583,9 @@ bool redis_world_recovery_ensure_initialized()
 }
 
 bool redis_read_floor_records(std::vector<std::vector<unsigned char>> *records,
-			      size_t maximum_bytes)
+			      std::vector<uint64_t> *sequences, size_t maximum_bytes)
 {
-	if (!records || !world_enabled || !world_context)
+	if (!records || !sequences || !world_enabled || !world_context)
 		return false;
 	char floor_key[128];
 	char floor_index_key[128];
@@ -619,6 +631,8 @@ bool redis_read_floor_records(std::vector<std::vector<unsigned char>> *records,
 	{
 		records->clear();
 		records->reserve(record_count);
+		sequences->clear();
+		sequences->reserve(record_count);
 	}
 	catch (const std::bad_alloc &)
 	{
@@ -630,10 +644,11 @@ bool redis_read_floor_records(std::vector<std::vector<unsigned char>> *records,
 	{
 		const size_t count = std::min(page_size, record_count - first);
 		redisReply *fields = redis_command(REDIS_SHARED_SCOPE_FLOOR,
-						   REDIS_SHARED_COMMAND_READ, "ZRANGE %s %lld %lld",
+						   REDIS_SHARED_COMMAND_READ,
+						   "ZRANGE %s %lld %lld WITHSCORES",
 						   floor_index_key, static_cast<long long>(first),
 						   static_cast<long long>(first + count - 1));
-		if (!fields || fields->type != REDIS_REPLY_ARRAY || fields->elements != count)
+		if (!fields || fields->type != REDIS_REPLY_ARRAY || fields->elements != count * 2)
 		{
 			logit(LOG_SYS,
 			      "redis: world recovery floor index page rejected first=%zu count=%zu",
@@ -651,10 +666,13 @@ bool redis_read_floor_records(std::vector<std::vector<unsigned char>> *records,
 		arguments[1] = floor_key;
 		lengths[1] = strlen(floor_key);
 		bool valid = true;
+		std::array<uint64_t, page_size> field_sequences = {};
 		for (size_t index = 0; index < count; ++index)
 		{
-			const redisReply *field = fields->element[index];
-			valid = valid && redis_positive_u64(field, &field_uids[index]);
+			const redisReply *field = fields->element[index * 2];
+			valid = valid && redis_positive_u64(field, &field_uids[index]) &&
+				floor_index_sequence(fields->element[index * 2 + 1],
+						     &field_sequences[index]);
 			arguments[index + 2] = field ? field->str : nullptr;
 			lengths[index + 2] = field ? field->len : 0;
 		}
@@ -714,6 +732,7 @@ bool redis_read_floor_records(std::vector<std::vector<unsigned char>> *records,
 			memcpy(record.data(), value->str, record_size);
 			aggregate_size += record_size;
 			records->push_back(std::move(record));
+			sequences->push_back(field_sequences[index]);
 		}
 		if (values)
 			freeReplyObject(values);
@@ -721,6 +740,7 @@ bool redis_read_floor_records(std::vector<std::vector<unsigned char>> *records,
 		if (!valid)
 		{
 			records->clear();
+			sequences->clear();
 			return false;
 		}
 	}
@@ -750,6 +770,7 @@ bool redis_read_floor_records(std::vector<std::vector<unsigned char>> *records,
 		      "redis: world recovery floor changed during read expected=%zu index=%lld hash=%lld",
 		      record_count, final_index_count, final_hash_count);
 		records->clear();
+		sequences->clear();
 	}
 	return stable;
 }
@@ -1222,7 +1243,8 @@ bool redis_capture_boot_snapshot(redis_world_boot_snapshot *snapshot)
 	}
 	const size_t floor_budget = std::min(WORLD_RECOVERY_MAX_FLOOR_BYTES,
 					     WORLD_RECOVERY_MAX_BYTES - staged.generation.size());
-	if (!redis_read_floor_records(&staged.floor_records, floor_budget) ||
+	if (!redis_read_floor_records(&staged.floor_records, &staged.floor_sequences,
+				      floor_budget) ||
 	    (!staged.sequence && !staged.floor_records.empty()))
 		return false; // orphan floor evidence is unresolved, never absent
 	if (!redis_status(redis_command(REDIS_SHARED_SCOPE_WORLD, REDIS_SHARED_COMMAND_READ,
@@ -1393,6 +1415,16 @@ bool redis_world_discard_for_copyover()
 	return true;
 }
 
+#ifndef __NO_REDIS__
+static const uint64_t *boot_floor_sequences(void)
+{
+	return world_boot_snapshot.floor_sequences.size() ==
+			       world_boot_snapshot.floor_records.size() ?
+		       world_boot_snapshot.floor_sequences.data() :
+		       nullptr;
+}
+#endif
+
 bool redis_world_validate_boot(void)
 {
 #ifdef __NO_REDIS__
@@ -1420,7 +1452,7 @@ bool redis_world_validate_boot(void)
 						  world_boot_snapshot.generation.size(),
 						  world_state_max_age, world_boot_snapshot.sequence,
 						  floor_data.data(), floor_sizes.data(),
-						  floor_data.size());
+						  floor_data.size(), boot_floor_sequences());
 #endif
 }
 
@@ -1452,7 +1484,7 @@ bool redis_load_world_state(void)
 	if (!world_recovery_restore_with_floor(
 		    world_boot_snapshot.generation.data(), world_boot_snapshot.generation.size(),
 		    world_state_max_age, world_boot_snapshot.sequence, floor_data.data(),
-		    floor_sizes.data(), floor_data.size(), &header) ||
+		    floor_sizes.data(), floor_data.size(), &header, boot_floor_sequences()) ||
 	    header.sequence != world_boot_snapshot.sequence)
 		return false;
 	world_boot_restored = true;

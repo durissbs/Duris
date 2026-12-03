@@ -2858,6 +2858,13 @@ bool arm_water_drop(P_obj object, int room)
 		logit(LOG_SYS, "Delayed water drop: could not arm sinking warning");
 	return true;
 }
+// World recovery skips coin piles on the floor and restores them from their floor
+// record, so a pile that grows by a merge rewrites that record.
+void log_merged_coins(P_obj pile, int room)
+{
+	if (pile->obj_uid)
+		redis_log_floor_drop(pile, world[room].number);
+}
 } // namespace
 
 /* put an object in a room */
@@ -2939,6 +2946,7 @@ static void obj_to_room_impl(P_obj object, int room, bool dropped)
 			object->loc_p = LOC_NOWHERE;
 			object->loc.room = NOWHERE;
 			extract_obj(object);
+			log_merged_coins(world[room].contents, room);
 			return;
 		}
 		else
@@ -2963,6 +2971,7 @@ static void obj_to_room_impl(P_obj object, int room, bool dropped)
 					object->loc_p = LOC_NOWHERE;
 					object->loc.room = NOWHERE;
 					extract_obj(object);
+					log_merged_coins(o->next_content, room);
 					return;
 				}
 				object->next_content = o->next_content;

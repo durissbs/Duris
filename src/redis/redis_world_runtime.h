@@ -58,6 +58,8 @@ struct redis_world_boot_snapshot
 	std::vector<unsigned char> generation;
 	// Complete encoded floor values, including their wire prefix.
 	std::vector<std::vector<unsigned char>> floor_records;
+	// Index score of each floor record, in the same order.
+	std::vector<uint64_t> floor_sequences;
 };
 // Absent means a sealed missing head plus empty floor, disabled means not requested,
 // and configured-but-unavailable/invalid evidence fails. Capture once before boot_db.

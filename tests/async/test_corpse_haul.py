@@ -123,6 +123,8 @@ static void send_to_char(const char *s,P_char ch) { assert(ch->alive && ch->only
 static void act(const char *s,int,P_char ch,P_obj,void *,int target) {
  if(target==TO_ROOM) rooms[ch->in_room]+=s; else output+=s;
 }
+static int floor_relogs=0;
+static void relog_floor_tree(P_obj) { ++floor_relogs; }
 static void obj_from_obj_unsaved(P_obj o) { o->location=0; }
 static void currency_transaction_save_first(P_char) {}
 static void writeSavedItem(P_obj) {}

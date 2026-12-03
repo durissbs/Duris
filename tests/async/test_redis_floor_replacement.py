@@ -36,7 +36,9 @@ struct redis_floor_mutation {
     size_t value_size;
     bool remove;
     bool encode_world_object = false;
+    uint64_t sequence = 0;
 };
+uint64_t world_recovery_pipeline_floor_sequence() { return 7; }
 static bool reject_serialization = false, reject_submit = false;
 static std::unordered_map<unsigned long, int> durable;
 static int deletes = 0, submits = 0;

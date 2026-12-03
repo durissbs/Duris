@@ -39,6 +39,7 @@ constexpr size_t floor_drop_record_max_bytes =
 struct pending_floor_drop
 {
 	unsigned long uid;
+	uint64_t sequence;
 	size_t record_size;
 	unsigned char record[floor_drop_record_max_bytes];
 };
@@ -145,6 +146,7 @@ void redis_log_floor_drop(P_obj obj, int room_vnum)
 
 	pending_floor_drop &pending = floor_drop_batch[index];
 	pending.uid = floor_drop_replacement.uid;
+	pending.sequence = world_recovery_pipeline_floor_sequence();
 	pending.record_size = floor_drop_replacement.record_size;
 	memcpy(pending.record, floor_drop_replacement.record, pending.record_size);
 
@@ -185,7 +187,8 @@ bool redis_flush_floor_drops(void)
 
 	for (int index = 0; index < floor_drop_batch_count; ++index)
 		mutations.push_back({ floor_drop_batch[index].uid, floor_drop_batch[index].record,
-				      floor_drop_batch[index].record_size, false, true });
+				      floor_drop_batch[index].record_size, false, true,
+				      floor_drop_batch[index].sequence });
 
 	if (!redis_floor_store_submit(floor_key, floor_index_key, mutations.data(),
 				      mutations.size()))

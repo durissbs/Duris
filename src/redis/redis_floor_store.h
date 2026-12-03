@@ -40,6 +40,8 @@ struct redis_floor_mutation
 	size_t value_size;
 	bool remove;
 	bool encode_world_object = false;
+	// Index score: the newest world recovery generation this record is not older than.
+	uint64_t sequence = 0;
 };
 
 struct redis_floor_store_health
