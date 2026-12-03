@@ -2793,15 +2793,14 @@ bool delayed_water_drop_eligible(P_obj object, int room)
 	    world[room].sector_type == SECT_UNDERWATER_GR ||
 	    world[room].sector_type == SECT_WATER_PLANE || object->z_cord != 0 ||
 	    IS_SET(object->extra_flags, ITEM_FLOAT) ||
-	    IS_SET(object->extra_flags, ITEM_TRANSIENT) || IS_ARTIFACT(object) ||
-	    object->contains || object->type == ITEM_CONTAINER || object->type == ITEM_QUIVER ||
-	    object->type == ITEM_SPELLBOOK)
+	    IS_SET(object->extra_flags, ITEM_TRANSIENT) || IS_ARTIFACT(object))
 		return false;
 
-	// Mutable container trees retain legacy placement until floor recovery can
-	// reconcile partial pickups. Only delay items already routed to the vault.
+	// Only delay items already routed to the vault. Money stays legacy because
+	// floor coins merge into existing piles.
 	return (object->type >= ITEM_SCROLL && object->type <= ITEM_WORN) ||
-	       (object->type >= ITEM_PICK && object->type <= ITEM_TOTEM) ||
+	       object->type == ITEM_CONTAINER ||
+	       (object->type >= ITEM_QUIVER && object->type <= ITEM_TOTEM) ||
 	       object->type == ITEM_SHIELD;
 }
 
