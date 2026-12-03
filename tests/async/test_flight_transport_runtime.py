@@ -29,7 +29,8 @@ def remove_function(text, signature):
 for signature in ('P_char get_linked_char(', 'P_char get_linking_char(',
                   'char_link_data *link_char(', 'void unlink_char(',
                   'nevent_handle nevent_find_next(', 'nevent_cancel_result nevent_cancel(',
-                  'nevent_schedule_result add_event(', 'void run_event('):
+                  'nevent_schedule_result add_event(', 'void run_event(',
+                  'void disarm_char_nevents('):
     base = remove_function(base, signature)
 base = base.replace('assert(!GET_RIDER(ch));\n\tscheduled.erase(ch);',
                     'clear_all_links(ch);\n\tdisarm_char_nevents(ch, nullptr);')
@@ -202,6 +203,36 @@ driver += r'''
     ch->specials.next_fighting = nullptr;
     combat_list = nullptr;
     while (carrier->nevents) run_event(carrier);
+    // Stale gravity must be canceled at departure, landing and empty return.
+    visit(17); // Shady Grove
+    pc.learned_flight_stops = uint64_t{1} << 18; // Tharnadia
+    command(CMD_BUY, "1");
+    assert(add_event(event_falling_char, 100, ch, nullptr, nullptr, 0, nullptr, 0));
+    assert(add_event(event_falling_char, 100, recipient, nullptr, nullptr, 0, nullptr, 0));
+    command(CMD_GIVE, "ticket carrier");
+    assert(GET_MOUNT(ch) == recipient && !get_scheduled(ch, event_falling_char));
+    assert(!get_scheduled(recipient, event_falling_char));
+    while (TRANSPORT_STEP(recipient) < int(transport_routes[TRANSPORT_ROUTE(recipient)].path.size()))
+        run_event(recipient);
+    assert(add_event(event_falling_char, 100, ch, nullptr, nullptr, 0, nullptr, 0));
+    run_event(recipient);
+    assert(ch->in_room == 18 && ch->specials.z_cord == 0 && !GET_MOUNT(ch));
+    assert(!get_scheduled(ch, event_falling_char));
+    assert(add_event(event_falling_char, 100, recipient, nullptr, nullptr, 0, nullptr, 0));
+    // Dispatch the return callback before its later gravity event.
+    P_nevent returning = get_scheduled(recipient, event_flying_transport_return);
+    assert(returning);
+    current_nevent = returning;
+    returning->func(returning->ch, returning->victim, returning->obj, returning->data);
+    nevent_destroy(returning);
+    current_nevent = nullptr;
+    nevent_process_pending_cancellations();
+    assert(!get_scheduled(recipient, event_falling_char));
+    while (recipient->nevents) run_event(recipient);
+    assert(recipient->in_room == 17 && recipient->specials.z_cord == 0);
+    pc.learned_flight_stops = 6;
+    visit(2);
+    recipient = carrier;
     // Ordinary ground mounts keep their existing skill-based dismount behavior.
     link_char(ch, other, LNK_RIDING);
     set_fighting(ch, carrier);
