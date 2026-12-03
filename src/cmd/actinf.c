@@ -2258,7 +2258,7 @@ void list_char_to_char(P_char list, P_char ch, int /*mode*/, const OutputContext
 				else if (lower)
 					height = "below you ";
 				const char *size = size_types[GET_ALT_SIZE(i)];
-				const char *format =
+				constexpr const char *format =
 					"&+rYou see the red shape of a %s living being %shere.%s\n";
 				snprintf(buf, MAX_STRING_LENGTH, format, size, height, marker);
 				send_authored_output(buf, ch, context);
@@ -10189,6 +10189,22 @@ const char *dir_desc[] = { "to your north",	"to your east",	     "to your south"
 			   "to your northwest", "to your southwest", "to your northeast",
 			   "to your southeast" };
 
+static const char *scan_illusion_prefix(P_char ch, P_char vict)
+{
+	if (detects_room_illusion(ch) && is_illusion_char(vict))
+		return "&+m(Illusion)&n ";
+	return "";
+}
+
+static void show_scan_direction(P_char ch, P_char vict, int distance, int dir)
+{
+	char buf[MAX_STRING_LENGTH];
+	const char *prefix = scan_illusion_prefix(ch, vict);
+	const char *distance_text = dist_name[MIN(distance, 6)];
+	snprintf(buf, MAX_STRING_LENGTH, "%s$N who is %s %s.", prefix, distance_text, dir_desc[dir]);
+	act(buf, FALSE, ch, 0, vict, TO_CHAR);
+}
+
 void do_scan(P_char ch, char *argument, int /*cmd*/)
 {
 	char buf[MAX_STRING_LENGTH];
@@ -10236,14 +10252,15 @@ void do_scan(P_char ch, char *argument, int /*cmd*/)
 			vict_next = vict->next_in_room;
 			if (CAN_SEE_Z_CORD(ch, vict) && ch != vict)
 			{
-				const char *format = "$N is %s here.";
-				if (detects_room_illusion(ch) && is_illusion_char(vict))
-					format = "&+m(Illusion)&n $N is %s here.";
-				snprintf(buf, MAX_STRING_LENGTH, format,
-					 GET_POS(vict) == POS_PRONE    ? "reclining" :
-					 GET_POS(vict) == POS_KNEELING ? "kneeling" :
-					 GET_POS(vict) == POS_SITTING  ? "sitting" :
-									 "standing");
+				const char *prefix = scan_illusion_prefix(ch, vict);
+				const char *pose = "standing";
+				if (GET_POS(vict) == POS_PRONE)
+					pose = "reclining";
+				else if (GET_POS(vict) == POS_KNEELING)
+					pose = "kneeling";
+				else if (GET_POS(vict) == POS_SITTING)
+					pose = "sitting";
+				snprintf(buf, MAX_STRING_LENGTH, "%s$N is %s here.", prefix, pose);
 				act(buf, FALSE, ch, 0, vict, TO_CHAR);
 				found = TRUE;
 			}
@@ -10339,17 +10356,7 @@ void do_scan(P_char ch, char *argument, int /*cmd*/)
 						      (ch->specials.z_cord > 0)))
 						{
 							found = TRUE;
-							/* TASFALEN checking for limits */
-							const char *format = "$N who is %s %s.";
-							if (detects_room_illusion(ch) &&
-							    is_illusion_char(vict))
-								format = "&+m(Illusion)&n $N who is %s %s.";
-							snprintf(buf, MAX_STRING_LENGTH, format,
-								 dist_name[((distance > 6) ?
-										    6 :
-										    distance)],
-								 dir_desc[dir]);
-							act(buf, FALSE, ch, 0, vict, TO_CHAR);
+							show_scan_direction(ch, vict, distance, dir);
 						}
 					}
 				}
@@ -10424,24 +10431,8 @@ void do_scan(P_char ch, char *argument, int /*cmd*/)
 					if (CAN_SEE(ch, vict) && (percent > 5) &&
 					    ch->specials.z_cord == vict->specials.z_cord)
 					{
-						if (detects_room_illusion(ch) && is_illusion_char(vict))
-						{
-							snprintf(buf, MAX_STRING_LENGTH,
-								 "&+m(Illusion)&n $N who is %s %s.",
-								 dist_name[((distance > 6) ?
-										    6 :
-										    distance)],
-								 dir_desc[dir]);
-						}
-						else
-							snprintf(buf, MAX_STRING_LENGTH,
-								 "$N who is %s %s.",
-								 dist_name[((distance > 6) ?
-										    6 :
-										    distance)],
-								 dir_desc[dir]);
 						found = TRUE;
-						act(buf, FALSE, ch, 0, vict, TO_CHAR);
+						show_scan_direction(ch, vict, distance, dir);
 					}
 				}
 				ch->in_room = world[ch->in_room].dir_option[dir]->to_room;
