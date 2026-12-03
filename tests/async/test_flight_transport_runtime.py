@@ -219,12 +219,19 @@ driver += r'''
     assert(ch->in_room == 18 && ch->specials.z_cord == 0 && !GET_MOUNT(ch));
     assert(!get_scheduled(ch, event_falling_char));
     assert(add_event(event_falling_char, 100, recipient, nullptr, nullptr, 0, nullptr, 0));
-    event_flying_transport_return(recipient, nullptr, nullptr, nullptr);
+    // Dispatch the return callback before its later gravity event.
+    P_nevent returning = get_scheduled(recipient, event_flying_transport_return);
+    assert(returning);
+    current_nevent = returning;
+    returning->func(returning->ch, returning->victim, returning->obj, returning->data);
+    nevent_destroy(returning);
+    current_nevent = nullptr;
+    nevent_process_pending_cancellations();
     assert(!get_scheduled(recipient, event_falling_char));
-    // The direct callback above leaves its original scheduled return; cancel it via home recovery.
-    transport_land_at_home(recipient, 17);
+    while (recipient->nevents) run_event(recipient);
     assert(recipient->in_room == 17 && recipient->specials.z_cord == 0);
     pc.learned_flight_stops = 6;
+    visit(2);
     recipient = carrier;
     // Ordinary ground mounts keep their existing skill-based dismount behavior.
     link_char(ch, other, LNK_RIDING);
