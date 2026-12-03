@@ -11,8 +11,7 @@ extern P_index obj_index;
 
 inline bool wind_blade_is(P_obj obj)
 {
-	return obj && obj_index && obj->R_num >= 0 &&
-	       obj_index[obj->R_num].virtual_number == 98;
+	return obj && obj_index && obj->R_num >= 0 && obj_index[obj->R_num].virtual_number == 98;
 }
 
 // The action description persists with STRUNG_DESC3, unlike a runtime owner pointer.

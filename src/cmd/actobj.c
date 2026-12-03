@@ -3617,8 +3617,7 @@ bool bulk_put_permitted(P_char actor, P_obj object, P_obj container, int64_t &we
 			int64_t &space, int64_t &quiver_count)
 {
 	if (!actor || !object || !container || object == container ||
-	    wind_blade_tree_contains(object) ||
-	    (IS_ARTIFACT(object) && !IS_TRUSTED(actor)) ||
+	    wind_blade_tree_contains(object) || (IS_ARTIFACT(object) && !IS_TRUSTED(actor)) ||
 	    (IS_SET(object->extra_flags, ITEM_NODROP) && !IS_TRUSTED(actor)))
 		return false;
 	if (GET_ITEM_TYPE(container) == ITEM_QUIVER)
