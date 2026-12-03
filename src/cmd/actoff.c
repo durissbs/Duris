@@ -74,6 +74,7 @@
 extern P_index mob_index;
 extern P_index obj_index;
 extern P_desc descriptor_list;
+extern P_char combat_list;
 extern P_room world;
 extern const char *command[];
 extern const char *dirs[];
@@ -14132,6 +14133,16 @@ void do_shadowstep(P_char ch, char *, int)
 			"&+LYou grin as the sha&+wdo&+Wws &+Lslowly coalesce around you.&n",
 			"$n &+Lflashes a &+rwicked&+L grin as the sha&+wdo&+Wws &+Lslowly coalesce around them.&n");
 
+		// Combat links are directional: attackers can still target a non-fighting Thief.
+		stop_fighting(ch);
+		for (P_char victim = combat_list, next; victim; victim = next)
+		{
+			next = victim->specials.next_fighting;
+			if (!IS_TRUSTED(victim) && GET_OPPONENT(victim) == ch)
+				stop_fighting(victim);
+		}
+
+		// Apply Hide after disengaging; combat affect balancing can strip it.
 		memset(&af, 0, sizeof(af));
 		af.type = SKILL_SHADOWSTEP;
 		af.bitvector = AFF_HIDE;
@@ -14140,25 +14151,6 @@ void do_shadowstep(P_char ch, char *, int)
 		affect_to_char(ch, &af);
 
 		notch_skill(ch, SKILL_SHADOWSTEP, 6.67);
-		if (IS_FIGHTING(ch))
-		{
-			P_char victim, victim2;
-			for (victim = world[ch->in_room].people; victim; victim = victim2)
-			{
-				victim2 = victim->next_in_room;
-
-				// immortals are not effected
-				if (IS_TRUSTED(victim))
-				{
-					continue;
-				}
-				if (GET_OPPONENT(victim) == ch)
-				{
-					stop_fighting(victim);
-				}
-			}
-		}
-		stop_fighting(ch);
 		return;
 	}
 
