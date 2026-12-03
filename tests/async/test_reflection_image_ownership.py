@@ -47,6 +47,17 @@ static char prototype_long[] = "A reflection image stands here.\r\n";
 static char prototype_short[] = "a reflection image";
 static std::set<const char *> owned_strings;
 static std::vector<P_char> images;
+uint64_t character_removal_generation = 0;
+static uint64_t next_runtime_id = 1;
+static bool fail_image_entry, extract_image_on_entry;
+static P_char veto_departure;
+int char_in_list(const P_char ch) {
+    if (std::find(images.begin(), images.end(), ch) != images.end())
+        return true;
+    for (P_char person = world[0].people; person; person = person->next_in_room)
+        if (person == ch) return true;
+    return false;
+}
 static int random_call;
 static int extracted_images;
 static bool high_dice;
@@ -107,6 +118,7 @@ void StopAllAttackers(P_char ch) {
 }
 void set_fighting(P_char ch, P_char victim) { ch->specials.fighting = victim; }
 void char_from_room(P_char ch) {
+    if (ch == veto_departure) return;
     assert(ch->in_room == 0);
     P_char *entry = &world[0].people;
     while (*entry && *entry != ch)
@@ -118,6 +130,13 @@ void char_from_room(P_char ch) {
 }
 bool char_to_room(P_char ch, int room, int) {
     assert(room == 0 && ch->in_room == NOWHERE);
+    if (IS_NPC(ch) && GET_VNUM(ch) == IMAGE_REFLECTION_VNUM) {
+        if (extract_image_on_entry) {
+            extract_char(ch);
+            return false;
+        }
+        if (fail_image_entry) return false;
+    }
     ch->in_room = room;
     ch->next_in_room = world[room].people;
     world[room].people = ch;
@@ -147,6 +166,7 @@ P_char read_mobile(int nr, int type) {
         nr = real_mobile(nr);
     assert(nr >= 0 && nr < 4);
     auto *mob = new char_data{};
+    mob->runtime_id = next_runtime_id++;
     mob->only.npc = new npc_only_data{};
     mob->only.npc->R_num = nr;
     mob->specials.act = ACT_ISNPC;
@@ -169,23 +189,29 @@ void str_free(const char *text) {
     free(const_cast<char *>(text));
 }
 void extract_char(P_char mob) {
-    assert(IS_NPC(mob) && mob->following && mob->linking);
-    P_char owner = mob->following;
-    follow_type **follow = &owner->followers;
-    while (*follow && (*follow)->follower != mob)
-        follow = &(*follow)->next;
-    assert(*follow);
-    auto *old_follow = *follow;
-    *follow = old_follow->next;
-    delete old_follow;
-    char_link_data **link = &owner->linked;
-    while (*link && (*link)->linking != mob)
-        link = &(*link)->next_linked;
-    assert(*link == mob->linking);
-    auto *old_link = *link;
-    *link = old_link->next_linked;
-    delete old_link;
-    char_from_room(mob);
+    assert(IS_NPC(mob));
+    ++character_removal_generation;
+    if (mob->following) {
+        P_char owner = mob->following;
+        follow_type **follow = &owner->followers;
+        while (*follow && (*follow)->follower != mob)
+            follow = &(*follow)->next;
+        assert(*follow);
+        auto *old_follow = *follow;
+        *follow = old_follow->next;
+        delete old_follow;
+        char_link_data **link = &owner->linked;
+        while (*link && (*link)->linking != mob)
+            link = &(*link)->next_linked;
+        assert(*link == mob->linking);
+        auto *old_link = *link;
+        *link = old_link->next_linked;
+        delete old_link;
+    } else {
+        assert(!mob->linking);
+    }
+    if (mob->in_room != NOWHERE)
+        char_from_room(mob);
     if (IS_SET(mob->only.npc->str_mask, STRUNG_KEYS))
         str_free(mob->player.name);
     if (IS_SET(mob->only.npc->str_mask, STRUNG_DESC1))
@@ -358,6 +384,33 @@ static void scenario(int level, int expected, int pets, bool combat,
     assert_prototype_unchanged();
 }
 
+static void failed_placement() {
+    char_data caster{};
+    caster.player.name = const_cast<char *>("Mirror");
+    GET_RACEWAR(&caster) = RACEWAR_GOOD;
+    caster.in_room = NOWHERE;
+    SET_POS(&caster, STAT_NORMAL + POS_STANDING);
+    char_to_room(&caster, 0, 0);
+    for (bool removed : {false, true}) {
+        random_call = 0;
+        fail_image_entry = !removed;
+        extract_image_on_entry = removed;
+        spell_reflection(46, &caster, nullptr, 0, &caster, nullptr);
+        assert(images.empty() && !caster.followers && !caster.linked);
+        assert(owned_strings.empty() && world[0].people == &caster);
+    }
+    fail_image_entry = extract_image_on_entry = false;
+    // At level 46, force the victim reorder to happen on the first iteration.
+    random_call = 0;
+    veto_departure = &caster;
+    spell_reflection(46, &caster, nullptr, 0, &caster, nullptr);
+    veto_departure = nullptr;
+    assert(images.empty() && !caster.followers && !caster.linked);
+    assert(caster.in_room == 0 && world[0].people == &caster);
+    char_from_room(&caster);
+    assert(!world[0].people && owned_strings.empty());
+}
+
 static void titan_rejection() {
     char_data caster{};
     caster.player.name = const_cast<char *>("Mirror");
@@ -514,6 +567,7 @@ int main() {
     scenario(46, 4, 0, true, true);
     scenario(46, 4, 1, true, false, true);
     titan_rejection();
+    failed_placement();
     puts("Reflection: 409 casts and titan rejection preserved prototypes, pets, links, "
          "combat redirection and private-string cleanup.");
     int cases = 0;
