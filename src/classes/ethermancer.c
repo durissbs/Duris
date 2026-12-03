@@ -1981,27 +1981,6 @@ void spell_purge(int level, P_char ch, char * /*arg*/, int /*type*/, P_char vict
 	// Changed the damage type here from SPLDAM_NEGATIVE to SPLDAM_GENERIC, since the negative type would heal undead pets. Zion 9/28/2008
 }
 
-void event_tupor_wake(P_char /*ch*/, P_char victim, P_obj /*obj*/, void * /*data*/)
-{
-	if (!victim || !IS_ALIVE(victim))
-	{
-		return;
-	}
-
-	if (IS_AFFECTED4(victim, AFF4_TUPOR))
-	{
-		REMOVE_BIT(victim->specials.affected_by4, AFF4_TUPOR);
-	}
-
-	if (IS_AFFECTED(victim, AFF_SLEEP))
-	{
-		REMOVE_BIT(victim->specials.affected_by, AFF_SLEEP);
-	}
-
-	do_wake(victim, NULL, CMD_WAKE);
-	do_alert(victim, NULL, CMD_ALERT);
-}
-
 // A roll of 0 skips the target's save.
 static int induce_tupor_save_roll(const Rolls &rolls)
 {
@@ -2071,8 +2050,7 @@ void spell_induce_tupor(int /*level*/, P_char ch, char * /*arg*/, [[maybe_unused
 	}
 
 	if (IS_AFFECTED(victim, AFF_SLEEP) || IS_AFFECTED(victim, AFF_KNOCKED_OUT) ||
-	    (GET_STAT(victim) == STAT_SLEEPING) || affected_by_spell(victim, SPELL_SLEEP) ||
-	    get_scheduled(victim, event_tupor_wake))
+	    (GET_STAT(victim) == STAT_SLEEPING) || affected_by_spell(victim, SPELL_SLEEP))
 	{
 		send_to_char("Your victim is already dreaming of a better life.\r\n", ch);
 		return;
@@ -2081,6 +2059,19 @@ void spell_induce_tupor(int /*level*/, P_char ch, char * /*arg*/, [[maybe_unused
 	if (resists_spell(ch, victim))
 	{
 		return;
+	}
+
+	// Sleep immunity is independent of the saving throw, including the no-save roll.
+	for (int i = 0; i < MAX_WEAR; ++i)
+	{
+		if (victim->equipment[i] && IS_SET(victim->equipment[i]->extra_flags, ITEM_NOSLEEP))
+		{
+			send_to_char("Your target appears to be protected against sleeping!\r\n",
+				     ch);
+			if (IS_PC(victim))
+				send_to_char("You stifle a yawn.\r\n", victim);
+			return;
+		}
 	}
 
 	// 10% of the time there is no save.
@@ -2130,12 +2121,6 @@ void spell_induce_tupor(int /*level*/, P_char ch, char * /*arg*/, [[maybe_unused
 	}
 
 	StopMercifulAttackers(victim);
-
-	if (!get_scheduled(victim, event_tupor_wake))
-	{
-		add_event(event_tupor_wake, induce_tupor_wake_delay(), ch, victim, NULL, 0, NULL,
-			  0);
-	}
 }
 
 // The terrain changes this many pulses after casting and changes back after this many more.

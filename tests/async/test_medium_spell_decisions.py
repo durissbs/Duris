@@ -22,6 +22,7 @@ PRELUDE = r'''
 #include "abilities/abilities.h"
 #include "core/prototypes.h"
 #include "core/utils.h"
+#include "cmd/interp.h"
 #include "world/events.h"
 #include "world/db.h"
 #include "world/map.h"
@@ -104,6 +105,9 @@ void act(const char *, int, P_char, P_obj, void *, int) {}
 void appear(P_char, bool) {}
 void do_point(P_char, P_char) {}
 void update_pos(P_char) {}
+// This harness does not exercise Tupor; an unexpected wake/alert is a test failure.
+void do_wake(P_char, char *, int) { std::abort(); }
+void do_alert(P_char, char *, int) { std::abort(); }
 void CharWait(P_char, int amount) { waited += amount; }
 void die(P_char, P_char) { ++deaths; }
 void extract_char(P_char) { ++extracted; }
