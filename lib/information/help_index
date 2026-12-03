@@ -1861,7 +1861,7 @@ boon, plus cargo and PvP when eligible and their slots are vacant.
 Categories cannot borrow each other's slots. A vacant slot can stay empty.
 Downtime skips missed opportunities. Expiry times survive restarts.
 
-Zone EXP: 200% of eligible NPC combat base EXP for eight real hours.
+Zone EXP: double (200%) NPC combat EXP for eight real hours.
 Damage, tanking, healing and kill shares qualify in your designated zone.
 Quest, resurrection, PvP and other non-combat EXP do not qualify.
 Epic zone: +50% eligible epic-stone base payout for eight real hours.

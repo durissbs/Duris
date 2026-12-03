@@ -89,7 +89,7 @@ def experience_site(zone):
 
 
 def run(backend, binary):
-    # Exact source-native expectations cover the 200% base and 220/160 additive
+    # Exact source-native expectations cover the doubled award and its modifier
     # stacks; the loaded-world delta below must be NPC-only, before PvP can pay.
     subprocess.run(['python3', str(ROOT / 'tests/async/test_world_quest_xp_feedback.py')], cwd=ROOT, check=True)
 
