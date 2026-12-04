@@ -60,6 +60,21 @@ int main() {
     thief.specials.affected_by = AFF_HIDE;
     reveal(&attacker, &thief, RAWDAM_PASSIVE_BLEED);
     assert(!thief.specials.affected_by); // ordinary Hide retains historical behavior
+    // Arrow damage preserves the shooter's ordinary Hide, not the target's.
+    attacker.specials.affected_by = thief.specials.affected_by = AFF_HIDE;
+    reveal(&attacker, &thief, PHSDAM_ARROW);
+    assert(attacker.specials.affected_by == AFF_HIDE && !thief.specials.affected_by);
+    // Ordinary melee still reveals both participants.
+    thief.specials.affected_by = AFF_HIDE;
+    reveal(&attacker, &thief, 0);
+    assert(!attacker.specials.affected_by && !thief.specials.affected_by);
+    // A new arrow hit also breaks an active Shadowstep on the target.
+    hidden.bitvector = AFF_HIDE;
+    thief.specials.affected_by = AFF_HIDE;
+    attacker.specials.affected_by = AFF_HIDE;
+    reveal(&attacker, &thief, PHSDAM_ARROW);
+    assert(attacker.specials.affected_by == AFF_HIDE && !shadowstep_hidden(&thief));
+    assert(!hidden.bitvector && !cooldown.bitvector);
     assert(post_damage(&attacker, nullptr, 100, SPLDAM_ACID, DAM_VICTDEAD) == DAM_VICTDEAD);
     assert(!corrosion_calls && !retaliation_calls);
     retaliation_result = DAM_CHARDEAD;
