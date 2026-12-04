@@ -623,7 +623,12 @@ void do_group(P_char ch, char *argument, int /*cmd*/)
 
 			for (gl = ch->group, counter = 0; gl; gl = gl->next)
 			{
+#if defined(CTF_MUD) && (CTF_MUD == 1)
 				counter++;
+#else
+				if (!IS_PC_PET(gl->ch))
+					counter++;
+#endif
 			}
 			maxsize = 13;
 			if (IS_RACEWAR_EVIL(ch))
@@ -955,8 +960,26 @@ bool group_remove_member(P_char ch)
 	if (is_leader)
 	{ /* group leader */
 
-		/* move all the group members to point to the new group leader
-		   (who is the second person in the group list */
+		// A departing player must not leave their group headed by a pet.
+		if (IS_PC(ch) && gl->next && IS_NPC(gl->next->ch))
+		{
+			for (elem = gl->next; elem && IS_NPC(elem->ch); elem = elem->next)
+				;
+			if (elem)
+				std::swap(gl->next->ch, elem->ch);
+			else
+			{
+				// Removing the last follower also disbands the one-player remainder.
+				while (ch->group && ch->group->next)
+				{
+					if (!group_remove_member(ch->group->next->ch))
+						return FALSE;
+				}
+				return TRUE;
+			}
+		}
+
+		/* move all group members to point to the new group leader */
 		for (elem = gl->next; elem; elem = elem->next)
 		{
 			if (in_command_aura(elem->ch))
@@ -1194,7 +1217,13 @@ bool group_add_member(P_char leader, P_char member)
 		int group_size = 0;
 		for (gl = leader->group; gl; gl = gl->next)
 		{
+#if defined(CTF_MUD) && (CTF_MUD == 1)
 			group_size++;
+#else
+			// Pets are exempt on admission and must not occupy subsequent slots.
+			if (!IS_PC_PET(gl->ch))
+				group_size++;
+#endif
 		}
 
 #if defined(CTF_MUD) && (CTF_MUD == 1)
