@@ -562,7 +562,13 @@ fight = source("fight.c").read_text()
 vines = fight[fight.index("number(1, 100) <= 20 + af->modifier / 4"):]
 vines = vines[:vines.index("return (DAM_NONEDEAD);")]
 assert "af->modifier -= (int)dam;" in vines, "only an absorbed blow may cost the vines"
-assert "appear(ch, !(flags & PHSDAM_ARROW));" in fight
+# Shadow archery still exempts the shooter, while pre-existing passive damage
+# additionally exempts an actively Shadowstepping participant. The executable
+# truth-table coverage lives in test_shadowstep_reveal_and_damage.py.
+raw_damage = extract_function("fight.c", "int raw_damage(")
+assert "const bool passive_bleed = flags & RAWDAM_PASSIVE_BLEED;" in raw_damage
+assert "appear(ch, !(flags & PHSDAM_ARROW) && !(passive_bleed && shadowstep_hidden(ch)));" in raw_damage
+assert "appear(victim, !(passive_bleed && shadowstep_hidden(victim)));" in raw_damage
 assert "obj->extra_flags &= ~(ITEM_NOSELL | ITEM_NOLOCATE | ITEM_NOIDENTIFY | ITEM_TRANSIENT);" \
     in source("encounters.c").read_text()
 

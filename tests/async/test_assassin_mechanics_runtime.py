@@ -28,6 +28,7 @@ PRELUDE = r'''
 #include "net/comm.h"
 #include "cmd/interp.h"
 #include "combat/damage.h"
+#include "combat/attack_continuation.c"
 #include "combat/guard.h"
 #include "item/objmisc.h"
 #include <cassert>
@@ -38,11 +39,18 @@ PRELUDE = r'''
 #include <vector>
 
 static char_data attacker{}, defender{};
+P_obj object_list;
+P_char find_character_by_runtime_id(uint64_t id) {
+    if (id == attacker.runtime_id) return &attacker;
+    if (id == defender.runtime_id) return &defender;
+    return nullptr;
+}
 static int trained, stab_skill, critical_skill, fallback_hits, training_calls, circle_skill;
 static int circle_links, circle_engagements, action_lag;
-static bool upper_roll, kill_on_hit, leave_on_hit;
+static bool upper_roll, kill_on_hit, leave_on_hit, disarm_on_hit, kill_actor_on_hit;
 static std::string attacker_messages;
 static std::vector<int> delivered_damage;
+static int poison_deliveries;
 static mm_ds pool{};
 mm_ds *dead_affect_pool = &pool;
 static index_data objects[1]{};
@@ -97,6 +105,11 @@ int melee_damage(P_char, P_char victim, double dam, int, damage_messages *, int 
     delivered_damage.push_back(static_cast<int>(dam));
     if (kill_on_hit) SET_POS(victim, POS_PRONE + STAT_DEAD);
     if (leave_on_hit) attacker.in_room = 2;
+    if (disarm_on_hit) attacker.equipment[WIELD] = nullptr;
+    if (kill_actor_on_hit) {
+        SET_POS(&attacker, POS_PRONE + STAT_DEAD);
+        return DAM_CHARDEAD;
+    }
     return kill_on_hit ? DAM_VICTDEAD : DAM_NONEDEAD;
 }
 int is_char_in_room(const P_char ch, int room) { return IS_ALIVE(ch) && ch->in_room == room; }
@@ -115,7 +128,7 @@ void set_fighting(P_char, P_char) {}
 void stop_fighting(P_char) {}
 void guardian_spirits_messages(P_char, P_char) {}
 bool hit(P_char, P_char, P_obj, int *) { ++fallback_hits; return false; }
-void deliver_weapon_poison(P_char, P_char, P_obj weapon) { assert(!weapon->value[4]); }
+void deliver_weapon_poison(P_char, P_char, P_obj weapon) { assert(!weapon->value[4]); ++poison_deliveries; }
 '''
 
 
@@ -178,6 +191,8 @@ static void clear(P_char ch) { while (ch->affected) affect_remove(ch, ch->affect
 static void reset() {
     clear(&attacker); clear(&defender);
     attacker = {}; defender = {};
+    attacker.runtime_id = 1; defender.runtime_id = 2;
+    object_list = nullptr;
     for (auto *ch : {&attacker, &defender}) {
         SET_POS(ch, POS_STANDING + STAT_NORMAL);
         ch->in_room = 1;
@@ -189,7 +204,8 @@ static void reset() {
     attacker.player.spec = SPEC_ASSASSIN;
     attacker.points.damroll = 100;
     trained = 80; stab_skill = 100; critical_skill = 0;
-    upper_roll = kill_on_hit = leave_on_hit = false;
+    upper_roll = kill_on_hit = leave_on_hit = disarm_on_hit = kill_actor_on_hit = false;
+    poison_deliveries = 0;
     circle_skill = 1;
     circle_links = circle_engagements = action_lag = 0;
     attacker_messages.clear();
@@ -208,6 +224,13 @@ static obj_data weapon() {
     obj.value[1] = 4; obj.value[2] = 6;
     obj.value[3] = WEAPONTYPE_PIERCE;
     return obj;
+}
+static void equip_test_weapons(P_obj first, P_obj second = nullptr) {
+    attacker.equipment[WIELD] = first;
+    attacker.equipment[SECONDARY_WEAPON] = second;
+    first->obj_uid = 1; first->next = second;
+    if (second) { second->obj_uid = 2; second->next = nullptr; }
+    object_list = first;
 }
 static void awareness() {
     reset();
@@ -252,6 +275,7 @@ static int stab(int race, int aware, bool critical = false, bool recent = false,
     critical_skill = critical ? 100 : 0;
     upper_roll = high;
     auto obj = weapon();
+    equip_test_weapons(&obj);
     assert(!single_stab(&attacker, &defender, &obj));
     assert(delivered_damage.size() == 1);
     if (ward) assert(!affected_by_spell(&defender, ward));
@@ -287,24 +311,40 @@ static void mitigation() {
 static void callers() {
     reset();
     auto first = weapon(), second = weapon();
-    attacker.equipment[WIELD] = &first;
-    attacker.equipment[SECONDARY_WEAPON] = &second;
+    equip_test_weapons(&first, &second);
     assert(backstab(&attacker, &defender));
     assert(delivered_damage.size() == 2 && delivered_damage[0] == delivered_damage[1]);
     assert(affected_by_spell(&defender, SKILL_BACKSTAB));
     reset(); do_awareness(&defender, nullptr, 0);
-    attacker.equipment[WIELD] = &first; attacker.equipment[SECONDARY_WEAPON] = &second;
+    equip_test_weapons(&first, &second);
     assert(backstab(&attacker, &defender));
     assert(delivered_damage.size() == 2 && delivered_damage[0] == 40 && delivered_damage[1] == 40);
-    reset(); attacker.equipment[WIELD] = &first;
-    attacker.equipment[SECONDARY_WEAPON] = &second;
+    reset(); equip_test_weapons(&first, &second);
     upper_roll = true;
     assert(backstab(&attacker, &defender));
     assert(delivered_damage.empty() && fallback_hits == 2);
-    reset(); attacker.equipment[WIELD] = &first; kill_on_hit = true;
+    reset(); equip_test_weapons(&first); kill_on_hit = true;
     assert(backstab(&attacker, &defender)); assert(delivered_damage.size() == 1);
-    reset(); attacker.equipment[WIELD] = &first; leave_on_hit = true;
+    reset(); equip_test_weapons(&first); leave_on_hit = true;
     assert(backstab(&attacker, &defender)); assert(delivered_damage.size() == 1);
+}
+static void stab_lifetime() {
+    for (int failure = 0; failure < 4; ++failure) {
+        reset();
+        auto first = weapon();
+        equip_test_weapons(&first);
+        kill_on_hit = failure == 0;
+        kill_actor_on_hit = failure == 1;
+        leave_on_hit = failure == 2;
+        disarm_on_hit = failure == 3;
+        assert(single_stab(&attacker, &defender, &first));
+        assert(delivered_damage.size() == 1 && !poison_deliveries);
+    }
+    reset();
+    auto first = weapon();
+    equip_test_weapons(&first);
+    assert(!single_stab(&attacker, &defender, &first));
+    assert(delivered_damage.size() == 1 && poison_deliveries == 1);
 }
 static void circle_then_stab() {
     // Use an NPC: ordinary NPC backstabs do not set the PC-only repeat tag.
@@ -317,8 +357,7 @@ static void circle_then_stab() {
                 if (aware & 2) add_affect(SKILL_AWARENESS, AFF_SKILL_AWARE);
                 critical_skill = critical ? 100 : 0;
                 auto first = weapon(), second = weapon();
-                attacker.equipment[WIELD] = &first;
-                attacker.equipment[SECONDARY_WEAPON] = &second;
+                equip_test_weapons(&first, &second);
                 auto *affects_before = defender.affected;
                 const auto flags_before = defender.specials.affected_by;
                 const auto position_before = defender.specials.position;
@@ -358,7 +397,7 @@ static void circle_then_stab() {
     assert(!defender.affected && !IS_AFFECTED(&defender, AFF_AWARE | AFF_SKILL_AWARE));
 }
 int main() {
-    awareness(); mitigation(); callers(); circle_then_stab(); reset();
+    awareness(); mitigation(); callers(); stab_lifetime(); circle_then_stab(); reset();
     puts("Assassin Awareness/backstab native regressions passed");
 }
 '''

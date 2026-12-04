@@ -7749,7 +7749,7 @@ void do_search(P_char ch, char *argument, int /*cmd*/)
 		{
 			if (IS_AFFECTED(dummy, AFF_HIDE) && find_chance(ch) && !number(0, 3))
 			{
-				REMOVE_BIT(dummy->specials.affected_by, AFF_HIDE);
+				break_character_hide(dummy);
 				if (CAN_SEE(ch, dummy))
 				{
 					act("You find $N lurking here!", FALSE, ch, 0, dummy,

@@ -803,7 +803,7 @@ void apply_affs(P_char ch, int mode)
 	// if (has_innate(ch, INNATE_PERCEPTION))
 	// SET_BIT(ch->specials.affected_by4, AFF4_HAWKVISION);
 	if (IS_FIGHTING(ch) && IS_AFFECTED(ch, AFF_HIDE))
-		REMOVE_BIT(ch->specials.affected_by, AFF_HIDE);
+		break_character_hide(ch);
 	if (GET_CHAR_SKILL(ch, SKILL_LISTEN))
 		SET_BIT(ch->specials.affected_by5, AFF5_LISTEN);
 	if (has_innate(ch, INNATE_DAUNTLESS))

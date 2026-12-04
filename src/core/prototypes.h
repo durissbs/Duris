@@ -29,6 +29,7 @@
 #include "core/safe_format.h"
 #include "core/safe_io.h"
 #include "item/named_set_effects.h"
+#include "magic/spells.h"
 using namespace std;
 
 struct AccountBankBalances;
@@ -1383,6 +1384,26 @@ void remove_counter(P_char ch, int tag, int modifier);
 int counter(P_char ch, int tag);
 void affect_join(P_char, struct affected_type *, int, int);
 void affect_remove(P_char, struct affected_type *);
+
+// Shadowstep's concealment and cooldown are separate affects of the same skill.
+// Consume only its Hide bit on reveal; the existing expiry event owns the inert record.
+inline void break_character_hide(P_char ch)
+{
+	for (auto *af = ch->affected; af; af = af->next)
+		if (af->type == SKILL_SHADOWSTEP)
+			af->bitvector &= ~static_cast<unsigned long>(AFF_HIDE);
+	ch->specials.affected_by &= ~static_cast<unsigned long>(AFF_HIDE);
+}
+
+inline bool shadowstep_hidden(P_char ch)
+{
+	if (!(ch->specials.affected_by & AFF_HIDE))
+		return false;
+	for (auto *af = ch->affected; af; af = af->next)
+		if (af->type == SKILL_SHADOWSTEP && (af->bitvector & AFF_HIDE))
+			return true;
+	return false;
+}
 struct affected_type *affect_to_char(P_char, struct affected_type *);
 void affect_to_char_with_messages(P_char, struct affected_type *, const char *, const char *);
 struct room_affect *affect_to_room(int, struct room_affect *);

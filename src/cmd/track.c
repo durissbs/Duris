@@ -130,7 +130,7 @@ void event_track_move(P_char ch, P_char vict, P_obj /*obj*/, void * /*data*/)
 		if (IS_AFFECTED(ch, AFF_HIDE))
 		{
 			send_to_char("You leave the shadows and continue your hunt.\n", ch);
-			REMOVE_BIT(ch->specials.affected_by, AFF_HIDE);
+			break_character_hide(ch);
 		}
 		do_move(ch, NULL, exitnumb_to_cmd(dir));
 

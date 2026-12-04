@@ -2312,9 +2312,7 @@ void command_interpreter(P_char ch, char *argument)
 								REMOVE_BIT(exec_char->specials
 										   .affected_by5,
 									   AFF5_SHADE_MOVEMENT);
-								REMOVE_BIT(exec_char->specials
-										   .affected_by,
-									   AFF_HIDE);
+								break_character_hide(exec_char);
 							}
 						}
 						else
@@ -2323,8 +2321,7 @@ void command_interpreter(P_char ch, char *argument)
 							affect_from_char(exec_char, SKILL_AMBUSH);
 							REMOVE_BIT(exec_char->specials.affected_by5,
 								   AFF5_SHADE_MOVEMENT);
-							REMOVE_BIT(exec_char->specials.affected_by,
-								   AFF_HIDE);
+							break_character_hide(exec_char);
 						}
 					}
 					// Shade movement allows one to stay hidden while walking in shadows (if there are any).
@@ -2342,8 +2339,7 @@ void command_interpreter(P_char ch, char *argument)
 								exec_char);
 							REMOVE_BIT(exec_char->specials.affected_by5,
 								   AFF5_SHADE_MOVEMENT);
-							REMOVE_BIT(exec_char->specials.affected_by,
-								   AFF_HIDE);
+							break_character_hide(exec_char);
 						}
 					}
 					// Shadow merge allows one to stay hidden while following.
@@ -2370,8 +2366,7 @@ void command_interpreter(P_char ch, char *argument)
 									exec_char,
 									SPELL_SHADOW_MERGE);
 							}
-							REMOVE_BIT(exec_char->specials.affected_by,
-								   AFF_HIDE);
+							break_character_hide(exec_char);
 						}
 					}
 					else if (affected_by_spell(exec_char,
@@ -2410,8 +2405,7 @@ void command_interpreter(P_char ch, char *argument)
 						}
 						else
 						{
-							REMOVE_BIT(exec_char->specials.affected_by,
-								   AFF_HIDE);
+							break_character_hide(exec_char);
 						}
 					}
 				}
@@ -2515,7 +2509,7 @@ void command_interpreter(P_char ch, char *argument)
 				// A failed song switch may stop singing; only a continuing song keeps Hide.
 				if ((cmd == CMD_PLAY || cmd == CMD_WAIL) && IS_ALIVE(exec_char) &&
 				    !IS_AFFECTED3(exec_char, AFF3_SINGING))
-					REMOVE_BIT(exec_char->specials.affected_by, AFF_HIDE);
+					break_character_hide(exec_char);
 
 				// If mobs should and can aggro the executor of the above command.
 				if ((cmd_info[cmd].check_aggro) && IS_ALIVE(exec_char) &&

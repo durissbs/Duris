@@ -5330,7 +5330,7 @@ void spell_reveal_true_form(int /*level*/, P_char ch, char * /*arg*/, int /*type
 			if (IS_AFFECTED(tmp_victim, AFF_HIDE))
 			{
 				affect_from_char(tmp_victim, SKILL_HIDE);
-				REMOVE_BIT(tmp_victim->specials.affected_by, AFF_HIDE);
+				break_character_hide(tmp_victim);
 			}
 			act("$n&n appears from hiding as the aura strikes $m.", FALSE, tmp_victim,
 			    0, 0, TO_ROOM);
