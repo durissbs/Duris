@@ -56,7 +56,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from racewar_scoring import DOMAINS, Domain, State, advance, calculate, target  # noqa: E402
 
 ENV = "RACEWAR_SCORE_DB_"
-POLICY_REVISION = 1
+POLICY_REVISION = 2
 HOUR = 3600
 DAY = 24 * HOUR
 WINDOW = 7 * DAY
@@ -66,8 +66,8 @@ FACTIONS = (1, 2)  # RACEWAR_GOOD, RACEWAR_EVIL
 STAFF_LEVEL = 57  # MINLVLIMMORTAL
 KILLER, VICTIM = 1, 3  # combat_participant_role
 SALE = 2  # cargo_trade.action
-# epic_reason_type values that are earned, not bought, refunded or adjusted by staff.
-EARNED_EPICS = "1,2,3,4,5,6,7,8,9,10,11,22,23"
+# Exclude reason 9 (bottle redemption): existing epics are transferred, not earned.
+EARNED_EPICS = "1,2,3,4,5,6,7,8,10,11,22,23"
 MAJOR_ARTIFACT, ON_PLAYER = 1, 3  # artifacts.type, artifacts.locType
 
 
@@ -304,11 +304,49 @@ def run(now: int) -> int:
     return len(rows)
 
 
+def export_window(start: int, end: int, now: int) -> dict:
+    """Read raw facts, not rounded stored scores; source health needs independent evidence."""
+    current = season()
+    begun = observation_start()
+    if current is None or begun is None:
+        raise ValueError("no active observation season")
+    epoch, season_start = current
+    if not max(begun, season_start) <= start < end <= now - LAG or end - start > WINDOW:
+        raise ValueError("window outside the active, settled observation period")
+    domains = {name: measure(start, end, True) for name, measure in MEASURES.items()}
+    return {
+        "label": f"{epoch}:{start}:{end}",
+        "season_epoch": epoch,
+        "policy_revision": POLICY_REVISION,
+        "window_start": start,
+        "window_end": end,
+        "full_window": end - start == WINDOW,
+        "domains": {
+            name: {"good": str(d.good), "evil": str(d.evil), "samples": d.samples,
+                   "valid": d.complete and d.samples >= 10 and d.good + d.evil > 0,
+                   "source_health": "unknown", "health_evidence": ""}
+            for name, d in domains.items()
+        },
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--now", type=int, default=None, help="UNIX time to score up to (tests)")
+    parser.add_argument("--export-start", type=int, help="read-only replay start, UTC Unix seconds")
+    parser.add_argument("--export-end", type=int, help="read-only replay end, UTC Unix seconds")
     arguments = parser.parse_args()
-    run(arguments.now if arguments.now is not None else int(time.time()))
+    now = arguments.now if arguments.now is not None else int(time.time())
+    if arguments.export_start is not None or arguments.export_end is not None:
+        if arguments.export_start is None or arguments.export_end is None:
+            parser.error("both export bounds are required")
+        try:
+            print(json.dumps(export_window(arguments.export_start, arguments.export_end, now),
+                             sort_keys=True))
+        except ValueError as error:
+            parser.error(str(error))
+        return
+    run(now)
 
 
 if __name__ == "__main__":

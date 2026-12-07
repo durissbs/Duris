@@ -10,9 +10,12 @@ from racewar_scoring import DOMAINS
 
 
 def row(full=True):
-    data = {name: {"good": 30, "evil": 70, "samples": 10, "valid": full}
+    data = {name: {"good": 30, "evil": 70, "samples": 10, "valid": True,
+                   "source_health": "verified", "health_evidence": "fixture"}
             for name in DOMAINS}
-    return {"label": "test", "full_window": full, "domains": data}
+    return {"label": "test", "season_epoch": 1, "policy_revision": 2,
+            "window_start": 0, "window_end": (7 if full else 6) * 86400,
+            "full_window": full, "domains": data}
 
 
 class CalibrationTests(unittest.TestCase):
@@ -55,7 +58,29 @@ class CalibrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare(data)
 
+    def test_partial_does_not_override_source_health(self):
+        data = row(False)
+        data["domains"]["epics"]["source_health"] = "gap"
+        result = compare(data, True)
+        self.assertIsNone(result["candidate"]["provisional_evil_pct"])
+        self.assertIsNone(result["activity"]["provisional_evil_pct"])
+        data["domains"]["epics"]["source_health"] = "unknown"
+        self.assertIsNone(compare(data, True)["activity"]["provisional_evil_pct"])
+        data["domains"]["epics"]["source_health"] = "verified"
+        data["domains"]["epics"]["health_evidence"] = ""
+        with self.assertRaises(ValueError):
+            compare(data, True)
+
+    def test_duration_and_exact_fractions(self):
+        data = row()
+        data["domains"]["zones"].update(good="1/3", evil="2/3")
+        self.assertTrue(compare(data)["original"]["qualified"])
+        data["window_end"] -= 1
+        with self.assertRaises(ValueError):
+            compare(data)
+
     def test_production_review(self):
+        # Synthetic attestation to reproduce the published arithmetic, not proof of source health.
         data = row(False)
         for name, (g, e, n) in {
             "land_pvp": (0, 0, 0), "zones": (9, 17, 26),

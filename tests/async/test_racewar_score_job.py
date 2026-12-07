@@ -12,6 +12,7 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -31,6 +32,31 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(touches, 3)
         self.assertEqual(credit[1], 2)  # min(1/4 + 1, 1) * 2
         self.assertEqual(credit[2], Fraction(3, 4) * 2 + 1)
+
+
+    def test_epic_bottles_are_not_earned(self):
+        with patch.object(job, "run_sql", return_value=[["1", "100", "10"]]) as query:
+            job.epics(0, H, True)
+            self.assertIn("e.reason_type IN (1,2,3,4,5,6,7,8,10,11,22,23)",
+                          query.call_args.args[0])
+            job.population(0, H, True)
+            self.assertIn("e.reason_type IN (1,2,3,4,5,6,7,8,10,11,22,23)",
+                          query.call_args.args[0])
+
+    def test_read_only_export_preserves_exact_values_and_unknown_health(self):
+        from racewar_scoring import Domain
+        measures = {name: lambda start, end, full: Domain(Fraction(1, 3), 2, 10, True)
+                    for name in job.DOMAINS}
+        with patch.object(job, "season", return_value=(5, 0)), \
+                patch.object(job, "observation_start", return_value=0), \
+                patch.object(job, "MEASURES", measures):
+            row = job.export_window(0, H, H + job.LAG)
+            self.assertFalse(row["full_window"])
+            self.assertEqual(row["season_epoch"], 5)
+            self.assertEqual(row["domains"]["zones"]["good"], "1/3")
+            self.assertEqual(row["domains"]["zones"]["source_health"], "unknown")
+            with self.assertRaises(ValueError):
+                job.export_window(0, H, H)
 
 
 def mysql(statement: str) -> str:
@@ -73,7 +99,8 @@ def seed(now: int) -> None:
                    f"1,{stamp},{side},40)")
     sql.append(f"INSERT INTO epic_ledger(operation_id,pid,delta,balance_after,epic_revision,reason_type,"
                f"source_site,created_at,racewar,level) VALUES(UNHEX(MD5('bought')),8100,500,500,1,12,1,{stamp},2,40),"
-               f"(UNHEX(MD5('staff')),8101,500,500,1,1,1,{stamp},2,60)")
+               f"(UNHEX(MD5('staff')),8101,500,500,1,1,1,{stamp},2,60),"
+               f"(UNHEX(MD5('bottle')),8102,500,500,1,9,1,{stamp},2,40)")
     # Artifacts: two major artifacts on good players, one on evil, one on the ground.
     sql.append("INSERT INTO player_data(pid,name,racewar,level) VALUES(8200,'HolderA',1,50),(8201,'HolderB',1,50),"
                "(8202,'HolderC',2,50)")
