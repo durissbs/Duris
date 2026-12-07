@@ -165,6 +165,20 @@ float racial_spldam_defensive_factor[LAST_RACE + 1][LAST_SPLDAM_TYPE];
 extern dam_mod_predicate spell_damage_modifiers[NUM_SPELL_PREDICATES];
 extern dam_mod_predicate raw_damage_modifiers[NUM_RAW_PREDICATES];
 
+// Keep Hardcore multipliers independent of the ordinary profile's safety caps.
+static double raw_profile_damage(const damage_profile &profile, bool hardcore_caster,
+				 bool hardcore_victim)
+{
+	double damage = (profile.baseDamage + BOUNDEDF(-100.0, profile.addedMod, 100.0)) *
+			BOUNDEDF(0.10, profile.increasedMod, 4.0) *
+			BOUNDEDF(0.1, profile.moreMod, 2.0);
+	if (hardcore_caster)
+		damage *= hardcore_config_get()->bonus_damage_outgoing_multiplier;
+	if (hardcore_victim)
+		damage *= hardcore_config_get()->bonus_damage_incoming_multiplier;
+	return std::clamp(damage, 1.0, 32766.0);
+}
+
 // A nonzero roll lets a melee hit through displacement.
 int displacement_absorb_roll(const Rolls &rolls)
 {
@@ -6291,10 +6305,7 @@ int raw_damage(P_char ch, P_char victim, double dam, uint flags, struct damage_m
 			}
 		}
 
-		dam = (damProf.baseDamage + BOUNDEDF(-100.0, damProf.addedMod, 100.0)) *
-		      BOUNDEDF(0.10, damProf.increasedMod, 4.0) *
-		      BOUNDEDF(0.1, damProf.moreMod, 2.0);
-		dam = MAX(1, dam);
+		dam = raw_profile_damage(damProf, IS_HARDCORE(ch), IS_HARDCORE(victim));
 
 		// debug("raw_damage: %s doing %f damage to %s (base=%f, added=%f, increased=%f, more=%f)!",
 		//       GET_NAME(ch),
@@ -6305,7 +6316,7 @@ int raw_damage(P_char ch, P_char victim, double dam, uint flags, struct damage_m
 		//       damProf.increasedMod,
 		//       damProf.moreMod);
 
-		dam = BOUNDED(1, (int)dam, 32766);
+		dam = static_cast<int>(dam);
 
 		if (training_dummy_is(victim))
 		{
