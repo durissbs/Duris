@@ -23,6 +23,7 @@
 #include "item/named_sets.h"
 #include "item/named_set_effects.h"
 #include "item/named_set_origin.h"
+#include "persistence/persistence_checkpoint.h"
 #include "abilities/abilities.h"
 #include "item/forced_weapon_drop.h"
 #include "item/native_artifact_actions.h"
@@ -10008,7 +10009,7 @@ int ring_of_regeneration(P_obj obj, P_char ch, int cmd, char *arg)
 
 int proc_whirlwinds(P_obj obj, P_char ch, int cmd, char *arg)
 {
-	int curr_time = time(NULL);
+	const time_t curr_time = time(nullptr);
 
 	if (cmd == CMD_SET_PERIODIC)
 	{
@@ -10024,8 +10025,7 @@ int proc_whirlwinds(P_obj obj, P_char ch, int cmd, char *arg)
 
 	if (cmd == CMD_TAP && obj == get_obj_equipped(ch, arg))
 	{
-		if (IS_PC(ch) &&
-		    named_set_cooldown_remaining(ch, TAG_BRACER_WHIRLWIND_COOLDOWN))
+		if (IS_PC(ch) && ch->only.pc->pc_timer[PC_TIMER_BRACER_WHIRLWIND] > curr_time)
 		{
 			send_to_char("You must wait before drawing on the winds again.\n", ch);
 			return TRUE;
@@ -10041,12 +10041,15 @@ int proc_whirlwinds(P_obj obj, P_char ch, int cmd, char *arg)
 			    TRUE, ch, obj, 0, TO_CHAR);
 			act("$n performs a slight gesture around $s forearm and suddenly gains &+Cspeed&n and &+Baccuracy&n!",
 			    TRUE, ch, obj, 0, TO_ROOM);
-			if (IS_PC(ch))
-				start_named_set_cooldown(
-					ch, TAG_BRACER_WHIRLWIND_COOLDOWN,
-					get_property("timer.proc.bracerOfWhirlwinds", 300) * WAIT_SEC);
 			obj->timer[0] = curr_time;
 			set_obj_extra_flags(obj, obj->extra_flags & ~ITEM_HUM);
+			if (IS_PC(ch))
+			{
+				const int recharge = get_property("timer.proc.bracerOfWhirlwinds", 300);
+				ch->only.pc->pc_timer[PC_TIMER_BRACER_WHIRLWIND] = curr_time + recharge;
+				mark_player_dirty_components(GET_PID(ch), PLAYER_COMPONENT_TIMERS |
+								      PLAYER_COMPONENT_EQUIPMENT);
+			}
 			set_short_affected_by(ch, SKILL_WHIRLWIND, 3 * PULSE_VIOLENCE);
 			return TRUE;
 		}

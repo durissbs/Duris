@@ -6214,18 +6214,49 @@ int wear(P_char ch, P_obj obj_object, int keyword, bool showit)
 	    return FALSE;
 	  }
 	*/
-	// Single-slot wear paths replace their current occupant. All other paths
-	// require an empty slot and must reject a duplicate before changing equipment.
-	static constexpr int replacement_slots[] = {
-		-1, -1, -1, WEAR_BODY, WEAR_HEAD, WEAR_LEGS, WEAR_FEET, -1, -1,
-		WEAR_ABOUT, WEAR_WAIST, -1, -1, -1, -1, WEAR_EYES, WEAR_FACE,
-		-1, WEAR_QUIVER, GUILD_INSIGNIA, WEAR_BACK, -1, WEAR_HORSE_BODY,
-		WEAR_TAIL, WEAR_NOSE, WEAR_HORN, WEAR_IOUN, WEAR_SPIDER_BODY
-	};
-	const int replacing = keyword >= 0 && keyword < static_cast<int>(sizeof(replacement_slots) /
-									 sizeof(replacement_slots[0])) ?
-				      replacement_slots[keyword] :
-				      -1;
+	// Only these single-slot wear paths remove the old item before equipping.
+	const int replacing = [](int category) {
+		switch (category)
+		{
+		case 3:
+			return WEAR_BODY;
+		case 4:
+			return WEAR_HEAD;
+		case 5:
+			return WEAR_LEGS;
+		case 6:
+			return WEAR_FEET;
+		case 9:
+			return WEAR_ABOUT;
+		case 10:
+			return WEAR_WAIST;
+		case 15:
+			return WEAR_EYES;
+		case 16:
+			return WEAR_FACE;
+		case 18:
+			return WEAR_QUIVER;
+		case 19:
+		case 28:
+			return GUILD_INSIGNIA;
+		case 20:
+			return WEAR_BACK;
+		case 22:
+			return WEAR_HORSE_BODY;
+		case 23:
+			return WEAR_TAIL;
+		case 24:
+			return WEAR_NOSE;
+		case 25:
+			return WEAR_HORN;
+		case 26:
+			return WEAR_IOUN;
+		case 27:
+			return WEAR_SPIDER_BODY;
+		default:
+			return -1;
+		}
+	}(keyword);
 	if (unique_equipped_conflict(ch, obj_object, replacing))
 	{
 		if (showit)
@@ -7354,6 +7385,8 @@ void do_wear(P_char ch, char *argument, int /*cmd*/)
 							 * explicit `wear <item>` still says why. */
 							if (!can_equip_soulbound_item(
 								    ch, obj_object, false))
+								continue;
+							if (unique_equipped_conflict(ch, obj_object))
 								continue;
 							wear(ch, obj_object,
 							     equipment_pos_table[loop][1], TRUE);

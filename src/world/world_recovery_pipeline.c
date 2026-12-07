@@ -1543,6 +1543,8 @@ P_obj materialize_object(const planned_object &planned)
 		object->anti_flags = item.anti_flags;
 		object->anti2_flags = item.anti2_flags;
 		object->extra2_flags = item.extra2_flags;
+		if (object->prototype_unique_equipped)
+			SET_BIT(object->extra2_flags, ITEM2_UNIQUE_EQUIPPED);
 		// Restore aggregate weights after linking; obj_to_obj adds descendant weight.
 		object->weight = 0;
 		object->material = item.material;

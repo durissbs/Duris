@@ -1452,7 +1452,8 @@ inline bool unique_equipped_conflict(P_char ch, P_obj obj, int replacing = -1)
 	{
 		P_obj worn = ch->equipment[slot];
 		if (slot != replacing && worn && worn != obj && worn->R_num == obj->R_num &&
-		    ((worn->extra2_flags | obj->extra2_flags) & ITEM2_UNIQUE_EQUIPPED))
+		    (worn->prototype_unique_equipped || obj->prototype_unique_equipped ||
+		     ((worn->extra2_flags | obj->extra2_flags) & ITEM2_UNIQUE_EQUIPPED)))
 			return true;
 	}
 	return false;

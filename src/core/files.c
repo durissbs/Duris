@@ -2830,6 +2830,8 @@ P_obj restoreObjects(char *buf, P_char ch, int not_room)
 			if (o_u_flag & O_U_EXTRA2)
 			{
 				obj->extra2_flags = GET_INTE(buf);
+				if (obj->prototype_unique_equipped)
+					SET_BIT(obj->extra2_flags, ITEM2_UNIQUE_EQUIPPED);
 			}
 			if (o_u_flag & O_U_WEIGHT)
 			{
@@ -3214,6 +3216,8 @@ P_obj read_one_object(char *read_buf)
 		if (o_u_flag & O_U_EXTRA2)
 		{
 			obj->extra2_flags = GET_INTE(buf);
+			if (obj->prototype_unique_equipped)
+				SET_BIT(obj->extra2_flags, ITEM2_UNIQUE_EQUIPPED);
 		}
 		if (o_u_flag & O_U_WEIGHT)
 		{
