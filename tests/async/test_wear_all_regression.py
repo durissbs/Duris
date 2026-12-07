@@ -134,9 +134,11 @@ from _paths import extract_function
 wear_source = extract_function('actobj.c', 'int wear(P_char ch, P_obj obj_object, int keyword, bool showit)')
 def hand_wear_source(text):
     switch = re.search(r'\bswitch\s*\(\s*keyword\s*\)', text)
-    wield = re.search(r'^\s*case\s+12\s*:', text, re.M)
-    eyes = re.search(r'^\s*case\s+15\s*:', text, re.M)
-    assert switch and wield and eyes, 'wear hand-case boundaries are missing'
+    assert switch, 'wear category switch is missing'
+    # Ignore the replacement-slot switch in the preamble.
+    wield = re.compile(r'^\s*case\s+12\s*:', re.M).search(text, switch.end())
+    eyes = re.compile(r'^\s*case\s+15\s*:', re.M).search(text, switch.end())
+    assert wield and eyes, 'wear hand-case boundaries are missing'
     assert switch.start() < wield.start() < eyes.start(), 'wear hand cases are out of order'
     return (text[:switch.start()] + 'switch (keyword) {\n' +
             text[wield.start():eyes.start()] + '\n}\nreturn FALSE;\n}')

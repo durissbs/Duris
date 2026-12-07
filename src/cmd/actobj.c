@@ -7367,6 +7367,8 @@ void do_wear(P_char ch, char *argument, int /*cmd*/)
 							ch);
 						continue;
 					}
+					if (unique_equipped_conflict(ch, obj_object))
+						continue;
 					if (obj_object->type != ITEM_SPELLBOOK)
 					{
 						if (CAN_WEAR(obj_object,
@@ -7386,9 +7388,6 @@ void do_wear(P_char ch, char *argument, int /*cmd*/)
 							 * explicit `wear <item>` still says why. */
 							if (!can_equip_soulbound_item(
 								    ch, obj_object, false))
-								continue;
-							if (unique_equipped_conflict(
-								    ch, obj_object))
 								continue;
 							wear(ch, obj_object,
 							     equipment_pos_table[loop][1], TRUE);
