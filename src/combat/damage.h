@@ -128,6 +128,8 @@
 #define PHSDAM_NOENGAGE BIT_6
 #define PHSDAM_BATTLETIDE BIT_7
 #define PHSDAM_ARROW BIT_8
+// Already-applied bleed ticks do not reveal an actively Shadowstepping participant.
+#define RAWDAM_PASSIVE_BLEED BIT_9
 
 #define SPLDAM_NOSHRUG BIT_10
 #define SPLDAM_BREATH BIT_11

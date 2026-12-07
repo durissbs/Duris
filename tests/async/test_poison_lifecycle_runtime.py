@@ -23,6 +23,7 @@ PRELUDE = r'''
 #include "net/gmcp.h"
 #include "magic/spells.h"
 #include "combat/damage.h"
+#include "combat/attack_continuation.c"
 #include "item/objmisc.h"
 #include "world/difficulty.h"
 #include "combat/guard.h"
@@ -35,6 +36,11 @@ PRELUDE = r'''
 
 P_char character_list;
 P_obj object_list;
+P_char find_character_by_runtime_id(uint64_t id) {
+    for (P_char ch = character_list; ch; ch = ch->next)
+        if (ch->runtime_id == id) return ch;
+    return nullptr;
+}
 P_index mob_index, obj_index;
 static room_data rooms[2]{};
 P_room world = rooms;
@@ -250,6 +256,8 @@ static void clear(P_char ch) {
 static void reset() {
     clear(&target); clear(&source);
     target = {}; source = {};
+    target.runtime_id = 1; source.runtime_id = 2;
+    object_list = nullptr;
     for (auto *ch : {&target, &source}) {
         SET_POS(ch, POS_STANDING + STAT_NORMAL);
         ch->in_room = 1; ch->player.level = 46;
@@ -585,6 +593,8 @@ static void stabbed_delivery() {
         auto first = coating(), second = coating(same ? POISON_LIFELEAK : POISON_MOVELEAK);
         for (auto *obj : {&first, &second}) { obj->value[1] = 4; obj->value[2] = 6; }
         source.equipment[WIELD] = &first; source.equipment[SECONDARY_WEAPON] = &second;
+        first.obj_uid = 1; second.obj_uid = 2;
+        first.next = &second; second.next = nullptr; object_list = &first;
         assert(backstab(&source, &target));
         assert(first.value[4] == 0 && second.value[4] == 0 && !fallback_hits);
         assert(affected_by_spell(&target, POISON_LIFELEAK));

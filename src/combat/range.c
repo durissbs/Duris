@@ -1332,7 +1332,7 @@ void do_fire(P_char ch, char *argument, int cmd)
 			debug("Skill %d.", GET_CHAR_SKILL(ch, SKILL_SHADOW_ARCHERY));
 			debug("Skill %d.", GET_CHAR_SKILL(ch, SKILL_SHADOW_ARCHERY) / 2);
 			send_to_char("&+WOops, that wasn't too stealthy...\r\n&n", ch);
-			REMOVE_BIT(ch->specials.affected_by, AFF_HIDE);
+			break_character_hide(ch);
 		}
 	}
 }

@@ -74,6 +74,7 @@
 extern P_index mob_index;
 extern P_index obj_index;
 extern P_desc descriptor_list;
+extern P_char combat_list;
 extern P_room world;
 extern const char *command[];
 extern const char *dirs[];
@@ -6898,8 +6899,8 @@ void event_bleedproc(P_char ch, P_char victim, P_obj /*obj*/, void *data)
 		return;
 
 	// Deliver damage with no reductions or messages.
-	if (raw_damage(ch, victim, sneaky_strike_bleed_damage(live_rolls), PHSDAM_NOREDUCE, NULL) !=
-	    DAM_NONEDEAD)
+	if (raw_damage(ch, victim, sneaky_strike_bleed_damage(live_rolls),
+		       PHSDAM_NOREDUCE | RAWDAM_PASSIVE_BLEED, NULL) != DAM_NONEDEAD)
 		return;
 
 	// Show messages..
@@ -7128,11 +7129,11 @@ void event_sneaky_strike(P_char ch, P_char victim, P_obj obj, void *data)
 		debug("event_sneaky_strike: (%s) striking (%s) dam (%d).", GET_NAME(ch),
 		      GET_NAME(victim), dam);
 	}
-	melee_damage(ch, victim, dam, PHSDAM_NOREDUCE | PHSDAM_NOPOSITION, &messages);
-	if (!ch || !victim || !IS_ALIVE(victim) || !IS_ALIVE(ch))
-	{
+	const auto continuation = begin_attack_continuation(ch, victim, weapon, WIELD);
+	const int result =
+		melee_damage(ch, victim, dam, PHSDAM_NOREDUCE | PHSDAM_NOPOSITION, &messages);
+	if (result != DAM_NONEDEAD || !check_attack_continuation(continuation).can_continue())
 		return;
-	}
 
 	if (GET_SPEC(ch, CLASS_ROGUE, SPEC_THIEF) ||
 	    (GET_CLASS(ch,
@@ -7148,7 +7149,9 @@ void event_sneaky_strike(P_char ch, P_char victim, P_obj obj, void *data)
 				    FALSE, ch, 0, victim, TO_CHAR);
 				act("$n &+Lquickly steps into the sh&+wad&+Wows&+L, and suddenly appears behind $N &+Lstriking violently...",
 				    TRUE, ch, 0, victim, TO_NOTVICT);
-				single_stab(ch, victim, weapon);
+				if (single_stab(ch, victim, weapon) ||
+				    !check_attack_continuation(continuation).can_continue())
+					return;
 				/* Commenting out 2nd stab
 				            act("&+L...you then meld into your victim's sh&+wad&+Wow&+L, only to attack again!",
 				              FALSE, ch, 0, victim, TO_CHAR);
@@ -7163,7 +7166,9 @@ void event_sneaky_strike(P_char ch, P_char victim, P_obj obj, void *data)
 				    FALSE, ch, 0, victim, TO_CHAR);
 				act("$n &+Lquickly steps into the sh&+wad&+Wows&+L, and suddenly appears behind $N &+Lstriking violently...",
 				    TRUE, ch, 0, victim, TO_NOTVICT);
-				single_stab(ch, victim, weapon);
+				if (single_stab(ch, victim, weapon) ||
+				    !check_attack_continuation(continuation).can_continue())
+					return;
 			}
 			else if (!IS_AFFECTED(victim, AFF_BLIND))
 			{
@@ -7174,6 +7179,8 @@ void event_sneaky_strike(P_char ch, P_char victim, P_obj obj, void *data)
 				act("$n &+Lfades into the sh&+wad&+Wows&+L and quickly strikes at $N's &+Wface&+L, causing them to see stars.",
 				    TRUE, ch, 0, victim, TO_NOTVICT);
 				blind(ch, victim, sneaky_strike_blind());
+				if (!check_attack_continuation(continuation).can_continue())
+					return;
 			}
 		}
 	} // end thief|bard spec check
@@ -7197,7 +7204,9 @@ void event_sneaky_strike(P_char ch, P_char victim, P_obj obj, void *data)
 					  sizeof(numb));
 				act("&+L...$n &+Lthen quickly fades into the sh&+wad&+Wow&+L, re-appearing only to attack again!",
 				    TRUE, ch, 0, victim, TO_NOTVICT);
-				single_stab(ch, victim, weapon);
+				if (single_stab(ch, victim, weapon) ||
+				    !check_attack_continuation(continuation).can_continue())
+					return;
 			}
 			else
 			{
@@ -7212,7 +7221,9 @@ void event_sneaky_strike(P_char ch, P_char victim, P_obj obj, void *data)
 					  sizeof(numb));
 				act("&+L...$n &+Lthen quickly fades into the sh&+wad&+Wow&+L, re-appearing only to attack again!",
 				    TRUE, ch, 0, victim, TO_NOTVICT);
-				single_stab(ch, victim, weapon);
+				if (single_stab(ch, victim, weapon) ||
+				    !check_attack_continuation(continuation).can_continue())
+					return;
 			}
 		}
 	} // endassassinspeccheck
@@ -7230,6 +7241,8 @@ void event_sneaky_strike(P_char ch, P_char victim, P_obj obj, void *data)
 				act("$n &+yseems to fill with unearthly &+RRAGE&+y, and strikes $N &+ywith all of their &+Bmight&+y!",
 				    TRUE, ch, 0, victim, TO_NOTVICT);
 				Stun(victim, ch, PULSE_VIOLENCE, FALSE);
+				if (!check_attack_continuation(continuation).can_continue())
+					return;
 			}
 			else
 			{
@@ -7577,7 +7590,7 @@ bool single_stab(P_char ch, P_char victim, P_obj weapon)
 	// Note: This DEBUG should always match the one in bool backstab(...).
 	static bool DEBUG = TRUE;
 
-	int room = ch->in_room, skill, dam = 0;
+	int skill, dam = 0;
 	bool spinal = FALSE, quarter = FALSE, crit = FALSE;
 	struct damage_messages messages = {
 		"$N makes a strange sound as you place $p in $S back.",
@@ -7598,7 +7611,7 @@ bool single_stab(P_char ch, P_char victim, P_obj weapon)
 		return TRUE;
 	}
 
-	if (!ch || !victim || !IS_ALIVE(ch) || !IS_ALIVE(victim))
+	if (!ch || !victim || !weapon || !IS_ALIVE(ch) || !IS_ALIVE(victim))
 	{
 		debug("single_stab: ch/victim missing or already dead.");
 		return TRUE;
@@ -7608,6 +7621,10 @@ bool single_stab(P_char ch, P_char victim, P_obj weapon)
 	{
 		return FALSE;
 	}
+
+	const auto continuation = begin_attack_continuation(ch, victim, weapon);
+	if (!check_attack_continuation(continuation).can_continue())
+		return TRUE;
 
 	skill = backstab_skill(skill, ch);
 
@@ -7732,7 +7749,7 @@ bool single_stab(P_char ch, P_char victim, P_obj weapon)
 			      weapon->value[2], skill);
 		}
 		if (melee_damage(ch, victim, dam, PHSDAM_NOREDUCE | PHSDAM_NOPOSITION, &messages) ||
-		    !is_char_in_room(ch, room))
+		    !check_attack_continuation(continuation).can_continue())
 		{
 			return TRUE;
 		}
@@ -7756,7 +7773,7 @@ bool single_stab(P_char ch, P_char victim, P_obj weapon)
 			      weapon->value[2], skill);
 		}
 		if (melee_damage(ch, victim, dam, PHSDAM_NOREDUCE | PHSDAM_NOPOSITION, &messages) ||
-		    !is_char_in_room(ch, room))
+		    !check_attack_continuation(continuation).can_continue())
 		{
 			return TRUE;
 		}
@@ -7771,7 +7788,8 @@ bool single_stab(P_char ch, P_char victim, P_obj weapon)
 			      weapon->value[2], skill);
 		}
 		if (melee_damage(ch, victim, dam, PHSDAM_NOREDUCE | PHSDAM_NOPOSITION, &messages) ||
-		    (room < 1) || !is_char_in_room(ch, room))
+		    continuation.room < 1 ||
+		    !check_attack_continuation(continuation).can_continue())
 		{
 			return TRUE;
 		}
@@ -7787,7 +7805,7 @@ bool single_stab(P_char ch, P_char victim, P_obj weapon)
 		    FALSE, ch, 0, victim, TO_NOTVICTROOM);
 		if (melee_damage(ch, victim, spinal_tap_damage(live_rolls, ch, quarter),
 				 PHSDAM_NOREDUCE | PHSDAM_NOPOSITION, &messages) ||
-		    !char_in_list(ch))
+		    !check_attack_continuation(continuation).can_continue())
 		{
 			return TRUE;
 		}
@@ -7797,15 +7815,12 @@ bool single_stab(P_char ch, P_char victim, P_obj weapon)
 	if (obj_index[weapon->R_num].func.obj)
 	{
 		(*obj_index[weapon->R_num].func.obj)(weapon, ch, CMD_MELEE_HIT, (char *)victim);
+		if (!check_attack_continuation(continuation).can_continue())
+			return TRUE;
 	}
 
 	deliver_weapon_poison(ch, victim, weapon);
-
-	// if(is_char_in_room(ch, room) && is_char_in_room(victim, room))
-	//   weapon_proc(weapon, ch, victim);
-	//  No weapon procs on backstab - Jexni 3/24/11
-
-	return !(is_char_in_room(ch, room) && is_char_in_room(victim, room));
+	return !check_attack_continuation(continuation).can_continue();
 }
 
 /*
@@ -14132,6 +14147,16 @@ void do_shadowstep(P_char ch, char *, int)
 			"&+LYou grin as the sha&+wdo&+Wws &+Lslowly coalesce around you.&n",
 			"$n &+Lflashes a &+rwicked&+L grin as the sha&+wdo&+Wws &+Lslowly coalesce around them.&n");
 
+		// Combat links are directional: attackers can still target a non-fighting Thief.
+		stop_fighting(ch);
+		for (P_char victim = combat_list, next; victim; victim = next)
+		{
+			next = victim->specials.next_fighting;
+			if (!IS_TRUSTED(victim) && GET_OPPONENT(victim) == ch)
+				stop_fighting(victim);
+		}
+
+		// Apply Hide after disengaging; combat affect balancing can strip it.
 		memset(&af, 0, sizeof(af));
 		af.type = SKILL_SHADOWSTEP;
 		af.bitvector = AFF_HIDE;
@@ -14140,25 +14165,6 @@ void do_shadowstep(P_char ch, char *, int)
 		affect_to_char(ch, &af);
 
 		notch_skill(ch, SKILL_SHADOWSTEP, 6.67);
-		if (IS_FIGHTING(ch))
-		{
-			P_char victim, victim2;
-			for (victim = world[ch->in_room].people; victim; victim = victim2)
-			{
-				victim2 = victim->next_in_room;
-
-				// immortals are not effected
-				if (IS_TRUSTED(victim))
-				{
-					continue;
-				}
-				if (GET_OPPONENT(victim) == ch)
-				{
-					stop_fighting(victim);
-				}
-			}
-		}
-		stop_fighting(ch);
 		return;
 	}
 

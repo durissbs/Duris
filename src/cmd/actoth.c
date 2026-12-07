@@ -3343,7 +3343,7 @@ void do_hide(P_char ch, char *argument, int /*cmd*/)
 		}
 		send_to_char("You attempt to hide yourself.\r\n", ch);
 		if (IS_AFFECTED(ch, AFF_HIDE))
-			REMOVE_BIT(ch->specials.affected_by, AFF_HIDE);
+			break_character_hide(ch);
 		// 101% is a complete failure
 		roll = number(1, 101);
 
@@ -3697,7 +3697,7 @@ static void report_trusted_steal_detection(P_char thief, P_char victim, P_obj ob
 	/* A caught theft exposes the thief even though the item publication succeeded. */
 	if (IS_AFFECTED(thief, AFF_HIDE))
 	{
-		REMOVE_BIT(thief->specials.affected_by, AFF_HIDE);
+		break_character_hide(thief);
 		act("$n has come out of hiding!", TRUE, thief, 0, 0, TO_ROOM);
 	}
 
@@ -4420,7 +4420,7 @@ void do_steal(P_char ch, char *argument, int /*cmd*/)
 	/* if the botch it, pull their asses out of hiding! -Zod */
 	if (IS_AFFECTED(ch, AFF_HIDE))
 	{
-		REMOVE_BIT(ch->specials.affected_by, AFF_HIDE);
+		break_character_hide(ch);
 		act("$n has come out of hiding!", TRUE, ch, 0, 0, TO_ROOM);
 	}
 

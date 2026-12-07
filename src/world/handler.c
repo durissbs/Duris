@@ -1007,8 +1007,8 @@ void poison_heart_toxin(int level, P_char ch, char * /*arg*/, [[maybe_unused]] i
 			level = af->level;
 			ch = victim;
 		}
-		int dam_result = raw_damage(ch, victim, 3 * level + number(0, 40), RAWDAM_DEFAULT,
-					    &messages);
+		int dam_result = raw_damage(ch, victim, 3 * level + number(0, 40),
+					    RAWDAM_DEFAULT | RAWDAM_PASSIVE_BLEED, &messages);
 		if (dam_result == DAM_NONEDEAD)
 		{
 			if (!number(0, 3))
