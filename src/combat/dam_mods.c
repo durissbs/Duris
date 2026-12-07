@@ -20,7 +20,6 @@
 #include "combat/damage.h"
 #include "world/db.h"
 #include "combat/dam_mods.h"
-#include "world/hardcore_config.h"
 #include "combat/justice.h"
 #include "classes/necromancy.h"
 #include "classes/paladins.h"
@@ -915,18 +914,6 @@ for (findaf = caster->affected; findaf; findaf = next_af)
 dam_mod->mod += (dammod / 100.0);
 dam_mod->type = dam_mod_type::Increased;
 }
-}
-}
-// Apply Hardcore after the global additive damage reduction. Both modifiers
-// apply independently when two Hardcore characters fight each other.
-, { MAKE_DAM_MOD_PRED(){
-	  double multiplier = 1.0;
-if (IS_HARDCORE(caster))
-	multiplier *= hardcore_config_get()->bonus_damage_outgoing_multiplier;
-if (IS_HARDCORE(victim))
-	multiplier *= hardcore_config_get()->bonus_damage_incoming_multiplier;
-dam_mod->mod += multiplier - 1.0;
-dam_mod->type = dam_mod_type::More;
 }
 }
 , { MAKE_DAM_MOD_PRED(){
