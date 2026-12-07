@@ -58,10 +58,14 @@ for line in assignments.split("## Appendix: complete worksheet choices")[1].spli
     for zone in map(int,re.findall(r"\d+",cells[3].split("(")[0])):
         assert zone not in expected
         expected[zone]=tiers
+# Issue #3 supersedes only the three historical Ceothia worksheet rows.
+assert expected[808] == [(2, "SPELL_BARKSKIN"), (6, "SPELL_STONE_SKIN")]
+assert expected.pop(811) == [(2, "SPELL_BARKSKIN"), (5, "SPELL_STONE_SKIN")]
+assert expected.pop(814) == [(2, "SPELL_BARKSKIN"), (4, "SPELL_STONE_SKIN")]
 actual={int(row[1:row.index(',')]):[(int(n),s) for n,s in re.findall(r"\{(\d+),(\w+)\}",row)] for row in set_rows}
-assert actual==expected and len(actual)==len(set_rows)==306
-assert sum(map(len,actual.values()))==608
-assert collections.Counter(map(len,actual.values()))=={1:5,2:300,3:1}
+assert actual==expected and len(actual)==len(set_rows)==304
+assert sum(map(len,actual.values()))==604
+assert collections.Counter(map(len,actual.values()))=={1:5,2:298,3:1}
 assert not {112,480,250,353,670}&actual.keys()
 assert actual[455]==[(3,"SPELL_WARRING_ZEAL"),(5,"SPELL_DIVINE_FURY"),(7,"SPELL_BATTLETIDE")]
 loaded=set()
@@ -152,9 +156,13 @@ int main() {
         for (const auto &tier : named_sets[i].proc_spells)
             if (tier[0]) { ++tiers; effects.insert(tier[1]); }
     }
-    assert(named_set_count == 306 && tiers == 608 && effects.size() == 74);
+    assert(named_set_count == 304 && tiers == 604 && effects.size() == 74);
     assert(validate_named_sets());
     assert(named_set_bonuses(112).empty());
+    assert(named_set_bonuses(808).find("barkskin &+W(&+Y2&+W)&n") != std::string::npos);
+    assert(named_set_bonuses(808).find("stone skin &+W(&+Y6&+W)&n") != std::string::npos);
+    assert(named_set_bonuses(808)==named_set_bonuses(811));
+    assert(named_set_bonuses(808)==named_set_bonuses(814));
     assert(named_set_bonuses(230).find("&+Gironwood &+W(&+Y3&+W)&n") != std::string::npos);
     assert(named_set_bonuses(455).find("battletide &+W(&+Y7&+W)&n") != std::string::npos);
     char *notes = generate_named_report();
@@ -186,6 +194,9 @@ int main() {
     assert(expected.find(" #13 ") != std::string::npos); // zone at table index zero
     assert(expected.find(" #1325 ") != std::string::npos); // beyond old staff cutoff
     assert(expected.find(" #30 ") == std::string::npos);
+    assert(expected.find(" #808 ") != std::string::npos);
+    assert(expected.find(" #811 ") == std::string::npos);
+    assert(expected.find(" #814 ") == std::string::npos);
     size_t rows = 0;
     for (size_t pos = 0; (pos = expected.find("\n #", pos)) != std::string::npos; ++pos)
         ++rows;

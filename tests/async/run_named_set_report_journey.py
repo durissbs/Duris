@@ -21,7 +21,8 @@ ROOT = journey.ROOT
 PLAYER, ACCOUNT = "Reportwarden", "Reportstaff"
 expected_ids = set(map(int, re.findall(
     r"^\s*\{\s*(\d+),\s*\{\s*\{", (ROOT / "src/item/named_sets.c").read_text(), re.M)))
-assert len(expected_ids) == 306
+assert len(expected_ids) == 304
+assert 808 in expected_ids and not {811, 814} & expected_ids
 
 
 def semantic(text):
@@ -32,7 +33,9 @@ def semantic(text):
     text = re.sub(r"&[+-][A-Za-z]|&[nN]", "", text)
     rows = [" ".join(row.split()) for row in re.findall(r"(?m)^\s*#\d+[^\r\n]*", text)]
     ids = [int(re.match(r"#(\d+)", row)[1]) for row in rows]
-    assert len(ids) == 306 and set(ids) == expected_ids, (len(ids), expected_ids - set(ids))
+    assert len(ids) == 304 and set(ids) == expected_ids, (len(ids), expected_ids - set(ids))
+    ceothia, = (row.lower() for row in rows if row.startswith("#808 "))
+    assert "barkskin (2)" in ceothia and "stone skin (6)" in ceothia, ceothia
     normalized = " ".join(text.split())
     for note in (
         "Listed effects may begin at one piece; one/two pieces give no set HP.",
@@ -165,6 +168,17 @@ def run():
             actor.expect("Ironwood needs Barkskin or Thornskin")
             actor.expect("Pos:"); actor.expect(">")
             check("MariaDB help contains the revised tiers and Ironwood rules")
+            for room in (80800, 81100, 81400):
+                actor.send(f"goto {room}")
+                actor.expect("Pos:"); actor.expect(">")
+                actor.send("area")
+                actor.expect("Named-set spell bonuses (pieces required):")
+                actor.expect("barkskin")
+                actor.expect("stone skin")
+                actor.expect("Pos:"); actor.expect(">")
+            check("AREA shows the shared Ceothia bonuses in all three eras")
+            actor.send("goto 132500")
+            actor.expect("Pos:"); actor.expect(">")
             actor.send("toggle paging yes")
             score(actor)
             key, = cli("--scan", "--pattern", namespace + ":season:*:cache:named").splitlines()
@@ -176,7 +190,7 @@ def run():
             before = generations()
             assert report(actor, "warm") == boot_rows
             assert report(actor, "warm-repeat") == boot_rows and generations() == before
-            check("boot warms all 306 native rows with one-day TTL; repeated warm reads do not regenerate")
+            check("boot warms all 304 native rows with one-day TTL; repeated warm reads do not regenerate")
 
             actor.send("redis clear named")
             actor.expect("Queued: named", timeout=30)
@@ -211,7 +225,7 @@ def run():
             score(actor)
             assert report(actor, "redis-disabled-paged") == boot_rows
             assert evidence["redis-disabled-paged_pages"] > 1
-            check("Redis-disabled native fallback paginates all 306 rows in the same order with conditional notes")
+            check("Redis-disabled native fallback paginates all 304 rows in the same order with conditional notes")
             save(actor, PLAYER)
         finally:
             stop()

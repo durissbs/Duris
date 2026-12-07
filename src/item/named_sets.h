@@ -13,6 +13,12 @@ struct named_set_definition
 extern const named_set_definition named_sets[];
 extern const size_t named_set_count;
 
+// Group the three Ceothia producers without changing stored item origins.
+inline int named_set_family_zone(int zone)
+{
+	return zone == 811 || zone == 814 ? 808 : zone;
+}
+
 bool named_set_effect_supported(int effect);
 bool validate_named_sets();
 std::string named_set_bonuses(int zone);
