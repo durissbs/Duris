@@ -53,6 +53,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <tuple>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -1327,30 +1328,55 @@ struct xp_hour_tally
 	int64_t requested = 0;
 	int64_t applied = 0;
 };
-std::map<std::pair<int, int>, xp_hour_tally> xp_hour_tallies;
-time_t xp_hour_start = 0;
+// Keep the original UTC hour on every entry, including rejected submissions.
+std::map<std::tuple<time_t, int, int>, xp_hour_tally> xp_hour_tallies;
+constexpr size_t XP_TALLY_LIMIT = 16384;
+constexpr size_t XP_BATCH_LIMIT = 256;
+time_t xp_retry_at = 0;
+time_t xp_gap_hour = -1;
 } // namespace
 
 void flush_racewar_xp(bool include_current_hour)
 {
-	const time_t hour = time(nullptr) / 3600 * 3600;
-	if (xp_hour_tallies.empty() || (!include_current_hour && xp_hour_start == hour))
+	const time_t now = time(nullptr);
+	const time_t hour = now / 3600 * 3600;
+	if (xp_hour_tallies.empty() || (!include_current_hour && now < xp_retry_at))
 		return;
-	std::string sql = "INSERT INTO xp_gain_hour(hour_start,pid,racewar,gains,requested_xp,"
-			  "applied_xp) VALUES";
-	const char *separator = "";
-	for (const auto &[key, tally] : xp_hour_tallies)
+	do
 	{
-		sql += sql_format("%s(FROM_UNIXTIME(%lld),%d,%d,%u,%lld,%lld)", separator,
-				  static_cast<long long>(xp_hour_start), key.first, key.second,
-				  tally.gains, static_cast<long long>(tally.requested),
-				  static_cast<long long>(tally.applied));
-		separator = ",";
-	}
-	sql += " ON DUPLICATE KEY UPDATE gains=gains+VALUES(gains),"
-	       "requested_xp=requested_xp+VALUES(requested_xp),applied_xp=applied_xp+VALUES(applied_xp)";
-	(void)sql_queue("%s", sql.c_str());
-	xp_hour_tallies.clear();
+		auto first = xp_hour_tallies.begin();
+		if (!include_current_hour && std::get<0>(first->first) >= hour)
+			return;
+		std::string sql = "INSERT INTO xp_gain_hour(hour_start,pid,racewar,gains,requested_xp,"
+				  "applied_xp) VALUES";
+		const char *separator = "";
+		auto last = first;
+		for (size_t count = 0; last != xp_hour_tallies.end() && count < XP_BATCH_LIMIT;
+		     ++last, ++count)
+		{
+			const auto &[key, tally] = *last;
+			const auto &[stamp, pid, racewar] = key;
+			if (!include_current_hour && stamp >= hour)
+				break;
+			sql += sql_format("%s(FROM_UNIXTIME(%lld),%d,%d,%u,%lld,%lld)",
+					  separator, static_cast<long long>(stamp), pid, racewar,
+					  tally.gains, static_cast<long long>(tally.requested),
+					  static_cast<long long>(tally.applied));
+			separator = ",";
+		}
+		sql += " ON DUPLICATE KEY UPDATE gains=gains+VALUES(gains),"
+		       "requested_xp=requested_xp+VALUES(requested_xp),applied_xp=applied_xp+VALUES(applied_xp)";
+		if (!sql_queue("%s", sql.c_str()))
+		{
+			xp_retry_at = now + 1;
+			logit(LOG_FILE, "racewar_xp: outcome=queue_rejected oldest_hour=%lld",
+			      static_cast<long long>(std::get<0>(first->first)));
+			return;
+		}
+		// Admission is not a durable commit. Do not retry ambiguous commits here.
+		xp_hour_tallies.erase(first, last);
+		xp_retry_at = 0;
+	} while (include_current_hour && !xp_hour_tallies.empty());
 }
 
 static void tally_racewar_xp(P_char ch, int64_t requested, int64_t applied)
@@ -1358,12 +1384,23 @@ static void tally_racewar_xp(P_char ch, int64_t requested, int64_t applied)
 	if (IS_NPC(ch) || GET_LEVEL(ch) >= MINLVLIMMORTAL)
 		return;
 	const time_t hour = time(nullptr) / 3600 * 3600;
-	if (hour != xp_hour_start)
+	const auto key = std::make_tuple(hour, GET_PID(ch), GET_RACEWAR(ch));
+	auto found = xp_hour_tallies.find(key);
+	if (found == xp_hour_tallies.end())
 	{
-		flush_racewar_xp(true);
-		xp_hour_start = hour;
+		if (xp_hour_tallies.size() >= XP_TALLY_LIMIT)
+		{
+			if (xp_gap_hour != hour)
+			{
+				logit(LOG_FILE, "racewar_xp: outcome=capacity_gap hour=%lld",
+				      static_cast<long long>(hour));
+				xp_gap_hour = hour;
+			}
+			return;
+		}
+		found = xp_hour_tallies.try_emplace(key).first;
 	}
-	auto &tally = xp_hour_tallies[{ GET_PID(ch), GET_RACEWAR(ch) }];
+	auto &tally = found->second;
 	++tally.gains;
 	tally.requested += requested;
 	tally.applied += applied;
