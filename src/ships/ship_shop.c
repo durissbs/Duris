@@ -994,10 +994,11 @@ int sell_cargo_slot(P_char ch, P_ship ship, int slot, int rroom, int already_pai
 	int payout;
 	if (!check_nexus_bonus_preview(ch, already_paid + cost, NEXUS_BONUS_CARGO, &payout))
 		return 0;
+	const int64_t cost_basis = ship->slot[slot].val1;
 	if (!divine_trade_runtime_loss(ship, slot, crates))
 		return 0;
 	record_cargo_trade(GET_PID(ch), ship->db_id, true, false, type, rroom, crates, cost,
-			   ship->slot[slot].val1);
+			   cost_basis);
 	ship->slot[slot].clear();
 
 	if (IS_WARSHIP(ship))
@@ -1181,10 +1182,11 @@ int sell_contra_slot(P_char ch, P_ship ship, int slot, int rroom, int already_pa
 	int payout;
 	if (!check_nexus_bonus_preview(ch, already_paid + cost, NEXUS_BONUS_CARGO, &payout))
 		return 0;
+	const int64_t cost_basis = ship->slot[slot].val1;
 	if (!divine_trade_runtime_loss(ship, slot, crates))
 		return 0;
 	record_cargo_trade(GET_PID(ch), ship->db_id, true, true, type, rroom, crates, cost,
-			   ship->slot[slot].val1);
+			   cost_basis);
 	ship->slot[slot].clear();
 
 	if (IS_WARSHIP(ship))
