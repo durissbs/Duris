@@ -662,7 +662,8 @@ int set_proc(P_obj obj, P_char ch, int cmd, char *arg)
 		if (sets[s].func == random_set)
 		{
 			const auto candidate = named_set_origin(tobj);
-			if (named_set_family_zone(candidate.zone) != named_set_family_zone(identity.zone) ||
+			const int candidate_zone = named_set_family_zone(candidate.zone);
+			if (candidate_zone != named_set_family_zone(identity.zone) ||
 			    candidate.legacy_title != identity.legacy_title)
 				continue;
 			if (candidate.zone > 0)

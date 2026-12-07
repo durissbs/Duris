@@ -59,6 +59,7 @@ with tempfile.TemporaryDirectory(prefix="quest-live-targets-", dir=ROOT / "bin/t
         '#include "world/specs.prototypes.h"\n#include "world/vnum.obj.h"\n'
         '#include <cassert>\n'
         '#include "item/named_set_origin.h"\n'
+        '#include "item/named_sets.h"\n'
         'extern int top_of_zone_table;\n'
         # ASK returns before these set consequences; asking must never reach them.
         'void check_zone_spells(P_char, P_obj, int, int, const char *) { std::abort(); }\n'
