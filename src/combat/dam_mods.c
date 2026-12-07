@@ -917,25 +917,16 @@ dam_mod->type = dam_mod_type::Increased;
 }
 }
 }
-, { MAKE_DAM_MOD_PRED(){ if (IS_HARDCORE(caster)){ dam_mod->mod += 0.09;
-dam_mod->type = dam_mod_type::Increased;
-}
+// Apply Hardcore after the global additive damage reduction. Both modifiers
+// apply independently when two Hardcore characters fight each other.
+, { MAKE_DAM_MOD_PRED(){
+	  double multiplier = 1.0;
+if (IS_HARDCORE(caster))
+	multiplier *= hardcore_config_get()->bonus_damage_outgoing_multiplier;
 if (IS_HARDCORE(victim))
-{
-	dam_mod->mod += -0.09;
-	dam_mod->type = dam_mod_type::Increased;
-}
-}
-}
-, { MAKE_DAM_MOD_PRED(){ if (IS_HARDCORE(caster)){
-	  dam_mod->mod += hardcore_config_get()->bonus_damage_outgoing_multiplier - 1.0f;
-dam_mod->type = dam_mod_type::Increased;
-}
-if (IS_HARDCORE(victim))
-{
-	dam_mod->mod += hardcore_config_get()->bonus_damage_incoming_multiplier - 1.0f;
-	dam_mod->type = dam_mod_type::Increased;
-}
+	multiplier *= hardcore_config_get()->bonus_damage_incoming_multiplier;
+dam_mod->mod += multiplier - 1.0;
+dam_mod->type = dam_mod_type::More;
 }
 }
 , { MAKE_DAM_MOD_PRED(){

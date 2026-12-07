@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runtime contract for the boot-time Hardcore configuration loader."""
 
-from _paths import SRC
+from _paths import SRC, source
 import shutil
 import subprocess
 import tempfile
@@ -12,9 +12,42 @@ SOURCE = SRC / "hardcore_config.c"
 HEADER_DIR = SRC
 CONFIG = ROOT / "lib/hardcore.cfg"
 
+damage_mods = source("dam_mods.c").read_text()
+assert damage_mods.count("IS_HARDCORE(caster)") == 1
+assert damage_mods.count("IS_HARDCORE(victim)") == 1
+hardcore_body = damage_mods.split("double multiplier = 1.0;", 1)[1].split("\n}\n}", 1)[0]
+assert "bonus_damage_outgoing_multiplier" in hardcore_body
+assert "bonus_damage_incoming_multiplier" in hardcore_body
+
 PROBE = r'''
 #include <stdio.h>
+#include <cassert>
+#include <cmath>
 #include "world/hardcore_config.h"
+
+enum class dam_mod_type { More, Increased };
+struct damage_mod { double mod; dam_mod_type type; };
+#define IS_HARDCORE(character) (character)
+static double hardcore_damage(bool caster, bool victim)
+{
+    damage_mod value{0.0, dam_mod_type::Increased};
+    damage_mod *dam_mod = &value;
+    double multiplier = 1.0;
+''' + hardcore_body + r'''
+    assert(value.type == dam_mod_type::More);
+    return 0.25 * (1.0 + value.mod);
+}
+
+static void check_damage()
+{
+    const auto *config = hardcore_config_get();
+    const double outgoing = config->bonus_damage_outgoing_multiplier;
+    const double incoming = config->bonus_damage_incoming_multiplier;
+    assert(std::abs(hardcore_damage(false, false) - 0.25) < 1e-6);
+    assert(std::abs(hardcore_damage(true, false) - 0.25 * outgoing) < 1e-6);
+    assert(std::abs(hardcore_damage(false, true) - 0.25 * incoming) < 1e-6);
+    assert(std::abs(hardcore_damage(true, true) - 0.25 * outgoing * incoming) < 1e-6);
+}
 
 void logit(const char *file, const char *format, ...)
 {
@@ -27,6 +60,7 @@ int main(int argc, char **argv)
     const struct hardcore_config *config;
     boot_hardcore_config();
     config = hardcore_config_get();
+    check_damage();
 
     if (argc == 1)
         return config->death_max_count == 3 &&
@@ -97,6 +131,8 @@ with tempfile.TemporaryDirectory(prefix="hardcore-config-runtime-", dir=ROOT / "
     overridden = (root / "lib/hardcore.cfg").read_text()
     overridden = overridden.replace("death.max.count=3", "death.max.count=2")
     overridden = overridden.replace("bonus.hp.per.level=2", "bonus.hp.per.level=7")
+    overridden = overridden.replace("bonus.damage.outgoing.multiplier=1.09", "bonus.damage.outgoing.multiplier=1.25")
+    overridden = overridden.replace("bonus.damage.incoming.multiplier=0.91", "bonus.damage.incoming.multiplier=0.80")
     overridden = overridden.replace("score.display.divisor=100", "score.display.divisor=250")
     overridden = overridden.replace("score.epic.points=100", "score.epic.points=300")
     overridden = overridden.replace("mode.disable.in.ctf=true", "mode.disable.in.ctf=false")
