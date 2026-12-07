@@ -219,14 +219,42 @@ int main() {
     assert(hp(740)->modifier==0);
     wear(4,WEAR_ATTACH_BELT_1,740); process(0); assert(hp(740)->modifier==5);
     wear(5,WEAR_BACK,740); process(0); assert(hp(740)->modifier==10);
-    // New duplicate-title origins never count together, in either zone order.
+    // Other duplicate-title origins stay separate, in either zone order.
     for(int reverse : {0,1}) {
         if(reverse) std::reverse(std::begin(zones),std::end(zones));
-        for(const auto &group : {std::vector<int>{13,1350,1350},std::vector<int>{44,300,300},std::vector<int>{808,811,814}}) {
+        for(const auto &group : {std::vector<int>{13,1350,1350},std::vector<int>{44,300,300}}) {
             reset(); for(int i=0;i<3;++i) wear(i,i+1,group[i]);
             for(int i=0;i<3;++i) process(i);
             for(auto *af=wearer.affected;af;af=af->next) assert(af->modifier==0);
         }
+        // The three Ceothia origins share one HP context, deadline and tier list.
+        reset();
+        const int origins[] = {808,811,814,808,811,814};
+        for(int i=0;i<6;++i) wear(i,i+1,origins[i]);
+        process(2);
+        assert(hp_count()==1 && hp(808) && hp(808)->modifier==20);
+        assert(pending(808) && !pending(811) && !pending(814));
+        assert(spells.size()==2);
+        assert(spells[0]==std::make_tuple(SPELL_BARKSKIN,6,808));
+        assert(spells[1]==std::make_tuple(SPELL_STONE_SKIN,6,808));
+        for(int i=0;i<6;++i) assert(named_set_origin(&gear[i]).zone==origins[i]);
+        // Actual effect reconciliation accepts mixed origins and removes only the lost tier.
+        affected_type bark{}, stone{};
+        bark.type=SPELL_BARKSKIN; bark.flags=AFFTYPE_SET_AFFECT;
+        bark.set_owner=wearer.runtime_id; bark.set_zone=808; bark.set_spell=SPELL_BARKSKIN;
+        stone=bark; stone.type=SPELL_STONE_SKIN; stone.set_spell=SPELL_STONE_SKIN;
+        auto *bark_effect=affect_to_char(&wearer,&bark);
+        affect_to_char(&wearer,&stone);
+        assert(!reconcile_named_set_spell(&wearer,SPELL_STONE_SKIN));
+        wearer.equipment[6]=nullptr;
+        spells.clear(); process(0);
+        assert(hp(808)->modifier==15);
+        assert(spells.size()==1 && spells[0]==std::make_tuple(SPELL_BARKSKIN,5,808));
+        assert(!get_spell_from_char(&wearer,SPELL_STONE_SKIN));
+        assert(get_spell_from_char(&wearer,SPELL_BARKSKIN)==bark_effect);
+        for(int i=1;i<=5;++i) wearer.equipment[i]=nullptr;
+        expire(808);
+        assert(!hp(808) && !get_spell_from_char(&wearer,SPELL_BARKSKIN));
         // Ambiguous old gear has HP only and does not join new #808 pieces.
         reset(); for(int i=0;i<3;++i) wear(i,i+1,808,false);
         wear(3,4,808); wear(4,5,808); process(0); process(3);

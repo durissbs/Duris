@@ -151,7 +151,7 @@ static int supporting_zone(P_char ch, int spell)
 					continue;
 				const int vnum = obj_index[object->R_num].virtual_number;
 				if ((vnum != VOBJ_RANDOM_ARMOR && vnum != VOBJ_RANDOM_WEAPON) ||
-				    named_set_origin(object).zone != named_sets[i].zone)
+				    named_set_family_zone(named_set_origin(object).zone) != named_sets[i].zone)
 					continue;
 				armor_driver = armor_driver || vnum == VOBJ_RANDOM_ARMOR;
 				if (slot != WEAR_ATTACH_BELT_2 && slot != WEAR_ATTACH_BELT_3)

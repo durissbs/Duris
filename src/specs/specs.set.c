@@ -488,9 +488,10 @@ int random_set(P_char ch, P_obj obj, int count, int cmd, char * /*arg*/)
 	const auto identity = named_set_origin(obj);
 	if (identity.zone < 0 || (!identity.zone && identity.legacy_title.empty()))
 		return FALSE;
-	const int source = identity.zone > 0 ? identity.zone : -identity.legacy_group;
+	const int zone = named_set_family_zone(identity.zone);
+	const int source = zone > 0 ? zone : -identity.legacy_group;
 	void *context = reinterpret_cast<void *>(static_cast<intptr_t>(source));
-	const int zone_index = identity.zone > 0 ? real_zone(identity.zone) : -1;
+	const int zone_index = zone > 0 ? real_zone(zone) : -1;
 	const char *zone_name = zone_index >= 0 ? zone_table[zone_index].name :
 						  identity.legacy_title.c_str();
 
@@ -527,13 +528,13 @@ int random_set(P_char ch, P_obj obj, int count, int cmd, char * /*arg*/)
 	else
 	{
 		rdata.context = context;
-		rdata.zone = identity.zone;
+		rdata.zone = zone;
 		snprintf(rdata.zone_name, sizeof rdata.zone_name, "%s", zone_name);
 		add_event(event_random_set_proc, PULSE_MOBILE + 5, ch, 0, 0, 0, &rdata,
 			  sizeof(rdata));
 	}
 
-	check_zone_spells(ch, obj, count, identity.zone, zone_name);
+	check_zone_spells(ch, obj, count, zone, zone_name);
 
 	if (afp->modifier > MAX(0, (count - 2) * 5))
 	{
@@ -661,7 +662,7 @@ int set_proc(P_obj obj, P_char ch, int cmd, char *arg)
 		if (sets[s].func == random_set)
 		{
 			const auto candidate = named_set_origin(tobj);
-			if (candidate.zone != identity.zone ||
+			if (named_set_family_zone(candidate.zone) != named_set_family_zone(identity.zone) ||
 			    candidate.legacy_title != identity.legacy_title)
 				continue;
 			if (candidate.zone > 0)

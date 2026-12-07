@@ -234,8 +234,6 @@ const named_set_definition named_sets[] = {
 	{ 806, { { 3, SPELL_HASTE }, { 4, SPELL_FLY } } },
 	{ 807, { { 2, SPELL_SENSE_LIFE }, { 3, SPELL_FARSEE } } },
 	{ 808, { { 2, SPELL_BARKSKIN }, { 6, SPELL_STONE_SKIN } } },
-	{ 811, { { 2, SPELL_BARKSKIN }, { 5, SPELL_STONE_SKIN } } },
-	{ 814, { { 2, SPELL_BARKSKIN }, { 4, SPELL_STONE_SKIN } } },
 	{ 820, { { 2, SPELL_ARMOR }, { 3, SPELL_SOULSHIELD } } },
 	{ 821, { { 1, SPELL_ARMOR }, { 4, SPELL_SOULSHIELD } } },
 	{ 822, { { 2, SPELL_ARMOR }, { 3, SPELL_BARKSKIN } } },
@@ -388,6 +386,7 @@ bool validate_named_sets()
 // Shared by AREA and the complete named-set report. Zone is an authored vnum.
 std::string named_set_bonuses(int zone)
 {
+	zone = named_set_family_zone(zone);
 	std::string result;
 	for (const auto &set : named_sets)
 	{

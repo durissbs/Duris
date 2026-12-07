@@ -152,9 +152,12 @@ int main() {
         for (const auto &tier : named_sets[i].proc_spells)
             if (tier[0]) { ++tiers; effects.insert(tier[1]); }
     }
-    assert(named_set_count == 306 && tiers == 608 && effects.size() == 74);
+    assert(named_set_count == 304 && tiers == 604 && effects.size() == 74);
     assert(validate_named_sets());
     assert(named_set_bonuses(112).empty());
+    assert(!named_set_bonuses(808).empty());
+    assert(named_set_bonuses(808)==named_set_bonuses(811));
+    assert(named_set_bonuses(808)==named_set_bonuses(814));
     assert(named_set_bonuses(230).find("&+Gironwood &+W(&+Y3&+W)&n") != std::string::npos);
     assert(named_set_bonuses(455).find("battletide &+W(&+Y7&+W)&n") != std::string::npos);
     char *notes = generate_named_report();
@@ -186,6 +189,9 @@ int main() {
     assert(expected.find(" #13 ") != std::string::npos); // zone at table index zero
     assert(expected.find(" #1325 ") != std::string::npos); // beyond old staff cutoff
     assert(expected.find(" #30 ") == std::string::npos);
+    assert(expected.find(" #808 ") != std::string::npos);
+    assert(expected.find(" #811 ") == std::string::npos);
+    assert(expected.find(" #814 ") == std::string::npos);
     size_t rows = 0;
     for (size_t pos = 0; (pos = expected.find("\n #", pos)) != std::string::npos; ++pos)
         ++rows;
