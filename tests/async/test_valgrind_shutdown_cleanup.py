@@ -87,9 +87,10 @@ print("Immediate launcher shutdown reaches the existing save gates without world
 
 # Exercise the actual status formatter and autoreboot condition for zero,
 # expired and future deadlines, including cancellation with a stale deadline.
+# The time command arms an auto reboot only when nothing is scheduled.
 
 actinf = (SRC / "actinf.c").read_text()
-autoreboot = body(actinf, "// If no shutdown in progress", "\n\t\t{")
+autoreboot = body(actinf, "// Only when nothing is scheduled", "\n\t\t{")
 harness = r'''
 #include <cassert>
 #include <cstdio>
@@ -103,7 +104,6 @@ void send_to_char(const char *text, P_char) { message = text; }
 ''' + extract_function("actwiz.c", "static const char *scheduled_shutdown_type_name(") + \
     extract_function("actwiz.c", "void displayShutdownMsg(") + r'''
 bool would_autoreboot() {
-    int autoreboot_delay_minutes = 60;
 ''' + autoreboot + r'''
         return true;
     return false;
@@ -120,7 +120,7 @@ int main() {
     shutdownData.reboot_time = time(nullptr) + 7200;
     displayShutdownMsg(nullptr);
     assert(message.find("minute") != std::string::npos);
-    assert(would_autoreboot());
+    assert(!would_autoreboot()); // never replaces a staff countdown, however far out
     shutdownData.reboot_time = time(nullptr) + 60;
     assert(!would_autoreboot());
     shutdownData.eShutdownType = TimedShutdownData::HOTBOOT;

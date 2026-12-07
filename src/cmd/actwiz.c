@@ -4709,23 +4709,22 @@ void do_shutdown(P_char ch, char *argument, int /*cmd*/)
 			strlcpy(reason, argument, sizeof reason);
 	}
 
-	if (shutdownData.eShutdownType == TimedShutdownData::AUTOREBOOT)
+	// A bare "shutdown hotboot" switches how a pending auto reboot restarts. Any other
+	// request cancels or replaces the auto reboot like any other countdown.
+	if (!str_cmp(arg, "hotboot") && !mins_to_reboot && !*reason)
 	{
-		if (!str_cmp(arg, "hotboot"))
+		if (shutdownData.eShutdownType == TimedShutdownData::AUTOREBOOT)
 		{
 			shutdownData.eShutdownType = TimedShutdownData::AUTOREBOOT_HOTBOOT;
 			send_to_all("&+R*** Code will hotboot at auto reboot. ***&N\n");
+			return;
 		}
-		return;
-	}
-	if (shutdownData.eShutdownType == TimedShutdownData::AUTOREBOOT_HOTBOOT)
-	{
-		if (!str_cmp(arg, "hotboot"))
+		if (shutdownData.eShutdownType == TimedShutdownData::AUTOREBOOT_HOTBOOT)
 		{
 			shutdownData.eShutdownType = TimedShutdownData::AUTOREBOOT;
 			send_to_all("&+R*** Code will no longer hotboot at auto reboot. ***&N\n");
+			return;
 		}
-		return;
 	}
 
 	auto requested = TimedShutdownData::NONE;

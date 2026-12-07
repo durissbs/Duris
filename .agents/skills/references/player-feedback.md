@@ -32,9 +32,9 @@ The formats and writers differ:
 - Typos: `do_typo` in the same source writes
   `**<character>[<room vnum>]: <report>\n`, without a timestamp.
 
-All three report commands use `InsertIntoFile` in `src/world/db.c`, which
-prepends the new record by reading and rewriting the file, retaining at most
-`MAX_STRING_LENGTH` bytes of old contents. None of these files is append-only.
+All three report commands use `AppendToFile` in `src/world/db.c`, which adds the
+new record to the end of the file with one `O_APPEND` write. The help log is
+appended too, so in all four files a new arrival follows the bytes you captured.
 
 Record each original entry's disposition, evidence, relevant help title or
 issue/PR URL, and cleanup eligibility. Unclear, incomplete, or unactionable input
@@ -56,7 +56,7 @@ Honor review/draft-only scope; it does not authorize cleanup.
 
 The current writers do not cooperate with an external `flock`. Checking a hash
 and then truncating, blindly replacing the file, or rotating it while online can
-lose requests, particularly the report writers' read/rewrite operations. Require a
+lose requests that arrive between the read and the write. Require a
 verified writer-free window before changing bytes. During deployment, serialize
 cleanup with the existing restart: the old child and logger must have exited,
 and the launcher must not start a new child until the short file operation ends.
@@ -74,12 +74,11 @@ applicable files at its existing boundary; do not invoke deployment just to clea
 a file.
 
 Within the window, re-read and preserve a recovery copy of the latest bytes.
-Verify that the help snapshot still aligns with the file's prefix and each
-bug/idea/typo snapshot with its own file's suffix before removing recorded
-occurrences; newly appended help and newly prepended reports belong to the next
-run, even if their text repeats an old entry. If truncation, rotation, partial
-records, or another change makes alignment ambiguous, leave that file intact and
-report the mismatch. Retain new
+Verify that each file still starts with its snapshot's exact bytes before
+removing recorded occurrences. Everything after the snapshot's length is a new
+arrival for the next run, even if its text repeats an old entry. If truncation,
+rotation, partial records, or another change makes alignment ambiguous, leave that
+file intact and report the mismatch. Retain new
 and technically blocked records byte-for-byte, in order, preserving ownership
 and mode. If none remain, truncate the file to zero bytes rather than deleting
 its path. Verify the resulting bytes against the intended remainder before
