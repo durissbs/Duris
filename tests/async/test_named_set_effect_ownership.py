@@ -105,6 +105,8 @@ void all_affects(P_char ch,int add) {
     ch->specials.affected_by4=ch->specials.affected_by5=0;
     if(!add) return;
     if(inherent_armor) ch->specials.affected_by|=AFF_ARMOR;
+    for(auto *obj:ch->equipment)
+        if(obj) ch->specials.affected_by4|=obj->bitvector4;
     for(auto *af=ch->affected;af;af=af->next) {
         if(af->flags&AFFTYPE_NOAPPLY) continue;
         ch->specials.affected_by|=af->bitvector; ch->specials.affected_by2|=af->bitvector2;
@@ -658,6 +660,29 @@ static void qualify_expansion_effects() {
     reconcile_named_set_spell(&wearer,SPELL_DETECT_ILLUSION);
     assert(wearer.affected==ordinary && IS_AFFECTED((&wearer),AFF_DETECT_INVISIBLE));
     assert(!IS_AFFECTED4((&wearer),AFF4_DETECT_ILLUSION));
+    reset();
+    // Independent equipment detection must neither suppress a manual cast
+    // nor be refreshed by an automatic named-set grant.
+    wear(0,WEAR_FACE,0);
+    gear[0].bitvector4=AFF4_DETECT_ILLUSION;
+    all_affects(&wearer,TRUE);
+    assert(IS_AFFECTED4((&wearer),AFF4_DETECT_ILLUSION));
+    assert(!IS_AFFECTED((&wearer),AFF_DETECT_INVISIBLE));
+    apply_zone_spell(&wearer,3,"Illusion",10414,&gear[0],SPELL_DETECT_ILLUSION);
+    assert(!wearer.affected);
+    spell_detect_illusion(40,&wearer,nullptr,0,&wearer,nullptr);
+    auto *cast=get_spell_from_char(&wearer,SPELL_DETECT_ILLUSION);
+    assert(cast && cast->duration==40 && !(cast->flags&AFFTYPE_SET_AFFECT));
+    assert(IS_AFFECTED((&wearer),AFF_DETECT_INVISIBLE));
+    wearer.equipment[WEAR_FACE]=nullptr;
+    all_affects(&wearer,TRUE);
+    assert(IS_AFFECTED4((&wearer),AFF4_DETECT_ILLUSION));
+    assert(IS_AFFECTED((&wearer),AFF_DETECT_INVISIBLE));
+    spell_detect_illusion(50,&wearer,nullptr,0,&wearer,nullptr);
+    assert(wearer.affected==cast && !cast->next && cast->duration==50);
+    cast->duration=0; affect_update(0);
+    assert(!wearer.affected && !IS_AFFECTED4((&wearer),AFF4_DETECT_ILLUSION));
+    assert(!IS_AFFECTED((&wearer),AFF_DETECT_INVISIBLE));
     reset();
 }
 static void ordinary_armor(affected_type **saved) {

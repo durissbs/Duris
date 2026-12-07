@@ -25,6 +25,8 @@ def main():
     bodies = '\n'.join(function(source, s) for s in (
         'bool group_remove_member(', 'bool group_add_member(', 'void do_disband(', 'void update_groupies(',
         'static bool do_group_add(P_char ch, P_char victim)\n'))
+    bodies += '\n' + function((ROOT / 'src/core/utility.c').read_text(), 'bool racewar(')
+    bodies += '\n' + function((ROOT / 'src/net/sparser.c').read_text(), 'void add_follower(')
     prelude = r'''
 #include <cassert>
 #include <cstddef>
@@ -39,10 +41,15 @@ struct affected_type { int type; };
 struct char_link_data { int type; affected_type *affect; P_char linking; char_link_data *next_linked; };
 struct descriptor { bool msp_group_manual = false; int connected = 0, last_group_update = 0, term_type = 0, gmcp_enabled = 1; };
 struct group_list { P_char ch; group_list *next; };
+struct follow_type { P_char follower; follow_type *next; };
 struct character {
     int in_room = 1;
     group_list *group = nullptr;
     P_char following = nullptr;
+    follow_type *followers = nullptr;
+    bool pet = false;
+    int faction = 1, vnum = 0;
+    struct { int racewar = 0; } disguise;
     char_link_data *linked = nullptr;
     descriptor *desc = nullptr;
     bool alive = true, npc = false;
@@ -54,6 +61,7 @@ struct mm_ds {};
 mm_ds pool;
 mm_ds *dead_group_pool = &pool;
 constexpr int TERM_MSP = 9, CON_PLAYING = 0, MAX_STRING_LENGTH = 1024, LOG_DEBUG = 0;
+constexpr int LOG_EXIT = 0, NOWHERE = -1, IMAGE_REFLECTION_VNUM = 250;
 constexpr unsigned PLR2_BACK_RANK = 1;
 constexpr int GROUP_UPDATE_ALL = 1, TO_CHAR = 1, TO_VICT = 2, TO_NOTVICT = 3;
 constexpr int LNK_CONSENT = 0, LNK_SONG = 1, SONG_SHADOW_PIPER = 2, SONG_NIMBLENESS = 3;
@@ -62,13 +70,21 @@ void affect_from_char(P_char, int) { assert(false); }
 void affect_remove(P_char, affected_type *) { assert(false); }
 #define TRUE true
 #define FALSE false
-#define IS_ALIVE(c) ((c)->alive)
+#define IS_ALIVE(c) ((c) && (c)->alive)
 #define IS_PC(c) (!(c)->npc)
 #define IS_NPC(c) ((c)->npc)
-#define IS_PC_PET(c) false
+#define IS_PC_PET(c) ((c)->npc && (c)->pet)
+#define IS_MORPH(c) false
+#define MORPH_ORIG(c) (c)
+#define IS_TRUSTED(c) false
+#define IS_DISGUISE_NPC(c) false
+#define GET_VNUM(c) ((c)->vnum)
+#define GET_RACEWAR(c) ((c)->faction)
+#define GET_MASTER(c) ((c)->following)
+#define CREATE(p,t,n,tag) ((p) = new t{})
 #define IS_DISGUISE(c) false
-#define IS_RACEWAR_EVIL(c) false
-#define IS_RACEWAR_GOOD(c) true
+#define IS_RACEWAR_EVIL(c) ((c)->faction == 2)
+#define IS_RACEWAR_GOOD(c) ((c)->faction == 1)
 #define GET_NAME(c) ((c)->name)
 #define REMOVE_BIT(v,b) ((v) &= ~(b))
 bool training_dummy_is(P_char) { return false; }
@@ -84,7 +100,10 @@ void logit(int, const char *) {}
 void fix_group_ranks(P_char) {}
 int free_back_slots(P_char) { return 0; }
 void update_groupies(P_char, bool only_in_room = false);
-bool racewar(P_char, P_char) { return false; }
+bool racewar(P_char, P_char);
+bool opposite_racewar(P_char a, P_char b) { return a->faction != b->faction; }
+bool collector_presence_is_npc(P_char) { return false; }
+bool circle_follow(P_char, P_char) { return false; }
 bool is_linked_to(P_char, P_char, int) { return true; }
 static int group_limit = 13;
 int get_property(const char *, int) { return group_limit; }
@@ -163,6 +182,55 @@ int main() {
     assert(c.group == a.group && !d.group);
     assert(dd.last_group_update == GROUP_UPDATE_ALL);
     do_disband(&a, nullptr, 0);
+    observed.clear();
+    // Exercise the real follower, racewar and group admission bodies together.
+    for (int side : {1, 2}) {
+        for (bool nonleader : {false, true}) {
+            character owner, leader, ally, image1, image2, enemy, ordinary;
+            owner.faction = leader.faction = ally.faction = side;
+            image1.npc = image2.npc = enemy.npc = ordinary.npc = true;
+            image1.pet = image2.pet = enemy.pet = ordinary.pet = true;
+            image1.vnum = image2.vnum = enemy.vnum = IMAGE_REFLECTION_VNUM;
+            image1.faction = image2.faction = side;
+            enemy.faction = 3 - side;
+            group_limit = nonleader ? 3 : 2;
+            if (nonleader) assert(group_add_member(&leader, &owner));
+            add_follower(&image1, &owner);
+            add_follower(&image2, &owner);
+            add_follower(&enemy, &owner);
+            add_follower(&ordinary, &owner);
+            P_char head = nonleader ? &leader : &owner;
+            assert(owner.group && owner.group->ch == head);
+            assert(image1.group == owner.group && image2.group == owner.group);
+            assert(ordinary.group == owner.group && !enemy.group);
+            assert(group_add_member(head, &ally));
+            character excess; excess.faction = side;
+            assert(!group_add_member(head, &excess));
+            // Expiry/recast removes the old image node before attaching a replacement.
+            assert(group_remove_member(&image1));
+            assert(!image1.group && image2.group == owner.group);
+            assert(group_add_member(head, &image1));
+            assert(group_remove_member(head));
+            P_char successor = nonleader ? &owner : &ally;
+            assert(successor->group && successor->group->ch == successor);
+            assert(image1.group == successor->group && image2.group == successor->group);
+            do_disband(successor, nullptr, 0);
+            assert(!owner.group && !leader.group && !ally.group &&
+                   !image1.group && !image2.group && !ordinary.group);
+            while (owner.followers) {
+                auto *next = owner.followers->next;
+                delete owner.followers;
+                owner.followers = next;
+            }
+        }
+    }
+    // Leaving an image-only group must disband instead of promoting a decoy.
+    character owner, pet1, pet2;
+    pet1.npc = pet2.npc = pet1.pet = pet2.pet = true;
+    assert(group_add_member(&owner, &pet1));
+    assert(group_add_member(&owner, &pet2));
+    assert(group_remove_member(&owner));
+    assert(!owner.group && !pet1.group && !pet2.group);
     observed.clear();
 #if HAVE_TELEMETRY_GROUP_HOOK
     group_list cycle{&a, nullptr}; cycle.next = &cycle; a.group = &cycle;

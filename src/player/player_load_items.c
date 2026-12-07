@@ -385,7 +385,7 @@ void attach_loaded_inventory(P_char character, const std::vector<P_obj> &objects
 	{
 		P_obj object = objects[index];
 		const int slot = items[index].equipment_slot;
-		if (slot > 0)
+		if (slot > 0 && !unique_equipped_conflict(character, object))
 		{
 			character->equipment[slot - 1] = object;
 			object->loc.wearing = character;
@@ -717,9 +717,11 @@ bool materialize_item_graph(P_char character, std::vector<P_obj> *detached_roots
 		if (complete_snapshot_state ||
 		    (identity.override_mask & PLAYER_LOAD_ITEM_OVERRIDE_ANTI2_FLAGS))
 			object->anti2_flags = item.anti2_flags;
+		// Preserve prototype uniqueness when restoring an older saved flag word.
+		const auto unique_flag = object->extra2_flags & ITEM2_UNIQUE_EQUIPPED;
 		if (complete_snapshot_state ||
 		    (identity.override_mask & PLAYER_LOAD_ITEM_OVERRIDE_EXTRA2_FLAGS))
-			object->extra2_flags = item.extra2_flags;
+			object->extra2_flags = item.extra2_flags | unique_flag;
 		if (complete_snapshot_state ||
 		    (identity.override_mask & PLAYER_LOAD_ITEM_OVERRIDE_CRAFTSMANSHIP))
 			object->craftsmanship = item.craftsmanship;

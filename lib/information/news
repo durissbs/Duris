@@ -4,10 +4,44 @@
 &+R                   PWIPE HAPPENED &+YOCT 28TH 1800 UTC!&n
 &+G                     A NEW SEASON OF BLOOD BEGINS&n
 &+W======================================================================&n
-&+WUpdated: December 2, 2026&n
+&+WUpdated: December 4, 2026&n
 
-Welcome back! See which side leads the racewar.
+Welcome back! Divine Boons now truly double your experience.
 Newest first. The full archive is on the website.
+
+&+R12/04/26&n &+L-&n &+YDouble the experience, for real&n
+&+W----------------------------------------------------------------------&n
+
+&+CDivine Boons&n
+&+Y-&n The Experience boon now doubles all combat experience earned in its
+  zone, including rested, racial and other bonuses. The per-kill cap
+  applies before doubling, so it no longer eats into the boon. It still
+  covers creature kills only, not quests or PvP. &+C'help divine boons'&n
+&+Y-&n A group tank without the boon no longer receives the attacker's
+  rested bonus. Melee kills more than five levels below you now give a
+  small amount of experience instead of none.
+
+&+CTravel and dropped items&n
+&+Y-&n Paid flights, such as Shady Grove's wyvern, keep their riders aloft
+  for the whole route. If boarding fails, your ticket is not used.
+&+Y-&n Dropped bags, quivers and spellbooks now float in surface water like
+  other gear, giving you time to fish them out before they sink.
+&+Y-&n Bags left on the ground keep their contents through a restart, and
+  coins picked up from the floor no longer reappear afterward.
+
+&+CEthermancers and equipment&n
+&+Y-&n A Wind Blade works only for the Ethermancer who made it. Nobody else
+  can wield it or gain its powers, it cannot be given away, and it
+  cannot be looted from a corpse. Recast older blades to bind them.
+&+Y-&n Worn sleep-immunity gear now protects you from Induce Tupor.
+&+Y-&n Raw encrusting gems no longer grant their effects while held or
+  worn. Encrust them onto gear to use their powers.
+
+&+CHelp&n
+&+Y-&n New topics: &+C'help salvation'&n, &+C'help soulbind'&n,
+  &+C'help axe mastery'&n and &+C'help wall climbing'&n. Common searches
+  such as &+C'help monk specializations'&n and &+C'help unique list'&n
+  now point to the right pages.
 
 &+R12/02/26&n &+L-&n &+YWho is winning the racewar?&n
 &+W----------------------------------------------------------------------&n

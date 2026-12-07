@@ -1442,6 +1442,23 @@ char *CRYPT2(char *passwd, char *name);
 	 (GET_C_STR(ch) < 181) ? 120 : \
 				 130)
 
+// The restriction applies to copies of the same prototype, not unrelated unique gear.
+// Ignore the destination slot only when the caller will remove its occupant first.
+inline bool unique_equipped_conflict(P_char ch, P_obj obj, int replacing = -1)
+{
+	if (!IS_PC(ch) || IS_TRUSTED(ch) || obj->R_num < 0)
+		return false;
+	for (int slot = 0; slot < MAX_WEAR; ++slot)
+	{
+		P_obj worn = ch->equipment[slot];
+		if (slot != replacing && worn && worn != obj && worn->R_num == obj->R_num &&
+		    (worn->prototype_unique_equipped || obj->prototype_unique_equipped ||
+		     ((worn->extra2_flags | obj->extra2_flags) & ITEM2_UNIQUE_EQUIPPED)))
+			return true;
+	}
+	return false;
+}
+
 #define ITEM_LOAD_CHECK(item, zone_percent) item_load_check(item, zone_percent)
 bool item_load_check(P_obj item, int zone_percent);
 

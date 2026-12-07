@@ -41,33 +41,41 @@ int main() {
     zones[0].real_top = 2;
     for (bool map : {false, true}) {
         zones[0].flags = map ? ZONE_MAP : 0;
-        for (bool group : {false, true}) {
-            for (int failures : {0, 1, 999, 1000}) {
-                // Exercise each destination rejection rule and eventual exhaustion.
-                for (int restriction : std::initializer_list<int>{ROOM_PRIVATE, ROOM_NO_MAGIC, ROOM_NO_TELEPORT, -1, 0}) {
-                    rooms[1].zone = 1;
-                    rooms[1].room_flags = restriction > 0 ? restriction : 0;
-                    zones[1].hometown = restriction == -1;
-                    rooms[1].sector_type = restriction ? SECT_CITY : SECT_OCEAN;
-                    char_data caster{}, ally{}, absent{}, opponent{};
-                    absent.in_room = 3;
-                    caster.specials.fighting = ally.specials.fighting = &opponent;
-                    ally.specials.affected_by = AFF_HIDE;
-                    group_list away{}, local{}, leader{};
-                    away.ch = &absent;
-                    local.ch = &ally; local.next = &away;
-                    leader.ch = &caster; leader.next = &local;
-                    caster.group = group ? &leader : nullptr;
-                    draws = moved = stopped = 0;
-                    rejected = failures;
-                    spell_group_teleport(50, &caster, nullptr, SPELL_TYPE_SPELL, nullptr, nullptr);
-                    const int destination = failures >= 999 ? 0 : 2;
-                    assert(draws == (failures >= 999 ? 1000 : failures + 1));
-                    assert(caster.in_room == destination);
-                    assert(ally.in_room == (group ? destination : 0) && absent.in_room == 3);
-                    assert(moved == (group ? 2 : 1) && stopped == (group ? 2 : 1));
-                    assert(!caster.specials.fighting && (group || ally.specials.fighting));
-                    assert(bool(IS_AFFECTED(&ally, AFF_HIDE)) == !group);
+        for (bool npc : {false, true}) {
+            for (bool group : {false, true}) {
+                for (int failures : {0, 1, 999, 1000}) {
+                    // Exercise each destination rejection rule and eventual exhaustion.
+                    for (int restriction : std::initializer_list<int>{ROOM_PRIVATE, ROOM_NO_MAGIC, ROOM_NO_TELEPORT, -1, 0}) {
+                        rooms[1].zone = 1;
+                        rooms[1].room_flags = restriction > 0 ? restriction : 0;
+                        zones[1].hometown = restriction == -1;
+                        rooms[1].sector_type = restriction ? SECT_CITY : SECT_OCEAN;
+                        char_data caster{}, ally{}, absent{}, opponent{};
+                        npc_only_data image_npc{};
+                        // The local grouped NPC (e.g. a reflection) travels with the group.
+                        if (npc) {
+                            ally.specials.act = ACT_ISNPC;
+                            ally.only.npc = &image_npc;
+                        }
+                        absent.in_room = 3;
+                        caster.specials.fighting = ally.specials.fighting = &opponent;
+                        ally.specials.affected_by = AFF_HIDE;
+                        group_list away{}, local{}, leader{};
+                        away.ch = &absent;
+                        local.ch = &ally; local.next = &away;
+                        leader.ch = &caster; leader.next = &local;
+                        caster.group = group ? &leader : nullptr;
+                        draws = moved = stopped = 0;
+                        rejected = failures;
+                        spell_group_teleport(50, &caster, nullptr, SPELL_TYPE_SPELL, nullptr, nullptr);
+                        const int destination = failures >= 999 ? 0 : 2;
+                        assert(draws == (failures >= 999 ? 1000 : failures + 1));
+                        assert(caster.in_room == destination);
+                        assert(ally.in_room == (group ? destination : 0) && absent.in_room == 3);
+                        assert(moved == (group ? 2 : 1) && stopped == (group ? 2 : 1));
+                        assert(!caster.specials.fighting && (group || ally.specials.fighting));
+                        assert(bool(IS_AFFECTED(&ally, AFF_HIDE)) == !group);
+                    }
                 }
             }
         }

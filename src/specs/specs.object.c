@@ -23,6 +23,7 @@
 #include "item/named_sets.h"
 #include "item/named_set_effects.h"
 #include "item/named_set_origin.h"
+#include "persistence/persistence_checkpoint.h"
 #include "abilities/abilities.h"
 #include "item/forced_weapon_drop.h"
 #include "item/native_artifact_actions.h"
@@ -10008,7 +10009,9 @@ int ring_of_regeneration(P_obj obj, P_char ch, int cmd, char *arg)
 
 int proc_whirlwinds(P_obj obj, P_char ch, int cmd, char *arg)
 {
-	int curr_time = time(NULL);
+	const time_t curr_time = time(nullptr);
+	const int recharge = get_property("timer.proc.bracerOfWhirlwinds", 300);
+	constexpr auto components = PLAYER_COMPONENT_TIMERS | PLAYER_COMPONENT_EQUIPMENT;
 
 	if (cmd == CMD_SET_PERIODIC)
 	{
@@ -10024,6 +10027,11 @@ int proc_whirlwinds(P_obj obj, P_char ch, int cmd, char *arg)
 
 	if (cmd == CMD_TAP && obj == get_obj_equipped(ch, arg))
 	{
+		if (IS_PC(ch) && ch->only.pc->pc_timer[PC_TIMER_BRACER_WHIRLWIND] > curr_time)
+		{
+			send_to_char("You must wait before drawing on the winds again.\n", ch);
+			return TRUE;
+		}
 		if (!IS_SET(obj->extra_flags, ITEM_HUM))
 		{
 			send_to_char("Nothing seems to happen.\n", ch);
@@ -10037,13 +10045,19 @@ int proc_whirlwinds(P_obj obj, P_char ch, int cmd, char *arg)
 			    TRUE, ch, obj, 0, TO_ROOM);
 			obj->timer[0] = curr_time;
 			set_obj_extra_flags(obj, obj->extra_flags & ~ITEM_HUM);
+			if (IS_PC(ch))
+			{
+				auto &timers = ch->only.pc->pc_timer;
+				timers[PC_TIMER_BRACER_WHIRLWIND] = curr_time + recharge;
+				mark_player_dirty_components(GET_PID(ch), components);
+			}
 			set_short_affected_by(ch, SKILL_WHIRLWIND, 3 * PULSE_VIOLENCE);
 			return TRUE;
 		}
 	}
 
 	if (cmd == CMD_PERIODIC && !IS_SET(obj->extra_flags, ITEM_HUM) &&
-	    obj->timer[0] + get_property("timer.proc.bracerOfWhirlwinds", 300) <= curr_time)
+	    obj->timer[0] + recharge <= curr_time)
 	{
 		act("Your $q starts vibrating and humming quietly.", TRUE, obj->loc.wearing, obj, 0,
 		    TO_CHAR);

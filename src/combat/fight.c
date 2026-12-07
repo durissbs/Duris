@@ -165,6 +165,20 @@ float racial_spldam_defensive_factor[LAST_RACE + 1][LAST_SPLDAM_TYPE];
 extern dam_mod_predicate spell_damage_modifiers[NUM_SPELL_PREDICATES];
 extern dam_mod_predicate raw_damage_modifiers[NUM_RAW_PREDICATES];
 
+// Keep Hardcore multipliers independent of the ordinary profile's safety caps.
+static double raw_profile_damage(const damage_profile &profile, bool hardcore_caster,
+				 bool hardcore_victim)
+{
+	double damage = (profile.baseDamage + BOUNDEDF(-100.0, profile.addedMod, 100.0)) *
+			BOUNDEDF(0.10, profile.increasedMod, 4.0) *
+			BOUNDEDF(0.1, profile.moreMod, 2.0);
+	if (hardcore_caster)
+		damage *= hardcore_config_get()->bonus_damage_outgoing_multiplier;
+	if (hardcore_victim)
+		damage *= hardcore_config_get()->bonus_damage_incoming_multiplier;
+	return std::clamp(damage, 1.0, 32766.0);
+}
+
 // A nonzero roll lets a melee hit through displacement.
 int displacement_absorb_roll(const Rolls &rolls)
 {
@@ -935,7 +949,7 @@ void appear(P_char ch, bool removeHide)
 
 	// CMD_FIRE (do_fire) handles its own hide stuff.
 	if (removeHide)
-		REMOVE_BIT(ch->specials.affected_by, AFF_HIDE);
+		break_character_hide(ch);
 
 	if ((!IS_SET(ch->specials.affected_by, AFF_INVISIBLE) &&
 	     !IS_SET(ch->specials.affected_by2, AFF2_CONCEALMENT) &&
@@ -4899,15 +4913,16 @@ int spell_damage(P_char ch, P_char victim, double dam, int type, uint flags,
 			    (RAWDAM_DEFAULT ^ (flags & ~SPLDAM_ECHO)) | RAWDAM_NOWARD, &delivery,
 			    damAccumulator);
 
-	if (type == SPLDAM_ACID && !number(0, 3))
-		DamageStuff(victim, SPLDAM_ACID);
-
 	if (result == DAM_NONEDEAD)
 	{
+		if (type == SPLDAM_ACID && !number(0, 3))
+			DamageStuff(victim, SPLDAM_ACID);
 		if (ilogb(dam) > number(3, 60))
 			DamageStuff(victim, type);
 
-		attack_back(ch, victim, FALSE);
+		result = attack_back(ch, victim, FALSE);
+		if (result != DAM_NONEDEAD)
+			return result;
 
 		if (IS_AFFECTED5(victim, AFF5_WET) && type == SPLDAM_LIGHTNING &&
 		    ilogb(dam) > number(0, 10))
@@ -6234,8 +6249,9 @@ int raw_damage(P_char ch, P_char victim, double dam, uint flags, struct damage_m
 		}
 
 		// CMD_FIRE (do_fire) handles its own hide removal.  This is important for shadow archery.
-		appear(ch, !(flags & PHSDAM_ARROW));
-		appear(victim);
+		const bool passive_bleed = flags & RAWDAM_PASSIVE_BLEED;
+		appear(ch, !(flags & PHSDAM_ARROW) && !(passive_bleed && shadowstep_hidden(ch)));
+		appear(victim, !(passive_bleed && shadowstep_hidden(victim)));
 
 		if (victim != ch)
 		{
@@ -6289,10 +6305,7 @@ int raw_damage(P_char ch, P_char victim, double dam, uint flags, struct damage_m
 			}
 		}
 
-		dam = (damProf.baseDamage + BOUNDEDF(-100.0, damProf.addedMod, 100.0)) *
-		      BOUNDEDF(0.10, damProf.increasedMod, 4.0) *
-		      BOUNDEDF(0.1, damProf.moreMod, 2.0);
-		dam = MAX(1, dam);
+		dam = raw_profile_damage(damProf, IS_HARDCORE(ch), IS_HARDCORE(victim));
 
 		// debug("raw_damage: %s doing %f damage to %s (base=%f, added=%f, increased=%f, more=%f)!",
 		//       GET_NAME(ch),
@@ -6303,7 +6316,7 @@ int raw_damage(P_char ch, P_char victim, double dam, uint flags, struct damage_m
 		//       damProf.increasedMod,
 		//       damProf.moreMod);
 
-		dam = BOUNDED(1, (int)dam, 32766);
+		dam = static_cast<int>(dam);
 
 		if (training_dummy_is(victim))
 		{
@@ -7200,7 +7213,8 @@ void event_tainted_blade(P_char ch, P_char victim, P_obj /*obj*/, void * /*data*
 	// At 56, Min = MAX(40, 3) = 10dam, Simplified Avg = MAX(40, 57) = 14dam, Max = MAX(40, 112) = 28dam
 	//  Note: The real average is more complicated since for all X in Y: Y=dice(3, (2*lvl)/3) < 40: X = 40 or whatever.
 	if (raw_damage(ch, victim, tainted_blade_bleed(live_rolls, ch),
-		       RAWDAM_DEFAULT ^ RAWDAM_IMPRISON, messages) != DAM_NONEDEAD)
+		       (RAWDAM_DEFAULT ^ RAWDAM_IMPRISON) | RAWDAM_PASSIVE_BLEED,
+		       messages) != DAM_NONEDEAD)
 		return;
 
 	if (af->modifier-- > 0)
@@ -9007,7 +9021,7 @@ void set_fighting(P_char ch, P_char vict)
 	if (IS_AFFECTED(ch, AFF_HIDE))
 	{
 		act("$n comes out of hiding!", TRUE, ch, 0, 0, TO_ROOM);
-		REMOVE_BIT(ch->specials.affected_by, AFF_HIDE);
+		break_character_hide(ch);
 	}
 
 	appear(ch);

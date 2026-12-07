@@ -16,6 +16,8 @@ constexpr int MAX_WEAR = 4, MAX_OBJ_AFFECT = 4, NOWHERE = -1;
 constexpr int VIRTUAL = 0, REAL = 1, LOG_DEBUG = 0, LOG_MOB = 1;
 constexpr int LOC_CARRIED = 1, LOC_INSIDE = 2;
 #define REMOVE_BIT(var, bit) ((var) = (var) & ~((unsigned long)(bit)))
+#define SET_BIT(var, bit) ((var) |= (bit))
+constexpr uint32_t ITEM2_UNIQUE_EQUIPPED = 1u << 20;
 constexpr int STRUNG_KEYS = 1, STRUNG_DESC2 = 2, STRUNG_DESC1 = 4, STRUNG_DESC3 = 8;
 struct Character;
 struct Object;
@@ -29,6 +31,7 @@ struct Object
 {
 	unsigned long obj_uid = 0;
 	uint32_t extra2_flags = 0, anti_flags = 0, anti2_flags = 0;
+	bool prototype_unique_equipped = false;
 	int craftsmanship = 0;
 	int R_num = 0, weight = 0, cost = 0, value[8] = {}, str_mask = 0, loc_p = 0, wear_flags = 0,
 	    type = 0, material = 0, db_item_id = 0;
@@ -449,6 +452,12 @@ bool has_item(P_char ch, int rnum)
 }
 int main(int argc, char **argv)
 {
+	// Old saved flags must not remove a prototype-owned restriction.
+	Object unique{};
+	unique.prototype_unique_equipped = true;
+	sql_restore_item_instance_fields(&unique, "4", nullptr, nullptr, nullptr);
+	assert(unique.extra2_flags == (ITEM2_UNIQUE_EQUIPPED | 4));
+
 	assert(argc == 2);
 	const std::string scenario = argv[1];
 	for (int i = 0; i < 3; ++i)

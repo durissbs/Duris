@@ -29901,3 +29901,113 @@ Duris supports several kinds of client output. [[GMCP]] supplies
 structured game updates for compatible clients. [[MSP]] is a terminal
 mode that tags prompts, maps and group frames. Read [[Terminal]] for
 commands that change the terminal mode.
+#
+"SALVATION" (Command)
+===========================================================================
+Syntax:         salvation
+
+Salvation is the reward for the May I Heals You achievement, earned by
+healing other players for 1,000,000 hit points in total. Self-healing,
+healing NPCs and overhealing do not count. Completing it also grants the
+Doctor title.
+
+Type 'salvation' while standing to heal yourself for 100 to 200 hit
+points, up to your maximum. It then needs 24 game hours (about 30
+minutes) before you can use it again.
+See also: ACHIEVEMENTS, HEAL, BARD
+===========================================================================
+#
+"SOULBIND" (Command)
+===========================================================================
+Syntax:         soulbind <item>
+                soulbind
+
+Soulbind is the reward for the Soul Reaper achievement: 20 frags. Carry
+the item in your inventory and type 'soulbind <item>' to bind it to your
+soul. Each character can soulbind only once.
+
+Containers, storage, treasure, potions, teleport items, wands, keys, food,
+anything holding other items, store items, no-sell items and artifacts
+cannot be soulbound. The bound item becomes no-sell, no-rent and
+unrepairable, and crumbles if looted from your corpse.
+
+Once bound, type 'soulbind' with no item to call it back to you.
+See also: ACHIEVEMENTS, FRAGS
+===========================================================================
+#
+"AXE MASTERY" (Innate)
+===========================================================================
+Axe Mastery is a passive Mountain Dwarf innate gained at level 11. While
+an axe is your primary weapon, you gain extra hitroll (your level divided
+by 8) and damroll (your level divided by 12). It needs no command.
+
+Use 'innate info axe master' to see your current bonuses.
+See also: MOUNTAIN DWARF, "HAMMER MASTERY", INNATE
+===========================================================================
+#
+"WALL CLIMBING" (Innate)
+===========================================================================
+Wall Climbing is a passive Thief innate gained at level 56. When a magical
+wall blocks your way, you have a 40% chance to climb over it instead.
+
+It works on walls of ice, force, iron, stone and bones, prismatic walls,
+life wards and watching walls. Climbing past a wall of ice or a life ward
+still hurts. It needs no command; use 'innate info wall climbing'.
+See also: THIEF, ROGUE, INNATE
+===========================================================================
+#
+Monk Specializations
+Read 'help monk spec' for the Monk specializations and how to choose one.
+Type 'specialize' to see your own choices.
+#
+Cleric Specializations
+Type 'specialize' to see the specializations open to you, and
+'specialize list' for every race and specialization definition.
+Read 'help cleric' and 'help specialization' for the rules.
+#
+Sorcerer Specializations
+Type 'specialize' to see the specializations open to you, and
+'specialize list' for every race and specialization definition.
+Read 'help sorcerer' and 'help specialization' for the rules.
+#
+Dirk and Rapier
+Read 'help rapier and dirk' for the passive sword-and-dirk innate.
+#
+Ether Form
+Read 'help ethereal form' for the spell that turns your body ethereal.
+#
+Flee Direction
+Rogues with Control Flee can choose their escape with 'flee <direction>'.
+Read 'help control flee' for the rules. Others flee in a random direction.
+#
+Group Sorted
+Use 'toggle groupsort' to sort your group list with the leader first.
+Read 'help toggle_groupsort' for the details.
+#
+Lesser Resurrection
+Read 'help lesser resurrect' for the spell.
+#
+Minesight
+Read 'help miners sight' and 'help lodestone vision' for detecting
+minerals while mining.
+#
+Pyrokineticist
+Read 'help pyrokinetic' for the Psionicist fire specialization.
+#
+Tough Guy
+Tough Guy is the title for the Toughen Up Princess achievement. Read
+'help toughen up' and 'help deaths door' for its requirements and reward.
+#
+Unique List
+Type 'arti unique' to list uniques. Read 'help uniques' for the rules.
+#
+Wall of Fire
+Read 'help wall of flames' for the fire wall spell.
+#
+Chant Calming
+Monks use 'chant calm' to soothe angry foes; read 'help calm'. Their
+passive Calming innate is described by 'innate info calming'.
+#
+Epic Cost List
+Read 'help epic skill cost' for training fees and 'help epic skill list'
+for the epic skills.

@@ -941,7 +941,7 @@ void spell_reflection(int level, P_char ch, char * /*arg*/, [[maybe_unused]] int
 	int numb, i, spot, room, targ;
 	struct follow_type *k, *p, *l, *q;
 
-	if (!IS_ALIVE(ch))
+	if (!IS_ALIVE(ch) || !IS_ALIVE(victim))
 	{
 		return;
 	}
@@ -992,6 +992,14 @@ void spell_reflection(int level, P_char ch, char * /*arg*/, [[maybe_unused]] int
 		}
 	}
 
+	const auto caster_id = ch->runtime_id;
+	const auto victim_id = victim->runtime_id;
+	const auto still_live = [](P_char character, uint64_t id, uint64_t before)
+	{
+		return (before == character_removal_generation || char_in_list(character)) &&
+		       character->runtime_id == id && IS_ALIVE(character);
+	};
+
 	numb = reflection_images(level);
 
 	// make reflection always disengage target
@@ -1012,6 +1020,19 @@ void spell_reflection(int level, P_char ch, char * /*arg*/, [[maybe_unused]] int
 
 	for (i = 0; i < numb; i++)
 	{
+		if (spot == i)
+		{
+			room = victim->in_room;
+			const auto before = character_removal_generation;
+			char_from_room(victim);
+			if (!still_live(victim, victim_id, before) || victim->in_room != NOWHERE)
+				return;
+			if (!char_to_room(victim, room, -2) ||
+			    !still_live(victim, victim_id, before) || victim->in_room != room ||
+			    !still_live(ch, caster_id, before))
+				return;
+		}
+
 		image = read_mobile(real_mobile(250), REAL);
 
 		if (!image)
@@ -1029,18 +1050,17 @@ void spell_reflection(int level, P_char ch, char * /*arg*/, [[maybe_unused]] int
 			return;
 		}
 
-		if (spot == i)
+		const auto image_id = image->runtime_id;
+		const auto before = character_removal_generation;
+		room = victim->in_room;
+		const bool placed = char_to_room(image, room, 0);
+		const bool image_live = still_live(image, image_id, before);
+		if (!still_live(ch, caster_id, before) || !still_live(victim, victim_id, before) ||
+		    victim->in_room != room || !placed || !image_live || image->in_room != room)
 		{
-			room = victim->in_room;
-			char_from_room(victim);
-			char_to_room(victim, room, -2);
-		}
-
-		char_to_room(image, victim->in_room, 0);
-
-		if (!IS_ALIVE(image))
-		{
-			continue;
+			if (image_live)
+				extract_char(image);
+			return;
 		}
 
 		image->points.base_hit = GET_MAX_HIT(image) = GET_HIT(image) =
@@ -1061,8 +1081,6 @@ void spell_reflection(int level, P_char ch, char * /*arg*/, [[maybe_unused]] int
 		balance_affects(image);
 
 		setup_pet(image, ch, reflection_image_control(), PET_NOCASH);
-
-		add_follower(image, ch);
 
 		/* string it */
 
@@ -1096,6 +1114,9 @@ void spell_reflection(int level, P_char ch, char * /*arg*/, [[maybe_unused]] int
 		GET_C_CHA(image) = 1;
 
 		remove_plushit_bits(image);
+
+		// Auto-grouping checks the image's copied faction in add_follower().
+		add_follower(image, ch);
 
 		if (targ == i && targ != spot)
 		{
@@ -1810,15 +1831,20 @@ void spell_detect_illusion(int level, P_char ch, char * /*arg*/, [[maybe_unused]
 		return;
 	}
 
-	if (IS_AFFECTED4(victim, AFF4_DETECT_ILLUSION))
-	{
-		struct affected_type *af1;
+	// A named set must not replace another source of detection on a periodic grant.
+	if (named_set_grant::active() && IS_AFFECTED4(victim, AFF4_DETECT_ILLUSION))
+		return;
 
-		for (af1 = victim->affected; af1; af1 = af1->next)
-			if (af1->type == SPELL_DETECT_ILLUSION)
-			{
-				af1->duration = detect_illusion_duration(level);
-			}
+	// The aggregate bit may come from equipment or a different spell.
+	for (affected_type *af1 = victim->affected; af1; af1 = af1->next)
+	{
+		if (af1->type != SPELL_DETECT_ILLUSION || af1->duration < 0)
+			continue;
+		if (af1->flags & (AFFTYPE_SET_AFFECT | AFFTYPE_NOAPPLY))
+			continue;
+		if (af1->flags & (AFFTYPE_LINKED_OBJ | AFFTYPE_LINKED_CH))
+			continue;
+		af1->duration = detect_illusion_duration(level);
 		return;
 	}
 

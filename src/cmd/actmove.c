@@ -701,7 +701,7 @@ int leave_by_exit(P_char ch, int exitnumb)
 
 					if (IS_AFFECTED(t_ch, AFF_HIDE))
 					{
-						REMOVE_BIT(t_ch->specials.affected_by, AFF_HIDE);
+						break_character_hide(t_ch);
 						act("Hey!  $N was hiding here!", FALSE, ch, 0, t_ch,
 						    TO_CHAR);
 						act("Damn!  $n almost tripped over you!  Lousy hiding place.",
@@ -1857,7 +1857,7 @@ revalidate_movement:
 			{
 				affect_from_char(ch, SPELL_SHADOW_MERGE);
 			}
-			REMOVE_BIT(ch->specials.affected_by, AFF_HIDE);
+			break_character_hide(ch);
 		}
 	}
 
@@ -2038,7 +2038,7 @@ revalidate_movement:
 		{
 			send_to_char("&+LYou quickly step out of the shadow.&n\r\n", ch);
 			REMOVE_BIT(ch->specials.affected_by5, AFF5_SHADE_MOVEMENT);
-			REMOVE_BIT(ch->specials.affected_by, AFF_HIDE);
+			break_character_hide(ch);
 		}
 		else
 		{

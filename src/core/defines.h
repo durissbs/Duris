@@ -247,6 +247,7 @@ typedef unsigned int uint;
 #define ITEM2_ACCOUNT_BOUND BIT_18 /* Account-bound divine reward */
 #define ITEM2_ENHANCED BIT_19
 #define ITEM2_MONK_PROC BIT_20 /* Primary gloves can proc on player monk barehand strikes */
+#define ITEM2_UNIQUE_EQUIPPED BIT_21 /* Only one equipped copy per prototype */
 
 /* Bitvector for 'anti_flags' */
 /*

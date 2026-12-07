@@ -709,6 +709,8 @@ static void sql_restore_item_instance_fields(P_obj obj, const char *extra2, cons
 {
 	if (extra2)
 		obj->extra2_flags = strtoul(extra2, nullptr, 10);
+	if (obj->prototype_unique_equipped)
+		SET_BIT(obj->extra2_flags, ITEM2_UNIQUE_EQUIPPED);
 	if (anti)
 		obj->anti_flags = strtoul(anti, nullptr, 10);
 	if (anti2)
