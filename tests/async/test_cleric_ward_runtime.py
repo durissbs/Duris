@@ -188,6 +188,27 @@ int main() {
         assert(mate.points.hit == 144);
     assert(healer.points.ward == 0);
 
+    // Grouped reflections receive the same bounded healing as other grouped pets.
+    char_data image{};
+    npc_only_data image_npc{};
+    init(image, false);
+    image.specials.act |= ACT_ISNPC;
+    image.only.npc = &image_npc;
+    image.player.m_class = CLASS_NONE;
+    image.points.max_hit = 224;
+    image.points.hit = 100;
+    group_list image_member{&image, nullptr};
+    group[1].next = &image_member;
+    image.group = group;
+    spell_group_heal(56, &healer, nullptr, 0, nullptr, nullptr);
+    assert(image.points.hit == 223);
+    image.in_room = 1;
+    image.points.hit = 100;
+    spell_group_heal(56, &healer, nullptr, 0, nullptr, nullptr);
+    assert(image.points.hit == 100);
+    group[1].next = nullptr;
+    image.group = nullptr;
+
     int nature_wave = 100;
     warrior.points.hit = 0;
     event_natures_touch(&healer, &warrior, nullptr, &nature_wave);
