@@ -2269,6 +2269,12 @@ void equip_char(P_char ch, P_obj obj, int pos, int nodrop)
 		obj_to_char(obj, ch);
 		return;
 	}
+	if (unique_equipped_conflict(ch, obj))
+	{
+		// Internal callers may bypass wear(); retain custody of refused equipment.
+		obj_to_char(obj, ch);
+		return;
+	}
 	ch->equipment[pos] = obj;
 	obj->loc.wearing = ch;
 	obj->loc_p = LOC_WORN;

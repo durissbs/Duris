@@ -10024,6 +10024,12 @@ int proc_whirlwinds(P_obj obj, P_char ch, int cmd, char *arg)
 
 	if (cmd == CMD_TAP && obj == get_obj_equipped(ch, arg))
 	{
+		if (IS_PC(ch) &&
+		    named_set_cooldown_remaining(ch, TAG_BRACER_WHIRLWIND_COOLDOWN))
+		{
+			send_to_char("You must wait before drawing on the winds again.\n", ch);
+			return TRUE;
+		}
 		if (!IS_SET(obj->extra_flags, ITEM_HUM))
 		{
 			send_to_char("Nothing seems to happen.\n", ch);
@@ -10035,6 +10041,10 @@ int proc_whirlwinds(P_obj obj, P_char ch, int cmd, char *arg)
 			    TRUE, ch, obj, 0, TO_CHAR);
 			act("$n performs a slight gesture around $s forearm and suddenly gains &+Cspeed&n and &+Baccuracy&n!",
 			    TRUE, ch, obj, 0, TO_ROOM);
+			if (IS_PC(ch))
+				start_named_set_cooldown(
+					ch, TAG_BRACER_WHIRLWIND_COOLDOWN,
+					get_property("timer.proc.bracerOfWhirlwinds", 300) * WAIT_SEC);
 			obj->timer[0] = curr_time;
 			set_obj_extra_flags(obj, obj->extra_flags & ~ITEM_HUM);
 			set_short_affected_by(ch, SKILL_WHIRLWIND, 3 * PULSE_VIOLENCE);

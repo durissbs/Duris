@@ -6214,6 +6214,25 @@ int wear(P_char ch, P_obj obj_object, int keyword, bool showit)
 	    return FALSE;
 	  }
 	*/
+	// Single-slot wear paths replace their current occupant. All other paths
+	// require an empty slot and must reject a duplicate before changing equipment.
+	static constexpr int replacement_slots[] = {
+		-1, -1, -1, WEAR_BODY, WEAR_HEAD, WEAR_LEGS, WEAR_FEET, -1, -1,
+		WEAR_ABOUT, WEAR_WAIST, -1, -1, -1, -1, WEAR_EYES, WEAR_FACE,
+		-1, WEAR_QUIVER, GUILD_INSIGNIA, WEAR_BACK, -1, WEAR_HORSE_BODY,
+		WEAR_TAIL, WEAR_NOSE, WEAR_HORN, WEAR_IOUN, WEAR_SPIDER_BODY
+	};
+	const int replacing = keyword >= 0 && keyword < static_cast<int>(sizeof(replacement_slots) /
+									 sizeof(replacement_slots[0])) ?
+				      replacement_slots[keyword] :
+				      -1;
+	if (unique_equipped_conflict(ch, obj_object, replacing))
+	{
+		if (showit)
+			act("You cannot wear more than one copy of $p.", FALSE, ch, obj_object, 0,
+			    TO_CHAR);
+		return FALSE;
+	}
 	free_hands = get_numb_free_hands(ch);
 
 	switch (keyword)
