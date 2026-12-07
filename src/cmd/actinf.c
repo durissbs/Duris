@@ -1046,6 +1046,14 @@ void list_obj_to_char(P_obj list, P_char ch, int mode, bool show, const OutputCo
 		send_authored_output("Nothing.\n", ch, context);
 }
 
+static bool detects_room_illusion(P_char ch)
+{
+	return IS_AFFECTED4(ch, AFF4_DETECT_ILLUSION) || has_innate(ch, INNATE_DET_SUBVERSION) ||
+	       (has_innate(ch, INNATE_OPHIDIAN_EYES) &&
+		(GET_SPEC(ch, CLASS_DRAGOON, SPEC_DRAGON_HUNTER) ||
+		 GET_SPEC(ch, CLASS_DRAGOON, SPEC_DRAGON_PRIEST)));
+}
+
 #define SVS(string) (act(string, FALSE, ch, 0, tar_char, TO_CHAR))
 
 void show_visual_status(P_char ch, P_char tar_char)
@@ -1158,8 +1166,7 @@ void show_visual_status(P_char ch, P_char tar_char)
 			SVS("&+B$E is in the back rank.");
 	}
 
-	if ((IS_AFFECTED4(ch, AFF4_DETECT_ILLUSION) || has_innate(ch, INNATE_DET_SUBVERSION)) &&
-	    is_illusion_char(tar_char))
+	if (detects_room_illusion(ch) && is_illusion_char(tar_char))
 		SVS("&+m$E seems to waver slightly.");
 
 	if (IS_AFFECTED(tar_char, AFF_BARKSKIN))
@@ -1322,6 +1329,22 @@ void show_visual_status(P_char ch, P_char tar_char)
 
 #undef SVS
 
+static const char *room_deception_status(P_char ch, P_char i)
+{
+	if (is_illusion_char(i))
+		return (IS_TRUSTED(ch) || detects_room_illusion(ch)) ? "(&+mIllusion&n)" : "";
+
+	if (IS_DISGUISE(i))
+	{
+		if (IS_TRUSTED(ch) || has_innate(ch, INNATE_DET_SUBVERSION) ||
+		    (has_innate(ch, INNATE_OPHIDIAN_EYES) &&
+		     GET_SPEC(ch, CLASS_DRAGOON, SPEC_DRAGON_PRIEST)))
+			return IS_DISGUISE_SHAPE(i) ? "(&+mShapechanged&n)" : "(&+mdisguised&n)";
+	}
+
+	return "";
+}
+
 void create_in_room_status(P_char ch, P_char i, char buffer[])
 {
 	if (IS_AFFECTED(i, AFF_HIDE) && IS_TRUSTED(ch))
@@ -1333,24 +1356,7 @@ void create_in_room_status(P_char ch, P_char i, char buffer[])
 	if (IS_AFFECTED4(ch, AFF4_SENSE_HOLINESS) && IS_HOLY(i))
 		strcat(buffer, "(&+Wholy&n)");
 
-	if ((IS_AFFECTED4(ch, AFF4_DETECT_ILLUSION) ||
-	     (has_innate(ch, INNATE_OPHIDIAN_EYES) &&
-	      GET_SPEC(ch, CLASS_DRAGOON, SPEC_DRAGON_HUNTER))) &&
-	    is_illusion_char(i))
-		strcat(buffer, "(&+mIllusion&n)");
-
-	if ((IS_DISGUISE(i) || is_illusion_char(i)) &&
-	    (has_innate(ch, INNATE_DET_SUBVERSION) ||
-	     (has_innate(ch, INNATE_OPHIDIAN_EYES) &&
-	      GET_SPEC(ch, CLASS_DRAGOON, SPEC_DRAGON_PRIEST))))
-	{
-		if (is_illusion_char(i))
-			strcat(buffer, "(&+mIllusion&n)");
-		else if (IS_DISGUISE_SHAPE(i))
-			strcat(buffer, "(&+mShapechanged&n)");
-		else
-			strcat(buffer, "(&+mdisguised&n)");
-	}
+	strcat(buffer, room_deception_status(ch, i));
 
 	if ((IS_AFFECTED5(ch, AFF5_BLOOD_SCENT) ||
 	     (has_innate(ch, INNATE_OPHIDIAN_EYES) &&
@@ -1686,19 +1692,6 @@ void show_char_to_char(P_char i, P_char ch, int mode, const OutputContext &conte
 				if (IS_PC(i) && IS_SET(i->specials.act, PLR_AFK) && IS_TRUSTED(ch))
 					strcat(buffer, " (&+RAFK&N)");
 
-				if (IS_TRUSTED(ch) && (IS_DISGUISE(i) || is_illusion_char(i)))
-				{
-					if (is_illusion_char(i))
-						strcat(buffer, "(&+mIllusion&n)");
-					else if (IS_DISGUISE_SHAPE(i))
-						strcat(buffer, "(&+mShapechanged&n)");
-					else
-						strcat(buffer, "(&+mdisguised&n)");
-				}
-				/* Commented this out as it was showing (Illusion) 2x when you typed look.
-				        if( (IS_AFFECTED4(ch, AFF4_DETECT_ILLUSION) || has_innate( ch, INNATE_DET_SUBVERSION)) && is_illusion_char(i))
-				          strcat(buffer, "(&+mIllusion&n)");
-				*/
 				if (!i->desc && IS_TRUSTED(ch))
 					strcat(buffer, " %%");
 			}
@@ -2191,6 +2184,7 @@ void list_char_to_char(P_char list, P_char ch, int mode)
 
 void list_char_to_char(P_char list, P_char ch, int /*mode*/, const OutputContext &context)
 {
+	constexpr const char *fmt = "&+rYou see the red shape of a %s living being %shere.%s\n";
 	P_char i;
 	char buf[MAX_STRING_LENGTH];
 	int higher, lower, vis_mode;
@@ -2253,16 +2247,19 @@ void list_char_to_char(P_char list, P_char ch, int /*mode*/, const OutputContext
 		// CAN_SEE returns TRUE for infravision sight.
 		if (CAN_SEE(ch, i))
 		{
-			// Infravision: Too dark for day people or too bright for night people, but has infra.
-			//   red shape if infra + ( dayblind and lit and no darkness globe, or nightblind and dark and no mage flame)
+			// Fallback vision shows silhouettes when full vision is unavailable.
 			if (vis_mode == 3)
 			{
-				snprintf(buf, MAX_STRING_LENGTH,
-					 "&+rYou see the red shape of a %s living being %shere.\n",
-					 size_types[GET_ALT_SIZE(i)],
-					 higher ? "above you " :
-					 lower	? "below you " :
-						  "");
+				const char *marker = "";
+				if (is_illusion_char(i) && detects_room_illusion(ch))
+					marker = " (&+mIllusion&n)";
+				const char *height = "";
+				if (higher)
+					height = "above you ";
+				else if (lower)
+					height = "below you ";
+				const char *size = size_types[GET_ALT_SIZE(i)];
+				snprintf(buf, MAX_STRING_LENGTH, fmt, size, height, marker);
 				send_authored_output(buf, ch, context);
 			}
 			else
@@ -10191,6 +10188,23 @@ const char *dir_desc[] = { "to your north",	"to your east",	     "to your south"
 			   "to your northwest", "to your southwest", "to your northeast",
 			   "to your southeast" };
 
+static const char *scan_illusion_prefix(P_char ch, P_char vict)
+{
+	if (detects_room_illusion(ch) && is_illusion_char(vict))
+		return "&+m(Illusion)&n ";
+	return "";
+}
+
+static void scan_direction(P_char ch, P_char vict, int distance, int dir)
+{
+	char buf[MAX_STRING_LENGTH];
+	const char *prefix = scan_illusion_prefix(ch, vict);
+	const char *distance_text = dist_name[MIN(distance, 6)];
+	const char *direction = dir_desc[dir];
+	snprintf(buf, MAX_STRING_LENGTH, "%s$N who is %s %s.", prefix, distance_text, direction);
+	act(buf, FALSE, ch, 0, vict, TO_CHAR);
+}
+
 void do_scan(P_char ch, char *argument, int /*cmd*/)
 {
 	char buf[MAX_STRING_LENGTH];
@@ -10238,11 +10252,15 @@ void do_scan(P_char ch, char *argument, int /*cmd*/)
 			vict_next = vict->next_in_room;
 			if (CAN_SEE_Z_CORD(ch, vict) && ch != vict)
 			{
-				snprintf(buf, MAX_STRING_LENGTH, "$N is %s here.",
-					 GET_POS(vict) == POS_PRONE    ? "reclining" :
-					 GET_POS(vict) == POS_KNEELING ? "kneeling" :
-					 GET_POS(vict) == POS_SITTING  ? "sitting" :
-									 "standing");
+				const char *prefix = scan_illusion_prefix(ch, vict);
+				const char *pose = "standing";
+				if (GET_POS(vict) == POS_PRONE)
+					pose = "reclining";
+				else if (GET_POS(vict) == POS_KNEELING)
+					pose = "kneeling";
+				else if (GET_POS(vict) == POS_SITTING)
+					pose = "sitting";
+				snprintf(buf, MAX_STRING_LENGTH, "%s$N is %s here.", prefix, pose);
 				act(buf, FALSE, ch, 0, vict, TO_CHAR);
 				found = TRUE;
 			}
@@ -10338,14 +10356,7 @@ void do_scan(P_char ch, char *argument, int /*cmd*/)
 						      (ch->specials.z_cord > 0)))
 						{
 							found = TRUE;
-							/* TASFALEN checking for limits */
-							snprintf(buf, MAX_STRING_LENGTH,
-								 "$N who is %s %s.",
-								 dist_name[((distance > 6) ?
-										    6 :
-										    distance)],
-								 dir_desc[dir]);
-							act(buf, FALSE, ch, 0, vict, TO_CHAR);
+							scan_direction(ch, vict, distance, dir);
 						}
 					}
 				}
@@ -10420,25 +10431,8 @@ void do_scan(P_char ch, char *argument, int /*cmd*/)
 					if (CAN_SEE(ch, vict) && (percent > 5) &&
 					    ch->specials.z_cord == vict->specials.z_cord)
 					{
-						if (IS_AFFECTED4(ch, AFF4_DETECT_ILLUSION) &&
-						    is_illusion_char(vict))
-						{
-							snprintf(buf, MAX_STRING_LENGTH,
-								 "&+m(Illusion)&n $N who is %s %s.",
-								 dist_name[((distance > 6) ?
-										    6 :
-										    distance)],
-								 dir_desc[dir]);
-						}
-						else
-							snprintf(buf, MAX_STRING_LENGTH,
-								 "$N who is %s %s.",
-								 dist_name[((distance > 6) ?
-										    6 :
-										    distance)],
-								 dir_desc[dir]);
 						found = TRUE;
-						act(buf, FALSE, ch, 0, vict, TO_CHAR);
+						scan_direction(ch, vict, distance, dir);
 					}
 				}
 				ch->in_room = world[ch->in_room].dir_option[dir]->to_room;

@@ -1831,15 +1831,20 @@ void spell_detect_illusion(int level, P_char ch, char * /*arg*/, [[maybe_unused]
 		return;
 	}
 
-	if (IS_AFFECTED4(victim, AFF4_DETECT_ILLUSION))
-	{
-		struct affected_type *af1;
+	// A named set must not replace another source of detection on a periodic grant.
+	if (named_set_grant::active() && IS_AFFECTED4(victim, AFF4_DETECT_ILLUSION))
+		return;
 
-		for (af1 = victim->affected; af1; af1 = af1->next)
-			if (af1->type == SPELL_DETECT_ILLUSION)
-			{
-				af1->duration = detect_illusion_duration(level);
-			}
+	// The aggregate bit may come from equipment or a different spell.
+	for (affected_type *af1 = victim->affected; af1; af1 = af1->next)
+	{
+		if (af1->type != SPELL_DETECT_ILLUSION || af1->duration < 0)
+			continue;
+		if (af1->flags & (AFFTYPE_SET_AFFECT | AFFTYPE_NOAPPLY))
+			continue;
+		if (af1->flags & (AFFTYPE_LINKED_OBJ | AFFTYPE_LINKED_CH))
+			continue;
+		af1->duration = detect_illusion_duration(level);
 		return;
 	}
 
