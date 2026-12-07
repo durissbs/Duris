@@ -401,6 +401,8 @@ bool account_reward_snapshot_apply(P_obj obj, const char *json, int template_ver
 	APPLY_U64("anti_flags", obj->anti_flags);
 	APPLY_U64("anti2_flags", obj->anti2_flags);
 	APPLY_U64("extra2_flags", obj->extra2_flags);
+	if (obj->prototype_unique_equipped)
+		SET_BIT(obj->extra2_flags, ITEM2_UNIQUE_EQUIPPED);
 	APPLY_U64("bitvector1", obj->bitvector);
 	APPLY_U64("bitvector2", obj->bitvector2);
 	APPLY_U64("bitvector3", obj->bitvector3);

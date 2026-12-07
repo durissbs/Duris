@@ -2032,6 +2032,8 @@ void set_obj_extra2_flags(P_obj object, unsigned flags)
 {
 	const auto before = object->extra2_flags;
 	object->extra2_flags = flags;
+	if (object->prototype_unique_equipped)
+		SET_BIT(object->extra2_flags, ITEM2_UNIQUE_EQUIPPED);
 	if (before != object->extra2_flags)
 		gmcp_item_changed(object);
 }
@@ -2267,6 +2269,14 @@ void equip_char(P_char ch, P_obj obj, int pos, int nodrop)
 		// Saved or directly published equipment must not bypass the binding.
 		// Preserve custody rather than destroy a legacy blade.
 		obj_to_char(obj, ch);
+		return;
+	}
+	if (unique_equipped_conflict(ch, obj))
+	{
+		// This is a custody-preserving reattachment, not a new loot action.
+		obj_to_char_at_end(obj, ch);
+		mark_char_or_owner_dirty(ch);
+		SET_BIT(ch->runtime_flags, CHAR_RFLAG_DIRTY_INVENTORY);
 		return;
 	}
 	ch->equipment[pos] = obj;

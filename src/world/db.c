@@ -3196,6 +3196,7 @@ static P_obj instantiate_object_template_impl(const object_template &prototype, 
 	obj->extra_flags = recovery ? recovery->extra_flags : prototype.extra_flags;
 	obj->wear_flags = prototype.wear_flags;
 	obj->extra2_flags = prototype.extra2_flags;
+	obj->prototype_unique_equipped = IS_OBJ_STAT2(obj, ITEM2_UNIQUE_EQUIPPED);
 	obj->anti_flags = prototype.anti_flags;
 	obj->anti2_flags = prototype.anti2_flags;
 	memcpy(&obj->value, &prototype.value, sizeof(obj->value));

@@ -523,6 +523,7 @@ struct obj_data
 	unsigned int anti_flags; /* Specific anti-class and race     */
 	unsigned int anti2_flags;
 	unsigned int extra2_flags; /* Range weapon-related flags       */
+	bool prototype_unique_equipped; // Runtime-only restriction from the area prototype.
 	int weight; /* Weight, what else                */
 	::byte material; /* size of object (for race)        */
 	int cost; /* Value when sold (cp.)            */
@@ -1257,6 +1258,7 @@ struct char_shapechange_data
 #define PC_TIMER_HEAVEN 2
 #define PC_TIMER_AVATAR 3
 #define PC_TIMER_SBEACON 4
+#define PC_TIMER_BRACER_WHIRLWIND 5
 
 #define NUMB_PC_TIMERS 10
 
