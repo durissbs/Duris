@@ -113,10 +113,10 @@ assert equip.index("unique_equipped_conflict") < equip.index("ch->equipment[pos]
 assert "slot > 0 && !unique_equipped_conflict(character, object)" in restore
 assert "item.extra2_flags | unique_flag" in restore
 assert proc.index("pc_timer[PC_TIMER_BRACER_WHIRLWIND] > curr_time") < proc.index("obj->timer[0] = curr_time")
-assert proc.index("pc_timer[PC_TIMER_BRACER_WHIRLWIND] =") < proc.index("set_short_affected_by")
+assert proc.index("timers[PC_TIMER_BRACER_WHIRLWIND] =") < proc.index("set_short_affected_by")
 assert "obj_to_char_at_end(obj, ch)" in equip
 assert "obj_to_char(obj, ch)" not in equip.split("if (unique_equipped_conflict", 1)[1]
-assert "unique_equipped_conflict(ch, obj_object)" in extract_function("actobj.c", "void do_wear(")
+assert "unique_equipped_conflict(ch,obj_object)" in "".join(extract_function("actobj.c", "void do_wear(").split())
 assert "obj->prototype_unique_equipped = IS_OBJ_STAT2" in (src / "world/db.c").read_text()
 assert "PLAYER_COMPONENT_TIMERS" in (src / "player/player_snapshot_capture.c").read_text()
 assert "pc_timer[entry.index] = entry.value" in (src / "player/player_load_materialize.c").read_text()

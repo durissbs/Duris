@@ -6215,7 +6215,8 @@ int wear(P_char ch, P_obj obj_object, int keyword, bool showit)
 	  }
 	*/
 	// Only these single-slot wear paths remove the old item before equipping.
-	const int replacing = [](int category) {
+	const int replacing = [](int category)
+	{
 		switch (category)
 		{
 		case 3:
@@ -7386,7 +7387,8 @@ void do_wear(P_char ch, char *argument, int /*cmd*/)
 							if (!can_equip_soulbound_item(
 								    ch, obj_object, false))
 								continue;
-							if (unique_equipped_conflict(ch, obj_object))
+							if (unique_equipped_conflict(
+								    ch, obj_object))
 								continue;
 							wear(ch, obj_object,
 							     equipment_pos_table[loop][1], TRUE);
