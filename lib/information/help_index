@@ -30061,3 +30061,15 @@ your racial innates. Read 'help theurgist' and 'help races'.
 Blackguard Skills Anti-Paladin Warrior
 A Blackguard is an Anti-Paladin/Warrior multiclass. Read 'help blackguard',
 'help anti-paladin skills' and 'help warrior skills'.
+#
+Kingdom Convert Kingdom Conversion
+Syntax: kingdom convert
+A guild leader whose guild has raised a main guildhall can convert the
+guild into a kingdom that holds land around the hall. Kingdoms can be
+switched off on a server; 'kingdom help' says whether they run here and
+shows the prices. Read 'help kingdom'.
+#
+Construct Upgrade Construct Town
+Guildhalls are built and upgraded with 'construct'; read 'help construct'.
+There is no town to construct. A guild with a main guildhall can instead
+become a kingdom that holds land around it: read 'help kingdom'.
