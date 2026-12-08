@@ -66,7 +66,7 @@ production schema, historical rows, or gameplay settings are changed.
 
 ## Configured stone payout comparison
 
-New stone awards carry the configured epic value per intended group member
+After the staged writer is explicitly enabled, new stone awards carry the configured epic value per intended group member
 and the configured intended group size in version 5 of the existing immutable
 zone command and committed receipt. The reward calculation, actual award
 amount, player ledger and legacy receipt readers remain unchanged. The
@@ -85,10 +85,15 @@ python3 scripts/racewar_stone_values.py --start START --end END
 
 The script exports only aggregate zone values and counts, not full receipts
 or account identities. Reason codes 1 and 23 are stone awards, 2, 3 and 22
-are PvP awards, and 9 is a transfer excluded from earned totals. Actual epic
-totals include all earned sources, including stones outside recorded zones;
-they are not a per-touch reconciliation. The nominal measure uses recorded
-zone touches only. It has no independent collection-health attestation and
+are PvP awards, and 9 is a transfer excluded from earned totals. The paired report verifies each eligible recipient against the deterministic
+child ledger identity, receipt PID, amount, faction, level and reason. Both
+nominal and paired committed amounts use the same recorded-touch cohort.
+Known third factions retain their own nominal share; unknown identities or
+missing awards prevent a comparison percentage. Separate all-source committed
+amounts include non-recorded stones and other rewards and must not be compared
+as if they were paired. A single SQL statement reads the paired and aggregate
+facts from the same snapshot. Committed ledger awards are not proof that a
+historical ordinary award reached a saved player balance. It has no independent collection-health attestation and
 does not qualify or drive assistance. Old receipts and unknown configurations
 remain unknown; no historical base payout is guessed. A window with missing
 metadata or attribution withholds the nominal comparison percentage, while
@@ -98,3 +103,7 @@ The next steps are to validate a full observation window of new receipts,
 compare normalized versus actual progression, and implement durable cargo/XP
 coverage and complete session identity/closure. No migration, gameplay
 modifier, or production change is included in this follow-up.
+
+The v5 writer is disabled by default. Follow the staged rollout in
+[epic stone recovery](../guides/epic-stone-recovery.md) before enabling
+`racewar.stoneValues.writeV5=1`. No production switch is authorized by this PR.

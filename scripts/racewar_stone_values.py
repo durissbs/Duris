@@ -44,47 +44,92 @@ def configured_values(group, receipt_size, header, metadata):
 
 
 def zone_summary(rows):
-    totals = {side: Fraction(0) for side in SIDES}
-    by_zone = defaultdict(lambda: {"touches": 0, "known_touches": 0,
-                                  "good": Fraction(0), "evil": Fraction(0)})
-    counts = {"touches": 0, "known_touches": 0, "unknown_configuration": 0,
-              "unknown_attribution": 0, "staff_only": 0}
+    """One row per participant (or one NULL row for a missing participant set).
+
+    The database joins the deterministic child ledger identity and verifies the
+    receipt participant and amount. Unknown or mismatched facts never qualify.
+    """
+    touches = defaultdict(list)
     for row in rows:
-        zone, group, participants, good, evil, unknown, size = map(int, row[:7])
-        header, metadata = row[7:]
+        touches[row[0]].append(row[1:])
+    totals = {side: Fraction(0) for side in (1, 2, 3, 4)}
+    actual = {side: 0 for side in totals}
+    by_zone = defaultdict(lambda: {"touches": 0, "paired_touches": 0,
+                                  "nominal_good": Fraction(0), "nominal_evil": Fraction(0),
+                                  "committed_good": 0, "committed_evil": 0})
+    counts = {"touches": len(touches), "known_touches": 0, "unknown_configuration": 0,
+              "unknown_attribution": 0, "unmatched_awards": 0,
+              "staff_only": 0, "other_faction_only": 0}
+    for entries in touches.values():
+        zone, group, size, header, metadata = entries[0][:5]
+        zone, group, size = int(zone), int(group), int(size)
         detail = by_zone[zone]
         detail["touches"] += 1
-        counts["touches"] += 1
-        if (not 1 <= group <= 15 or participants != group or
-                min(good, evil, unknown) < 0 or good + evil + unknown > participants or unknown):
+        indexes = set()
+        eligible_players = []
+        attribution_ok = 1 <= group <= 15 and len(entries) == group
+        for entry in entries:
+            if entry[:5] != entries[0][:5]:
+                attribution_ok = False
+                continue
+            index, side, level, award = entry[5:]
+            if "NULL" in (index, side, level):
+                attribution_ok = False
+                continue
+            index, side, level = int(index), int(side), int(level)
+            if index in indexes or not 0 <= index < group or level <= 0:
+                attribution_ok = False
+                continue
+            indexes.add(index)
+            if level >= STAFF_LEVEL:
+                continue
+            if side not in totals:
+                attribution_ok = False
+                continue
+            eligible_players.append((side, award))
+        if not attribution_ok or len(indexes) != group:
             counts["unknown_attribution"] += 1
             continue
-        if good + evil == 0:
+        if not eligible_players:
             counts["staff_only"] += 1
             continue
+        if not any(side in SIDES for side, _ in eligible_players):
+            counts["other_faction_only"] += 1
         values = configured_values(group, size, header, metadata)
         if values is None:
             counts["unknown_configuration"] += 1
             continue
+        if any(award == "NULL" or int(award) <= 0 for _, award in eligible_players):
+            counts["unmatched_awards"] += 1
+            continue
         base, intended = values
-        nominal = base * intended
+        credit = Fraction(base * intended, len(eligible_players))
         counts["known_touches"] += 1
-        detail["known_touches"] += 1
-        # A single configured group reward per touch, divided among eligible factions.
-        # Actual group size and personal bonuses do not increase the nominal amount.
-        for side, players, label in ((1, good, "good"), (2, evil, "evil")):
-            credit = Fraction(nominal * players, good + evil)
+        detail["paired_touches"] += 1
+        for side, award in eligible_players:
             totals[side] += credit
-            detail[label] += credit
-    complete = (counts["unknown_attribution"] == 0 and counts["unknown_configuration"] == 0
+            actual[side] += int(award)
+            if side in SIDES:
+                label = "good" if side == 1 else "evil"
+                detail["nominal_" + label] += credit
+                detail["committed_" + label] += int(award)
+    complete = (not any(counts[key] for key in ("unknown_attribution", "unknown_configuration",
+                                                "unmatched_awards"))
                 and counts["known_touches"] > 0)
-    total = sum(totals.values())
+    total = totals[1] + totals[2]
+    actual_total = actual[1] + actual[2]
     return {
         **counts,
         "all_observed_eligible_touches_have_metadata": complete,
         "known_nominal_good": str(totals[1]),
         "known_nominal_evil": str(totals[2]),
+        "known_nominal_other": str(totals[3] + totals[4]),
+        "paired_committed_good": actual[1],
+        "paired_committed_evil": actual[2],
+        "paired_committed_other": actual[3] + actual[4],
         "observed_nominal_evil_pct": float(100 * totals[2] / total) if complete and total else None,
+        "paired_committed_evil_pct": float(Fraction(100 * actual[2], actual_total))
+        if complete and actual_total else None,
         "source_health": "unknown",
         "qualified": False,
         "zones": {str(zone): {k: str(v) if isinstance(v, Fraction) else v
@@ -92,42 +137,50 @@ def zone_summary(rows):
     }
 
 
-def zone_rows(start, end):
-    # Receipt layout: 4-byte result header, 38-byte stone prefix, 4 bytes per
-    # participant, then 9 analytics bytes. SQL extracts only these small fields.
+def read_snapshot(start, end):
+    """One InnoDB SELECT (including all aggregates) observes one statement snapshot."""
+    # SQL uses the same SHA-256 derivation as critical_operation_id_derive:
+    # parent bytes || domain 0x5a544132 (LE32) || participant pid (LE64).
+    # Fixed receipt offsets are covered by the C++ codec regression.
+    pid_bytes = "REVERSE(UNHEX(LPAD(HEX(p.pid),16,'0')))"
+    child = ("UNHEX(LEFT(SHA2(CONCAT(t.operation_id,UNHEX('3241545A'),"
+             + pid_bytes + "),256),32))")
+    flags = "ORD(SUBSTRING(t.receipt,43+4*t.group_size,1))"
+    stride = f"IF(({flags} & 1)<>0,25,9)"
+    amount = ("CAST(CONV(HEX(REVERSE(SUBSTRING(t.receipt,"
+              f"52+4*t.group_size+p.participant_index*{stride},4))),16,10) AS UNSIGNED)")
+    receipt_pid = ("CAST(CONV(HEX(REVERSE(SUBSTRING(t.receipt,"
+                   "23+4*p.participant_index,4))),16,10) AS UNSIGNED)")
     return run_sql(
-        "SELECT o.zone_number,o.group_size,COALESCE(p.participants,0),"
-        "COALESCE(p.good,0),COALESCE(p.evil,0),COALESCE(p.unknown_side,0),"
-        "COALESCE(OCTET_LENGTH(i.result_payload),0),"
-        "COALESCE(HEX(SUBSTRING(i.result_payload,1,4)),''),"
-        "COALESCE(HEX(SUBSTRING(i.result_payload,43+4*o.group_size,9)),'') "
-        "FROM zone_touch_outcome o "
-        "LEFT JOIN critical_operation_inbox i ON i.operation_id=o.operation_id "
-        "AND i.status=1 AND i.result_code=0 AND i.payload_version=5 "
-        "LEFT JOIN (SELECT p.operation_id,COUNT(*) participants,"
-        f"SUM(p.racewar=1 AND p.level BETWEEN 1 AND {STAFF_LEVEL - 1}) good,"
-        f"SUM(p.racewar=2 AND p.level BETWEEN 1 AND {STAFF_LEVEL - 1}) evil,"
-        f"SUM(p.level=0 OR (p.level<{STAFF_LEVEL} AND p.racewar NOT IN (1,2))) unknown_side "
-        "FROM zone_touch_outcome_participant p JOIN zone_touch_outcome z "
-        "ON z.operation_id=p.operation_id "
-        f"WHERE {between('z.created_at', start, end)} GROUP BY p.operation_id) p "
-        "ON p.operation_id=o.operation_id "
-        f"WHERE {between('o.created_at', start, end)} ORDER BY o.zone_number,o.operation_id")
-
-
-def actual_epics(start, end):
-    rows = run_sql(
-        "SELECT e.reason_type,e.racewar,SUM(e.delta) FROM epic_ledger e "
+        "WITH touches AS (SELECT o.operation_id,o.zone_number,o.group_size,i.result_payload receipt "
+        "FROM zone_touch_outcome o LEFT JOIN critical_operation_inbox i "
+        "ON i.operation_id=o.operation_id AND i.status=1 AND i.result_code=0 AND i.payload_version=5 "
+        f"WHERE {between('o.created_at', start, end)}) "
+        "SELECT 'zone',HEX(t.operation_id),t.zone_number,t.group_size,"
+        "COALESCE(OCTET_LENGTH(t.receipt),0),COALESCE(HEX(SUBSTRING(t.receipt,1,4)),''),"
+        "COALESCE(HEX(SUBSTRING(t.receipt,43+4*t.group_size,9)),''),"
+        "p.participant_index,p.racewar,p.level,"
+        f"CASE WHEN e.pid=p.pid AND p.pid={receipt_pid} AND e.delta={amount} "
+        f"AND e.delta>0 AND e.reason_type=IF(({flags} & 1)<>0,23,1) "
+        "AND e.reason_id=t.zone_number AND e.racewar=p.racewar AND e.level=p.level "
+        "THEN e.delta ELSE NULL END "
+        "FROM touches t LEFT JOIN zone_touch_outcome_participant p ON p.operation_id=t.operation_id "
+        f"LEFT JOIN epic_ledger e ON e.operation_id={child} "
+        "UNION ALL SELECT 'epic',e.reason_type,e.racewar,SUM(e.delta),"
+        "NULL,NULL,NULL,NULL,NULL,NULL,NULL FROM epic_ledger e "
         f"WHERE {between('e.created_at', start, end)} AND {eligible('e')} AND e.delta>0 "
         f"AND e.reason_type IN ({EARNED_EPICS},9) GROUP BY e.reason_type,e.racewar")
+
+
+def actual_epics(rows):
     by_reason = defaultdict(lambda: {"good": 0, "evil": 0})
     earned = {"good": 0, "evil": 0}
-    for reason, side, amount in rows:
+    for reason, side, amount, *_ in rows:
         label = {1: "good", 2: "evil"}[int(side)]
         by_reason[int(reason)][label] += int(amount)
         if int(reason) != 9:
             earned[label] += int(amount)
-    return {"earned_excluding_bottles": earned, "positive_by_reason": dict(by_reason),
+    return {"committed_earned_excluding_bottles": earned, "positive_by_reason": dict(by_reason),
             "stone_awards_reason_codes": [1, 23], "pvp_reason_codes": [2, 3, 22],
             "transfer_reason_code": 9}
 
@@ -143,8 +196,9 @@ def main():
             not max(current[1], begun) <= args.start < args.end <= int(time.time()) - LAG or
             args.end - args.start > WINDOW):
         parser.error("choose a settled, whole-hour window in the observed active season (max seven days)")
-    zones = zone_summary(zone_rows(args.start, args.end))
-    earned = actual_epics(args.start, args.end)
+    rows = read_snapshot(args.start, args.end)
+    zones = zone_summary(row[1:] for row in rows if row[0] == "zone")
+    earned = actual_epics(row[1:] for row in rows if row[0] == "epic")
     if season() != current:
         parser.error("season changed during report")
     print(json.dumps({"season_epoch": current[0], "window_start": args.start,
