@@ -1274,6 +1274,12 @@ int epic_stone(P_obj obj, P_char ch, int cmd, char *arg)
 					!zone_table[real_zone0(zone_number)].reset_mode;
 		touch.stone_uid = obj->obj_uid;
 		touch.stone_level = obj->value[3];
+		// Analytics only: snapshot the configured reward before all modifiers.
+		if (obj->value[0] > 0 && obj->value[1] > 0)
+		{
+			touch.configured_epic_base = obj->value[0];
+			touch.configured_group_size = obj->value[1];
+		}
 		const auto *divine = divine_boon_runtime_state();
 		touch.prepared_delivery = divine && divine->mode == divine_boon_mode::divine;
 		const double precise_base = divine && divine->mode == divine_boon_mode::divine ?

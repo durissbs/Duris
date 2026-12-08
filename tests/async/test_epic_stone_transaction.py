@@ -148,6 +148,45 @@ int main()
     assert(decoded.prepared_delivery && decoded.awards[14].base == 10.5 && decoded.previous[14] == 1);
     assert(decoded.parent_operation.bytes == id.bytes);
 
+    // Version 5 adds analytics without changing delivery mode or child identity.
+    for (int mode : {0, 1, 3}) {
+        auto snapshot = prepared;
+        snapshot.prepared_delivery = mode & 1;
+        snapshot.artifact_intents = mode & 2;
+        snapshot.configured_epic_base = 500;
+        snapshot.configured_group_size = 10;
+        critical_command current, prior, prior_child, current_child;
+        auto old = snapshot;
+        old.configured_epic_base = old.configured_group_size = 0;
+        assert(zone_touch_command_build(&prior, id, old));
+        assert(zone_touch_command_build(&current, id, snapshot));
+        assert(current.payload_version == ZONE_TOUCH_BASE_PAYOUT_VERSION);
+        assert(zone_touch_command_decode_payload(current, &roundtrip));
+        assert(roundtrip.configured_epic_base == 500 && roundtrip.configured_group_size == 10);
+        assert(roundtrip.prepared_delivery == snapshot.prepared_delivery);
+        assert(roundtrip.artifact_intents == snapshot.artifact_intents);
+        assert(zone_touch_award_command(prior, 0, &prior_child));
+        assert(zone_touch_award_command(current, 0, &current_child));
+        assert(prior_child.operation_id.bytes == current_child.operation_id.bytes);
+        assert(prior_child.payload == current_child.payload);
+        assert(zone_touch_command_encode_result(snapshot, &bytes));
+        assert(zone_touch_command_decode_result(bytes.data(), bytes.size(), &decoded));
+        assert(decoded.configured_epic_base == 500 && decoded.configured_group_size == 10);
+        assert(decoded.balances == snapshot.balances && decoded.revisions == snapshot.revisions);
+        // Prefix in the committed result: 4-byte header + 38-byte stone header + 4*group.
+        const size_t offset = 42 + 4 * snapshot.group_size;
+        assert(bytes[offset] == mode && bytes[offset+1] == 244 && bytes[offset+2] == 1);
+        assert(bytes[offset+5] == 10);
+        auto broken = current;
+        broken.payload[38 + 4 * snapshot.group_size] = 2;
+        assert(!zone_touch_command_decode_payload(broken, &roundtrip));
+        snapshot.configured_group_size = 0;
+        assert(!zone_touch_command_build(&current, id, snapshot));
+    }
+    assert(zone_touch_command_encode_result(prepared, &bytes));
+    assert(zone_touch_command_decode_result(bytes.data(), bytes.size(), &decoded));
+    assert(decoded.configured_epic_base == 0 && decoded.configured_group_size == 0);
+
     // A stone awarded outside a qualifying zone still carries all payouts.
     payload.zone_number = 0;
     payload.record_zone = 0;

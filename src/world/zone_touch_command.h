@@ -21,6 +21,7 @@
 #include <array>
 
 constexpr uint16_t ZONE_TOUCH_PAYLOAD_VERSION = 2;
+constexpr uint16_t ZONE_TOUCH_BASE_PAYOUT_VERSION = 5;
 constexpr size_t ZONE_TOUCH_MAX_PARTICIPANTS = 15;
 constexpr size_t ZONE_TOUCH_LEGACY_RESULT_BYTES = 88;
 constexpr size_t ZONE_TOUCH_V2_RESULT_BYTES = 512;
@@ -53,6 +54,9 @@ struct zone_touch_payload
 	bool prepared_delivery = false; // v3: saved recipient checkpoint owns payment
 	bool artifact_intents = false; // v4: immutable entity effects co-commit with the award
 	std::vector<critical_command> artifact_deliveries;
+	// Both zero for historical receipts or an invalid/unknown stone configuration.
+	int32_t configured_epic_base = 0;
+	int32_t configured_group_size = 0;
 };
 
 struct zone_touch_result : zone_touch_payload
