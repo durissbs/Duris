@@ -36,7 +36,7 @@ Connection settings come only from the environment, as for login_stats_export.py
   RACEWAR_SCORE_DB_PASSWORD
 
 The account needs SELECT on the fact tables, season_reset_state, artifacts and a
-few player_data and account_characters columns, and SELECT and INSERT on
+few player_data columns, and SELECT and INSERT on
 racewar_score; see docs/operations/ADAPTIVE_RACEWAR_ANALYTICS.md.
 """
 
@@ -177,14 +177,40 @@ def population(start: int, end: int, complete: bool) -> Domain:
         f"WHERE {between('e.created_at', start, end)} AND {eligible('e')} AND e.delta>0 "
         f"AND e.reason_type IN ({EARNED_EPICS})",
     ))
+    # Resolve ownership from immutable login observations, not today's character map.
+    # Facts here are already grouped by hour (including XP batches). If ownership
+    # changed during that hour, the original actor cannot be resolved safely.
+    def account_at(boundary):
+        return ("(SELECT HEX(LOWER(s.account_name)) FROM session_audit_outcome s "
+                "WHERE s.pid=u.pid AND s.event_type=1 "
+                f"AND s.occurred_at < FROM_UNIXTIME({boundary}) "
+                "ORDER BY s.occurred_at DESC, s.operation_id DESC LIMIT 1)")
+
     rows = run_sql(
-        "SELECT a.racewar, COUNT(DISTINCT a.account, a.h), COUNT(DISTINCT a.account) FROM ("
-        "SELECT u.racewar, u.h, COALESCE((SELECT LOWER(MAX(c.account_name)) FROM account_characters c "
-        "WHERE c.pid=u.pid), CONCAT('pid:', u.pid)) account "
-        f"FROM ({sources}) u) a GROUP BY a.racewar")
-    active = {int(side): (int(hours), int(accounts)) for side, hours, accounts in rows}
-    return share(active.get(1, (0, 0))[0], active.get(2, (0, 0))[0],
-                 sum(accounts for _hours, accounts in active.values()), complete)
+        f"SELECT u.racewar, u.h, {account_at('(u.h+1)*3600')}, "
+        f"{account_at('u.h*3600')}, "
+        "(SELECT COUNT(DISTINCT COALESCE(NULLIF(HEX(LOWER(s.account_name)),''),'?')) "
+        "FROM session_audit_outcome s WHERE s.pid=u.pid AND s.event_type=1 "
+        "AND s.occurred_at >= FROM_UNIXTIME(u.h*3600) "
+        "AND s.occurred_at < FROM_UNIXTIME((u.h+1)*3600)) "
+        f"FROM ({sources}) u")
+    return account_hour_credit(rows, complete)
+
+
+def account_hour_credit(rows, complete: bool) -> Domain:
+    """Unknown or conflicting identity is a coverage gap, not a new account."""
+    hours = defaultdict(set)
+    for side, hour, account, previous, identities in rows:
+        if (account in ("", "NULL") or int(identities) > 1 or
+                previous not in ("NULL", account)):
+            complete = False
+            continue
+        hours[(account, hour)].add(int(side))
+    credit = {side: Fraction(0) for side in FACTIONS}
+    for sides in hours.values():
+        for side in sides:
+            credit[side] += Fraction(1, len(sides))
+    return share(credit[1], credit[2], len({account for account, _ in hours}), complete)
 
 
 def naval_pvp(start: int, end: int, complete: bool) -> Domain:

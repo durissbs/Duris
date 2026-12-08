@@ -39,9 +39,25 @@ class MeasureTests(unittest.TestCase):
             job.epics(0, H, True)
             self.assertIn("e.reason_type IN (1,2,3,4,5,6,7,8,10,11,22,23)",
                           query.call_args.args[0])
+            query.return_value = [["1", "0", "616C696365", "616C696365", "0"]]
             job.population(0, H, True)
             self.assertIn("e.reason_type IN (1,2,3,4,5,6,7,8,10,11,22,23)",
                           query.call_args.args[0])
+
+    def test_account_hours_use_historical_identity_and_split_cross_faction(self):
+        rows = [
+            ("1", "10", "41", "41", "0"),
+            ("1", "10", "41", "41", "0"),  # another character, same account
+            ("2", "10", "41", "41", "0"),  # same hour, both factions
+            ("2", "11", "42", "NULL", "1"),  # first login within hour
+        ]
+        result = job.account_hour_credit(rows, True)
+        self.assertEqual((result.good, result.evil, result.samples, result.complete),
+                         (Fraction(1, 2), Fraction(3, 2), 2, True))
+        for ambiguous in (("1", "10", "NULL", "NULL", "0"),
+                          ("1", "10", "43", "41", "1"),
+                          ("1", "10", "41", "41", "2")):
+            self.assertFalse(job.account_hour_credit(rows + [ambiguous], True).complete)
 
     def test_read_only_export_preserves_exact_values_and_unknown_health(self):
         from racewar_scoring import Domain
@@ -120,6 +136,12 @@ def seed(now: int) -> None:
     for i, side in enumerate([1] * 6 + [2] * 4):
         sql.append(f"INSERT INTO xp_gain_hour(hour_start,pid,racewar,gains,requested_xp,applied_xp) "
                    f"VALUES(FROM_UNIXTIME({t // H * H}),{7000 + i},{side},1,100,90)")
+    # Every active fixture character has an immutable login identity.
+    for pid in (*range(1000, 1012), *range(2000, 2012), *range(3000, 3010),
+                *range(6000, 6010), *range(7000, 7010), *range(8000, 8010)):
+        sql.append(f"INSERT INTO session_audit_outcome(operation_id,pid,event_type,occurred_at,account_name,"
+                   f"is_staff,racewar,level) VALUES(UNHEX(MD5('login{pid}')),{pid},1,"
+                   f"FROM_UNIXTIME({t // H * H - 1}),'fixture{pid}',0,1,40)")
     mysql("; ".join(sql))
 
 
