@@ -96,7 +96,7 @@ def between(column: str, start: int, end: int) -> str:
 
 
 def eligible(alias: str) -> str:
-    return f"{alias}.racewar IN (1,2) AND {alias}.level < {STAFF_LEVEL}"
+    return f"{alias}.racewar IN (1,2) AND {alias}.level > 0 AND {alias}.level < {STAFF_LEVEL}"
 
 
 def share(good, evil, samples, complete) -> Domain:
@@ -181,7 +181,7 @@ def population(start: int, end: int, complete: bool) -> Domain:
     # Facts here are already grouped by hour (including XP batches). If ownership
     # changed during that hour, the original actor cannot be resolved safely.
     def account_at(boundary):
-        return ("(SELECT HEX(LOWER(s.account_name)) FROM session_audit_outcome s "
+        return ("(SELECT COALESCE(NULLIF(HEX(LOWER(s.account_name)),''),'?') FROM session_audit_outcome s "
                 "WHERE s.pid=u.pid AND s.event_type=1 "
                 f"AND s.occurred_at < FROM_UNIXTIME({boundary}) "
                 "ORDER BY s.occurred_at DESC, s.operation_id DESC LIMIT 1)")
@@ -201,7 +201,7 @@ def account_hour_credit(rows, complete: bool) -> Domain:
     """Unknown or conflicting identity is a coverage gap, not a new account."""
     hours = defaultdict(set)
     for side, hour, account, previous, identities in rows:
-        if (account in ("", "NULL") or int(identities) > 1 or
+        if (account in ("", "NULL", "?") or int(identities) > 1 or
                 previous not in ("NULL", account)):
             complete = False
             continue
@@ -337,9 +337,13 @@ def export_window(start: int, end: int, now: int) -> dict:
     if current is None or begun is None:
         raise ValueError("no active observation season")
     epoch, season_start = current
+    if start % HOUR or end % HOUR:
+        raise ValueError("export bounds must be whole UTC hours (XP is hourly)")
     if not max(begun, season_start) <= start < end <= now - LAG or end - start > WINDOW:
         raise ValueError("window outside the active, settled observation period")
     domains = {name: measure(start, end, True) for name, measure in MEASURES.items()}
+    if season() != current:
+        raise ValueError("season changed during export")
     return {
         "label": f"{epoch}:{start}:{end}",
         "season_epoch": epoch,

@@ -60,8 +60,10 @@ assert camp.index("persistence_save_character_terminal(ch, RENT_CAMPED)") < camp
 )
 assert camp.count('sql_log_player_login(ch, "logout")') == 1
 assert camp.index('sql_log(ch, CONNECTLOG, "Camped")') < camp.index(
-    'sql_log_player_login(ch, "logout")'
-) < camp.index("extract_char_after_terminal_save(ch)")
+    "if (!locker_leave_for_extraction(ch))"
+) < camp.index('sql_log_player_login(ch, "logout")') < camp.index(
+    "extract_char_after_terminal_save(ch)"
+)
 
 quit_flow = body(actoth, "void do_quit(P_char ch")
 assert quit_flow.index("persistence_save_character_terminal(ch, RENT_INN)") < quit_flow.index(

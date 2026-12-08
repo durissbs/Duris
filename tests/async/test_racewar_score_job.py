@@ -33,7 +33,6 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(credit[1], 2)  # min(1/4 + 1, 1) * 2
         self.assertEqual(credit[2], Fraction(3, 4) * 2 + 1)
 
-
     def test_epic_bottles_are_not_earned(self):
         with patch.object(job, "run_sql", return_value=[["1", "100", "10"]]) as query:
             job.epics(0, H, True)
@@ -56,6 +55,7 @@ class MeasureTests(unittest.TestCase):
                          (Fraction(1, 2), Fraction(3, 2), 2, True))
         for ambiguous in (("1", "10", "NULL", "NULL", "0"),
                           ("1", "10", "43", "41", "1"),
+                          ("1", "10", "41", "?", "1"),
                           ("1", "10", "41", "41", "2")):
             self.assertFalse(job.account_hour_credit(rows + [ambiguous], True).complete)
 
@@ -73,6 +73,8 @@ class MeasureTests(unittest.TestCase):
             self.assertEqual(row["domains"]["zones"]["source_health"], "unknown")
             with self.assertRaises(ValueError):
                 job.export_window(0, H, H)
+            with self.assertRaises(ValueError):
+                job.export_window(1, H, H + job.LAG)
 
 
 def mysql(statement: str) -> str:

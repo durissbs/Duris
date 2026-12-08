@@ -3907,6 +3907,9 @@ int camp(P_char ch)
 					loginlog(ch->player.level, "%s has camped in [%d].",
 						 GET_NAME(ch), world[ch->in_room].number);
 					sql_log(ch, CONNECTLOG, "Camped");
+					// Do not audit a logout if locker departure refuses extraction.
+					if (!locker_leave_for_extraction(ch))
+						return 1;
 					sql_log_player_login(ch, "logout");
 					// If it's not an immortal.
 					if (GET_LEVEL(ch) < MINLVLIMMORTAL)
