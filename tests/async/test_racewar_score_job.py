@@ -7,8 +7,10 @@
 
 from fractions import Fraction
 from pathlib import Path
+import hashlib
 import json
 import os
+import struct
 import subprocess
 import sys
 import unittest
@@ -178,6 +180,70 @@ def mysql_journey() -> None:
     assert mysql("SELECT MAX(streak), MIN(tier), COUNT(*) FROM racewar_score") == "4\t0\t4"
     assert "scored 0 hour" in run_job(now + 3 * H), "a repeated run scores nothing"
     print("racewar score job MariaDB journey passed")
+    stone_report_journey(now)
+
+
+def stone_report_journey(now):
+    # The disposable schema wrapper already applied the real migrations. Seed a
+    # separate hour with a byte-accurate v5 projected receipt and child ledgers.
+    from racewar_stone_values import read_snapshot, zone_summary, actual_epics
+
+    start = (now // H + 1) * H
+    stamp = f"FROM_UNIXTIME({start})"
+    op = bytes.fromhex("a1" * 16)
+    pids = (9500, 9501, 9502)
+    awards = (150, 400, 70)
+    group = len(pids)
+    payload = struct.pack("<IIiiH", 77, pids[0], start, start, group)
+    payload += struct.pack("<III", *pids)
+    payload += struct.pack("<ihBQiB", 100, 0, 0, 12345, 50, 1)
+    payload += struct.pack("<Bii", 3, 200, 6)
+    for award in awards:
+        payload += struct.pack("<iiBQd", award, 0, 0, 0, 100.0)
+    payload += struct.pack("<H", 0)  # projected artifact-intent child count
+    receipt = struct.pack("<HH", 5, len(payload)) + payload
+    receipt += b"".join(struct.pack("<qQ", award, 1) for award in awards)
+    receipt += struct.pack("<QQQ", 0, 0, 0) + op + b"\x00"
+    receipt = receipt.ljust(1024, b"\x00")
+    parent = f"UNHEX('{op.hex()}')"
+    sql = ["SET FOREIGN_KEY_CHECKS=0", "SET time_zone='+00:00'",
+           "INSERT INTO critical_operation_inbox(operation_id,command_hash,keys_hash,command_type,"
+           "schema_version,payload_version,status,result_payload) "
+           f"VALUES({parent},UNHEX(REPEAT('00',32)),UNHEX(REPEAT('00',32)),1,1,5,1,"
+           f"UNHEX('{receipt.hex()}'))",
+           "INSERT INTO zone_touch_outcome(operation_id,zone_number,toucher_pid,boot_time,touched_at,"
+           f"group_size,epic_value,alignment_delta,created_at) VALUES({parent},77,{pids[0]},"
+           f"{start},{start},{group},100,0,{stamp})"]
+    child = None
+    for index, (pid, side, award) in enumerate(zip(pids, (1, 2, 4), awards)):
+        digest = hashlib.sha256(op + struct.pack("<IQ", 0x5a544132, pid)).digest()[:16]
+        child = f"UNHEX('{digest.hex()}')"
+        sql.append("INSERT INTO zone_touch_outcome_participant(operation_id,participant_index,pid,"
+                   f"epic_value,racewar,level) VALUES({parent},{index},{pid},100,{side},50)")
+        sql.append("INSERT INTO epic_ledger(operation_id,pid,delta,balance_after,epic_revision,"
+                   f"reason_type,reason_id,source_site,created_at,racewar,level) VALUES({child},"
+                   f"{pid},{award},{award},1,23,77,1,{stamp},{side},50)")
+    # Separate PvP reward must affect the all-source aggregate, not the paired stones.
+    sql.append("INSERT INTO epic_ledger(operation_id,pid,delta,balance_after,epic_revision,"
+               f"reason_type,reason_id,source_site,created_at,racewar,level) VALUES(UNHEX(MD5('pvp-extra')),"
+               f"9600,90,90,1,2,0,1,{stamp},2,50)")
+    mysql("; ".join(sql))
+    env = {job.ENV + name: os.environ["DB_" + name] for name in ("HOST", "PORT", "USER")}
+    env.update({job.ENV + "DATABASE": os.environ["DB_NAME"],
+                job.ENV + "PASSWORD": os.environ["DB_PASSWD"]})
+    with patch.dict(os.environ, env):
+        rows = read_snapshot(start, start + H)
+        report = zone_summary(row[1:] for row in rows if row[0] == "zone")
+        assert report["known_nominal_good"] == report["known_nominal_evil"] == "400", report
+        assert report["known_nominal_other"] == "400", report
+        assert report["paired_committed_good"] == 150 and report["paired_committed_evil"] == 400, report
+        aggregate = actual_epics(row[1:] for row in rows if row[0] == "epic")
+        assert aggregate["committed_earned_excluding_bottles"] == {"good": 150, "evil": 490}, aggregate
+        mysql(f"UPDATE epic_ledger SET delta=71 WHERE operation_id={child}")
+        rows = read_snapshot(start, start + H)
+        report = zone_summary(row[1:] for row in rows if row[0] == "zone")
+        assert report["unmatched_awards"] == 1 and report["observed_nominal_evil_pct"] is None, report
+    print("paired stone report MariaDB journey passed")
 
 
 if __name__ == "__main__":

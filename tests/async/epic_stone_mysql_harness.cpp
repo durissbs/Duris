@@ -125,6 +125,8 @@ void verify_awards(const zone_touch_payload &payload, const critical_command &co
 		   const zone_touch_result &result)
 {
 	assert(result.stone_uid == payload.stone_uid && result.group_size == payload.group_size);
+	assert(result.configured_epic_base == payload.configured_epic_base);
+	assert(result.configured_group_size == payload.configured_group_size);
 	for (size_t i = 0; i < payload.group_size; ++i)
 	{
 		const auto pid = std::to_string(payload.participant_pids[i]);
@@ -197,6 +199,8 @@ void success_and_replay(uint32_t base, unsigned int count, bool record_zone = tr
 			bool prepared = false)
 {
 	auto payload = fixture(base, count, record_zone);
+	payload.configured_epic_base = 250;
+	payload.configured_group_size = 8;
 	payload.prepared_delivery = prepared;
 	if (prepared)
 		for (size_t i = 0; i < count; ++i)
@@ -230,6 +234,7 @@ void success_and_replay(uint32_t base, unsigned int count, bool record_zone = tr
 	// A fresh command for a surviving object must recover the ORIGINAL awards.
 	auto altered = payload;
 	altered.awards[0].amount += 99;
+	altered.configured_epic_base += 1000;
 	const auto ledger_count = scalar("SELECT COUNT(*) FROM epic_ledger");
 	auto retouch = make_command(altered);
 	duplicate = critical_command_repository_apply(db, retouch);

@@ -865,23 +865,17 @@ void epic_stone_absorb(P_obj obj)
 	if (!obj_list)
 		return;
 
-	for (P_obj tobj = obj_list; tobj; tobj = tobj->next_content)
+	for (P_obj tobj = obj_list, next = nullptr; tobj; tobj = next)
 	{
+		next = tobj->next_content;
 		if (tobj == obj)
 			continue;
 
-		/* if the other object is smaller epic stone, absorb it */
-		if (OBJ_VNUM(tobj) <= OBJ_VNUM(obj) &&
-		    obj_index[tobj->R_num].func.obj == epic_stone)
-		{
+		// Absorb smaller stones and level potions once, while the object is live.
+		if ((OBJ_VNUM(tobj) <= OBJ_VNUM(obj) &&
+		     obj_index[tobj->R_num].func.obj == epic_stone) ||
+		    tobj->affected[0].location == APPLY_LEVEL)
 			extract_obj(tobj);
-		}
-
-		/* if there is a level potion on the ground, absorb it */
-		if (tobj->affected[0].location == APPLY_LEVEL)
-		{
-			extract_obj(tobj);
-		}
 	}
 }
 
@@ -1274,8 +1268,17 @@ int epic_stone(P_obj obj, P_char ch, int cmd, char *arg)
 					!zone_table[real_zone0(zone_number)].reset_mode;
 		touch.stone_uid = obj->obj_uid;
 		touch.stone_level = obj->value[3];
+		// Analytics only: snapshot the configured reward before all modifiers.
+		if (get_property("racewar.stoneValues.writeV5", 0) && obj->value[0] > 0 &&
+		    obj->value[1] > 0)
+		{
+			touch.configured_epic_base = obj->value[0];
+			touch.configured_group_size = obj->value[1];
+		}
 		const auto *divine = divine_boon_runtime_state();
-		touch.prepared_delivery = divine && divine->mode == divine_boon_mode::divine;
+		// All new awards use the existing checkpointed recipient delivery path.
+		// Reward calculation still depends on the original Divine mode.
+		touch.prepared_delivery = true;
 		const double precise_base = divine && divine->mode == divine_boon_mode::divine ?
 						    epic_stone_payout_precise(obj, ch) :
 						    epic_value;

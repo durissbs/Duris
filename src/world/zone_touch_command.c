@@ -54,6 +54,10 @@ bool valid(const zone_touch_payload &payload)
 	      payload.alignment_delta >= -1 && payload.alignment_delta <= 1 &&
 	      payload.reset_requested <= 1 && payload.record_zone <= 1))
 		return false;
+	if (payload.configured_epic_base < 0 || payload.configured_group_size < 0 ||
+	    ((payload.configured_epic_base == 0) != (payload.configured_group_size == 0)) ||
+	    (payload.configured_epic_base && !payload.stone_uid))
+		return false;
 	if (payload.stone_uid)
 	{
 		for (size_t index = 0; index < payload.awards.size(); ++index)
@@ -102,15 +106,19 @@ bool zone_touch_command_build(critical_command *command, critical_operation_id o
 {
 	if (!command || !valid(payload))
 		return false;
+	uint16_t version = 1;
+	if (payload.configured_epic_base)
+		version = ZONE_TOUCH_BASE_PAYOUT_VERSION;
+	else if (payload.stone_uid && payload.artifact_intents)
+		version = 4;
+	else if (payload.stone_uid && payload.prepared_delivery)
+		version = 3;
+	else if (payload.stone_uid)
+		version = ZONE_TOUCH_PAYLOAD_VERSION;
 	*command = { .schema_version = CRITICAL_COMMAND_SCHEMA_VERSION,
 		     .operation_id = operation_id,
 		     .type = critical_command_type::zone,
-		     .payload_version = static_cast<uint16_t>(
-			     payload.stone_uid ?
-				     (payload.artifact_intents	? 4 :
-				      payload.prepared_delivery ? 3 :
-								  ZONE_TOUCH_PAYLOAD_VERSION) :
-				     1),
+		     .payload_version = version,
 		     .source_site = critical_source_site::zone_event,
 		     .deadline_class = critical_deadline_class::interactive,
 		     .accepted_at_usec = 0,
@@ -150,6 +158,17 @@ bool zone_touch_command_build(critical_command *command, critical_operation_id o
 		append_le<uint64_t>(&command->payload, payload.stone_uid);
 		append_le<int32_t>(&command->payload, payload.stone_level);
 		append_le<uint8_t>(&command->payload, payload.record_zone);
+		if (version == ZONE_TOUCH_BASE_PAYOUT_VERSION)
+		{
+			uint8_t flags = 0;
+			if (payload.prepared_delivery)
+				flags |= 1;
+			if (payload.artifact_intents)
+				flags |= 2;
+			append_le<uint8_t>(&command->payload, flags);
+			append_le<int32_t>(&command->payload, payload.configured_epic_base);
+			append_le<int32_t>(&command->payload, payload.configured_group_size);
+		}
 		for (size_t i = 0; i < payload.group_size; ++i)
 		{
 			append_le<int32_t>(&command->payload, payload.awards[i].amount);
@@ -185,8 +204,8 @@ bool zone_touch_command_build(critical_command *command, critical_operation_id o
 bool zone_touch_command_decode_payload(const critical_command &command, zone_touch_payload *payload)
 {
 	if (!payload || command.type != critical_command_type::zone ||
-	    (command.payload_version != 1 && command.payload_version != 2 &&
-	     command.payload_version != 3 && command.payload_version != 4))
+	    (command.payload_version < 1 ||
+	     command.payload_version > ZONE_TOUCH_BASE_PAYOUT_VERSION))
 		return false;
 	*payload = {};
 	const uint8_t *cursor = command.payload.data();
@@ -211,8 +230,25 @@ bool zone_touch_command_decode_payload(const critical_command &command, zone_tou
 		    !read_le(&cursor, end, &payload->stone_level) ||
 		    !read_le(&cursor, end, &payload->record_zone))
 			return false;
-		payload->prepared_delivery = command.payload_version >= 3;
-		payload->artifact_intents = command.payload_version >= 4;
+		if (command.payload_version == ZONE_TOUCH_BASE_PAYOUT_VERSION)
+		{
+			uint8_t flags = 0;
+			if (!read_le(&cursor, end, &flags) || flags > 3 || flags == 2 ||
+			    !read_le(&cursor, end, &payload->configured_epic_base) ||
+			    !read_le(&cursor, end, &payload->configured_group_size))
+				return false;
+			if (payload->configured_epic_base <= 0)
+				return false;
+			if (payload->configured_group_size <= 0)
+				return false;
+			payload->prepared_delivery = flags & 1;
+			payload->artifact_intents = flags & 2;
+		}
+		else
+		{
+			payload->prepared_delivery = command.payload_version >= 3;
+			payload->artifact_intents = command.payload_version >= 4;
+		}
 		for (size_t i = 0; i < payload->group_size; ++i)
 		{
 			if (!read_le(&cursor, end, &payload->awards[i].amount) ||

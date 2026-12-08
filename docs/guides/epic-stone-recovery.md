@@ -75,3 +75,22 @@ delivery instead uses its recipient receipt sequence and saved watermark.
 These codec/runtime checks alone do not establish full process-kill/copyover or
 live-game recovery. SQL rollback
 and replay checks use synthetic data, not production data.
+
+## Phase 2 staged receipt rollout
+
+New game-originated stone rewards use the existing prepared recipient delivery
+and artifact-intent transaction even outside Divine mode; ordinary reward
+arithmetic is unchanged. This is prospective only: legacy unprepared claims
+remain subject to the loss limitations described above. Their delivery state
+cannot safely be reconstructed by replaying all ledger credits.
+
+Version 5 adds analytics metadata. Its writer is disabled by default
+(`racewar.stoneValues.writeV5=0`); version 4 remains the normal write format
+until the operator explicitly enables it. First deploy a binary that reads
+versions 1–5, verify recovery and keep that binary as the rollback/recovery
+target. Only then set `racewar.stoneValues.writeV5=1` through the normal
+property configuration. Do not downgrade to a pre-v5 reader after any v5
+command or receipt exists, even if the writer is disabled again. Pending
+commands, child recipient receipts, surviving claimed stones and outbox
+replay all require the compatible reader. Never delete receipts to downgrade.
+No production property change is part of this PR.
