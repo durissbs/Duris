@@ -63,3 +63,38 @@ fixture, not a verified score after the source-policy changes.
 
 Do not mark Phase 2 complete or activate Phase 3 on this PR alone. No
 production schema, historical rows, or gameplay settings are changed.
+
+## Configured stone payout comparison
+
+New stone awards carry the configured epic value per intended group member
+and the configured intended group size in version 5 of the existing immutable
+zone command and committed receipt. The reward calculation, actual award
+amount, player ledger and legacy receipt readers remain unchanged. The
+nominal zone value is base times intended group size, a single amount per
+committed touch, allocated proportionally between eligible factions. It is
+not a second score category and is not an estimate of actual credited epics.
+
+Use a staff-authorized read-only account with SELECT on the relevant zone,
+receipt, epic ledger, season and session tables (do not grant raw receipt
+access to the public reporting account). With the same RACEWAR_SCORE_DB_
+environment convention, run:
+
+```sh
+python3 scripts/racewar_stone_values.py --start START --end END
+```
+
+The script exports only aggregate zone values and counts, not full receipts
+or account identities. Reason codes 1 and 23 are stone awards, 2, 3 and 22
+are PvP awards, and 9 is a transfer excluded from earned totals. Actual epic
+totals include all earned sources, including stones outside recorded zones;
+they are not a per-touch reconciliation. The nominal measure uses recorded
+zone touches only. It has no independent collection-health attestation and
+does not qualify or drive assistance. Old receipts and unknown configurations
+remain unknown; no historical base payout is guessed. A window with missing
+metadata or attribution withholds the nominal comparison percentage, while
+showing known subtotals. The existing hourly scorer is unchanged.
+
+The next steps are to validate a full observation window of new receipts,
+compare normalized versus actual progression, and implement durable cargo/XP
+coverage and complete session identity/closure. No migration, gameplay
+modifier, or production change is included in this follow-up.

@@ -109,9 +109,12 @@ bool zone_touch_command_build(critical_command *command, critical_operation_id o
 	uint16_t version = 1;
 	if (payload.configured_epic_base)
 		version = ZONE_TOUCH_BASE_PAYOUT_VERSION;
+	else if (payload.stone_uid && payload.artifact_intents)
+		version = 4;
+	else if (payload.stone_uid && payload.prepared_delivery)
+		version = 3;
 	else if (payload.stone_uid)
-		version = payload.artifact_intents ? 4 :
-			  payload.prepared_delivery ? 3 : ZONE_TOUCH_PAYLOAD_VERSION;
+		version = ZONE_TOUCH_PAYLOAD_VERSION;
 	*command = { .schema_version = CRITICAL_COMMAND_SCHEMA_VERSION,
 		     .operation_id = operation_id,
 		     .type = critical_command_type::zone,
@@ -157,8 +160,11 @@ bool zone_touch_command_build(critical_command *command, critical_operation_id o
 		append_le<uint8_t>(&command->payload, payload.record_zone);
 		if (version == ZONE_TOUCH_BASE_PAYOUT_VERSION)
 		{
-			const uint8_t flags = (payload.prepared_delivery ? 1 : 0) |
-					      (payload.artifact_intents ? 2 : 0);
+			uint8_t flags = 0;
+			if (payload.prepared_delivery)
+				flags |= 1;
+			if (payload.artifact_intents)
+				flags |= 2;
 			append_le<uint8_t>(&command->payload, flags);
 			append_le<int32_t>(&command->payload, payload.configured_epic_base);
 			append_le<int32_t>(&command->payload, payload.configured_group_size);
