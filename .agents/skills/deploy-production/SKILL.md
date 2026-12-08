@@ -4,7 +4,7 @@ description: >-
   Deploy native Duris production from master while keeping players online during
   preparation and the full clean build. Apply migrations online whenever safe;
   stop writers only when live evidence proves it is absolutely necessary. Reboot
-  as Veridian with a full 180-second countdown, finish player feedback, verify
+  as Veridian with a full 30-minute countdown, finish player feedback, verify
   the running game, and commit/push the deployment's content and feedback changes.
 ---
 
@@ -174,8 +174,8 @@ launcher's target until required migrations have passed.
 
 ## 4. Apply migrations, install, and restart with the shortest necessary interruption
 
-With the full build ready, apply **every pending migration**, in manifest order,
-using `python3 scripts/migration_runner.py run`. Export `.env`
+Apply **every pending migration**, in manifest order, using
+`python3 scripts/migration_runner.py run`. Export `.env`
 (`set -a; source .env; set +a`) and supply
 `--confirm-production-target "$DB_HOST/$DB_NAME"` and
 `--production-backup /absolute/path/to/database.sql.gz`. Refresh an expired backup
@@ -185,27 +185,51 @@ never invent an exception or bypass the runner's quiescence guard. Finish with
 running and resolve the failure; the evidence requirement in step 2 still applies.
 
 Use the offline procedure below only after satisfying that requirement. Otherwise,
-keep services running through migration and installation, then use the normal
-scheduled reboot below.
+keep services running and use the normal reboot below, in this order:
+
+1. With the full build ready and the migrations prepared in step 2, start the
+   [normal reboot countdown](#normal-reboot-as-veridian-no-offline-migration).
+2. When about 10 minutes remain, apply the online migrations, verify compatibility,
+   and perform the [atomic installation](#atomic-installation). The old binary keeps
+   writing for the whole countdown, so migrating at the start would leave it running
+   against the new schema for 30 minutes. If it crashed during that time, the launcher
+   would restart straight into the new `dms` with no warning.
+3. If migration, verification or installation fails, or is not complete and verified
+   1 minute before the deadline, cancel the countdown with `shutdown` as Veridian,
+   tell players with `echoa` that the restart is postponed, and leave the old game
+   running. Never let the reboot fire with migrations applied and the new binary
+   uninstalled: the launcher refuses to boot the old binary on the new schema.
 
 ### Player countdown for every cutover
 
 Always use the game's timed reboot/shutdown when it can safely perform the required
-cutover. The offline path must meet the same three-minute player warning requirement.
-Check `time` before scheduling and do not replace another operator's countdown.
-Keep Veridian in play and connected: manual timers cancel if their issuer leaves
-play, disconnects, or loses permission. Observe the warnings, using `time` for
-status rather than resending `shutdown`.
+cutover. The offline path must meet the same 30-minute player warning requirement.
+Check `time` before scheduling and do not replace another operator's countdown. A
+pending *auto* reboot is not an operator's countdown: a timed `shutdown reboot`
+replaces it. Treat the reboot as scheduled only after the game broadcasts
+`*** Scheduled REBOOT in 30 minutes ***`.
+
+Keep Veridian in play and connected: manual timers cancel for every player if their
+issuer leaves play, disconnects, or loses permission. Hold the game connection in a
+persistent process that outlives individual tool calls and command timeouts (for
+example a `tmux` session or a background `expect` script with a keepalive), not in
+one foreground command. Observe the warnings, using `time` for status rather than
+resending `shutdown`.
+
+If the countdown is cancelled by accident, such as a dropped connection, reconnect
+and reschedule for the **original deadline**, rounded up to whole minutes and at
+least 5 minutes away. Do not restart a fresh 30 minutes. Tell players the new time.
 
 If the native timer cannot safely perform this cutover, explain the concrete reason
-and use repeated `echoa` broadcasts. Announce 180 seconds, then the actual remaining
-time at 120, 60, 45, 30, 15, 10, and 5 seconds, followed by a maintenance-begins-now
-message before stopping. Use one recorded deadline; wait the full 180 seconds and
-do not send stale countdown values after a delay. Keep the session responsive and
+and use repeated `echoa` broadcasts. Announce 30 minutes, then the actual remaining
+time at 20, 15, 10, 5, 3, 2, and 1 minutes and 30, 15, 10, and 5 seconds, followed by
+a maintenance-begins-now message before stopping. Use one recorded deadline; wait
+the full 30 minutes and do not send stale countdown values after a delay. Keep the session responsive and
 capture the returned broadcasts. One announcement followed by a silent wait is
 never sufficient. If a native timer's warning updates fail, supply these broadcasts
 for the remaining interval after checking its deadline. If the schedule is cancelled
-or delayed, tell players and establish a new announced deadline before stopping.
+or delayed, tell players and announce a new deadline before stopping, following the
+accidental-cancellation rule above.
 
 ### Offline migration only when proven unavoidable
 
@@ -218,7 +242,7 @@ SIGTERM to the launcher (`KillMode=mixed`) and allows the child enough time to d
 
 Log in as Veridian using the account/menu guidance below and follow
 [the countdown requirement](#player-countdown-for-every-cutover). Prefer a timed
-`shutdown ok 3 Veridian has new code incoming, brace for impact!` only when an established
+`shutdown ok 30 Veridian has new code incoming, brace for impact!` only when an established
 launcher/service handoff prevents automatic restart until migration and installation
 finish. Inspect the actual launcher: the current `cycle_mud.sh` restarts even after
 child exit 0, so `shutdown ok` alone does not hold writers down. Its ten-second sleep
@@ -229,7 +253,7 @@ When that safe timed handoff is unavailable, explain this limitation and use the
 repeated-broadcast fallback, starting with:
 
 ```text
-echoa Maintenance begins in 180 seconds: Veridian has new code incoming, brace for impact!
+echoa Maintenance begins in 30 minutes: Veridian has new code incoming, brace for impact!
 ```
 
 Keep Veridian connected through all countdown updates. At the announced deadline,
@@ -261,8 +285,9 @@ to `.dms-backend`, and generate `lib/misc/event_names` with
 executable inode. Record the new hash and confirm the current process still
 uses its original executable when it is still running. For an offline migration,
 perform the prepared feedback cleanup before promptly restoring the recorded
-services; otherwise schedule the normal reboot below with cleanup coordinated at
-its restart boundary. Do not restart after a failed build.
+services. For the normal reboot, install inside the running countdown as ordered
+above, with cleanup coordinated at its restart boundary. Do not restart after a
+failed build.
 
 ### Retire processed feedback at the existing restart boundary
 
@@ -287,10 +312,10 @@ an existing staff shutdown; do not silently replace another operator's schedule.
 Issue exactly:
 
 ```text
-shutdown reboot 3 Veridian has new code incoming, brace for impact!
+shutdown reboot 30 Veridian has new code incoming, brace for impact!
 ```
 
-The numeric argument is **minutes**: `3` means the requested **180 seconds**.
+The numeric argument is **minutes**: `30` means the requested **30 minutes**.
 Confirm the game's countdown/message and follow
 [the countdown requirement](#player-countdown-for-every-cutover) until disconnect.
 

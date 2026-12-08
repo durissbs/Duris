@@ -92,6 +92,14 @@ for filename, signature in (
 ):
     harness += "\n" + extract_function(filename, signature) + "\n"
 
+# The auto reboot that the time command arms, with the uptime in hours supplied.
+harness += r'''
+static void time_command_autoreboot(P_char ch, int hours)
+{
+    const struct { int day, hour; } uptime = {0, hours};
+    const int autoreboot_threshold_hours = 65, autoreboot_delay_minutes = 60;
+''' + extract_function("actinf.c", "if ((uptime.day * 24 + uptime.hour) > autoreboot_threshold_hours)") + "\n}\n"
+
 harness += r'''
 int main()
 {
@@ -292,6 +300,30 @@ int main()
     assert(shutdownData.eShutdownType == TimedShutdownData::AUTOREBOOT_HOTBOOT);
     descriptor_list = &second; now += 301; fire(); fire();
     assert(_autoboot && _copyover && !wipe_calls && !active_ticks());
+    // A pending auto reboot never swallows a staff request: a timed reboot replaces it
+    // with its own warnings, and a plain shutdown cancels it.
+    reset(); command("shutdown autoreboot 60 scheduled automation"); output.clear();
+    command("shutdown reboot 30 " + reason);
+    assert(shutdownData.eShutdownType == TimedShutdownData::REBOOT &&
+           shutdownData.reboot_time == now + 1800 && active_ticks() == 1);
+    assert(output[&second.output].find("cancelled") != std::string::npos);
+    assert(output[&second.output].find("REBOOT in 30 minutes") != std::string::npos);
+    reset(); command("shutdown autoreboot 60"); command("shutdown");
+    assert(shutdownData.eShutdownType == TimedShutdownData::NONE && !active_ticks());
+    reset(); command("shutdown autoreboot 60"); command("shutdown hotboot 10 fixing bug");
+    assert(shutdownData.eShutdownType == TimedShutdownData::HOTBOOT &&
+           shutdownData.reboot_time == now + 600 && active_ticks() == 1);
+    // The time command arms an auto reboot only when nothing is scheduled.
+    reset(); time_command_autoreboot(&issuer, 65);
+    assert(shutdownData.eShutdownType == TimedShutdownData::NONE);
+    time_command_autoreboot(&issuer, 66);
+    assert(shutdownData.eShutdownType == TimedShutdownData::AUTOREBOOT &&
+           shutdownData.reboot_time == now + 3600 && active_ticks() == 1);
+    reset(); command("shutdown reboot 90 staff maintenance"); output.clear();
+    time_command_autoreboot(&issuer, 66);
+    assert(shutdownData.eShutdownType == TimedShutdownData::REBOOT &&
+           shutdownData.reboot_time == now + 5400 && active_ticks() == 1);
+    assert(output[&second.output].empty());
     reset(); command("shutdown pwipe confirm yes"); descriptor_list = &second;
     request_shutdown(2, "Launcher", "signal");
     assert(_reboot && !_pwipe && !wipe_calls && !active_ticks());
