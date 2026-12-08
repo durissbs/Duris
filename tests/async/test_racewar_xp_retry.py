@@ -33,6 +33,7 @@ static bool admit = false;
 static unsigned attempts = 0;
 static std::vector<std::string> accepted;
 static void logit(const char *, const char *, ...) {}
+static std::string sql_format(const char *, ...) __attribute__((format(printf, 1, 2)));
 static std::string sql_format(const char *format, ...) {
     char text[512];
     va_list args;
@@ -84,6 +85,7 @@ with tempfile.TemporaryDirectory() as directory:
     cpp = Path(directory) / "xp.cpp"
     binary = Path(directory) / "xp"
     cpp.write_text(harness)
-    subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror", str(cpp),
+    subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-Wformat=2",
+                    str(cpp),
                     "-o", str(binary)], check=True)
     subprocess.run([str(binary)], check=True)

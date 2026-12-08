@@ -1310,7 +1310,7 @@ void record_cargo_trade(int pid, int ship_id, bool sale, bool contraband, int co
 	    crates <= 0)
 		return;
 	// Faction and level come from the character's saved row when the write applies.
-	const char *query =
+	constexpr char query[] =
 		"INSERT INTO cargo_trade(pid,racewar,level,ship_id,action,goods,commodity,"
 		"port,crates,amount_copper,cost_basis_copper) SELECT %d,"
 		"COALESCE(MAX(racewar),0),COALESCE(MAX(level),0),%d,%d,%d,%d,%d,%d,%lld,%lld "

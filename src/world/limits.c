@@ -1359,7 +1359,7 @@ void flush_racewar_xp(bool include_current_hour)
 			const auto &[stamp, pid, racewar] = key;
 			if (!include_current_hour && stamp >= hour)
 				break;
-			const char *format = "%s(FROM_UNIXTIME(%lld),%d,%d,%u,%lld,%lld)";
+			constexpr char format[] = "%s(FROM_UNIXTIME(%lld),%d,%d,%u,%lld,%lld)";
 			const auto timestamp = static_cast<long long>(stamp);
 			const auto requested = static_cast<long long>(tally.requested);
 			const auto applied = static_cast<long long>(tally.applied);
