@@ -2903,6 +2903,9 @@ void game_loop(int port, int sslport)
 			      static_cast<unsigned int>(world_state_job));
 	}
 
+	// Halls rebuilt their fixtures and golems before the world was restored.
+	remove_restored_guildhall_copies();
+
 	// Materialize missing transports only after recovery (or its cold-boot
 	// fallback). Reconcile legacy duplicated generations before world ticks.
 	if (!mini_mode)

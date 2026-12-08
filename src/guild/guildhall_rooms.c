@@ -190,6 +190,8 @@ bool EntranceRoom::init()
 				   this->guild->get_name().c_str());
 		this->door->description = str_dup(buff);
 		this->door->value[0] = this->vnum;
+		// A guildhall built on water must stay at the surface, not sink out of reach.
+		SET_BIT(this->door->extra_flags, ITEM_FLOAT);
 		obj_to_room(this->door, real_room0(this->guildhall->outside_vnum));
 	}
 
@@ -563,7 +565,7 @@ bool EntranceRoom::deinit()
 
 	if (this->door)
 	{
-		obj_from_room(this->door);
+		extract_obj(this->door);
 		this->door = NULL;
 	}
 
@@ -593,7 +595,7 @@ bool InnRoom::deinit()
 
 	if (this->board)
 	{
-		obj_from_room(this->board);
+		extract_obj(this->board);
 		this->board = NULL;
 	}
 
@@ -609,7 +611,7 @@ bool HeartstoneRoom::deinit()
 	// deinit heartstone obj
 	if (this->heartstone)
 	{
-		obj_from_room(this->heartstone);
+		extract_obj(this->heartstone);
 		this->heartstone = NULL;
 	}
 
@@ -633,7 +635,7 @@ bool WindowRoom::deinit()
 	// deinit window obj
 	if (this->window)
 	{
-		obj_from_room(this->window);
+		extract_obj(this->window);
 		this->window = NULL;
 	}
 
@@ -649,7 +651,7 @@ bool HealRoom::deinit()
 	// deinit fountain obj
 	if (this->fountain)
 	{
-		obj_from_room(this->fountain);
+		extract_obj(this->fountain);
 		this->fountain = NULL;
 	}
 
@@ -665,7 +667,7 @@ bool BankRoom::deinit()
 	// deinit counter obj
 	if (this->counter)
 	{
-		obj_from_room(this->counter);
+		extract_obj(this->counter);
 		this->counter = NULL;
 	}
 
@@ -679,7 +681,7 @@ bool TownPortalRoom::deinit()
 	// deinit portal obj
 	if (this->portal)
 	{
-		obj_from_room(this->portal);
+		extract_obj(this->portal);
 		this->portal = NULL;
 	}
 
@@ -693,7 +695,7 @@ bool LibraryRoom::deinit()
 	// deinit tome obj
 	if (this->tome)
 	{
-		obj_from_room(this->tome);
+		extract_obj(this->tome);
 		this->tome = NULL;
 	}
 
@@ -707,7 +709,7 @@ bool CargoRoom::deinit()
 	// deinit board obj
 	if (this->board)
 	{
-		obj_from_room(this->board);
+		extract_obj(this->board);
 		this->board = NULL;
 	}
 

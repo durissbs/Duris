@@ -1109,6 +1109,9 @@ bool epic_skill_refund_value(P_char ch, int skl, int *points, int *coins);
 /* ferryact.c */
 bool is_ferry_object(P_obj);
 void ferry_forget_object(P_obj);
+void guildhall_forget_object(P_obj);
+void guildhall_forget_char(P_char);
+void remove_restored_guildhall_copies();
 
 /* fight.c */
 bool rapier_dirk(P_char, P_char);

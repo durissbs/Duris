@@ -252,6 +252,9 @@ HARNESS_STUB bool artifact_reconcile_player_owner(P_obj)
 	return false;
 }
 HARNESS_STUB void artifact_object_extracted(P_obj, bool) {}
+HARNESS_STUB void guildhall_forget_object(P_obj) {}
+HARNESS_STUB void guildhall_forget_char(P_char) {}
+HARNESS_STUB void remove_restored_guildhall_copies() {}
 
 HARNESS_STUB void logit(const char *, const char *, ...) {}
 HARNESS_STUB bool sql_async_booting(void)
