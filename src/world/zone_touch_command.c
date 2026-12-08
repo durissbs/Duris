@@ -237,7 +237,9 @@ bool zone_touch_command_decode_payload(const critical_command &command, zone_tou
 			    !read_le(&cursor, end, &payload->configured_epic_base) ||
 			    !read_le(&cursor, end, &payload->configured_group_size))
 				return false;
-			if (payload->configured_epic_base <= 0 || payload->configured_group_size <= 0)
+			if (payload->configured_epic_base <= 0)
+				return false;
+			if (payload->configured_group_size <= 0)
 				return false;
 			payload->prepared_delivery = flags & 1;
 			payload->artifact_intents = flags & 2;
