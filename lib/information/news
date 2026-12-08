@@ -6,8 +6,16 @@
 &+W======================================================================&n
 &+WUpdated: December 8, 2026&n
 
-Welcome back! Shadowstep now really gets you out of a fight.
+Welcome back! Guildhalls built on water no longer sink.
 Newest first. The full archive is on the website.
+
+&+R12/08/26&n &+L-&n &+YGuildhalls stay afloat&n
+&+W----------------------------------------------------------------------&n
+
+&+CGuildhalls&n
+&+Y-&n A guildhall built on water no longer sinks out of reach when the
+  game restarts or the hall is upgraded. Halls that already sank are
+  back on the surface where they were built.
 
 &+R12/08/26&n &+L-&n &+YShadows, mirrors and fair fights&n
 &+W----------------------------------------------------------------------&n
