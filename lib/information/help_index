@@ -27423,7 +27423,9 @@ Sets granting the same spell do not stack that spell. Ordinary casts
 retain their own durations when a set is equipped or removed.
 
 Sets match their source zone ID, even when two zones have the same
-visible name. Changing an item's visible name does not change its
+visible name. The exception is Ceothia: tagged pieces from its three
+zones (808, 811 and 814) count as one set, with Barkskin at two pieces
+and Stoneskin at six. Changing an item's visible name does not change its
 recorded origin. Older gear with an unambiguous source gains that
 identity through normal use and saving. Indistinguishable older tags,
 including Ceothia, Underworld, Braddistock and Misty Vale, retain their
@@ -30011,3 +30013,51 @@ passive Calming innate is described by 'innate info calming'.
 Epic Cost List
 Read 'help epic skill cost' for training fees and 'help epic skill list'
 for the epic skills.
+#
+Warrior Specializations Warrior Specs
+Warriors can specialize as a Swordsman, Guardian or Swashbuckler.
+Type 'specialize' to see the specializations open to you, and
+'specialize list' for every race and specialization definition.
+Read 'help swordsman', 'help guardian', 'help swashbuckler' and
+'help specialization' for the rules.
+#
+Quest Share Quest Sharing
+Syntax: quest share <player>
+The adventurer who bought a bartender quest can share it with up to four
+companions. Each companion must consent to you, be within six levels of
+the quest's level, have a quest allowance left, not be on another task
+and not have completed that quest already. Sharing adds no fee; everyone
+earns their own reward. Read 'help quests' and 'help bartender'.
+#
+Ship Sizes Ship Hulls Sloop Yacht
+Hulls sold at the major docks, smallest first (cost, minimum level,
+cargo crates / contraband crates):
+  Sloop        100 platinum   any level    1 / 0
+  Yacht        300 platinum   any level    3 / 0
+  Clipper     1500 platinum   level 20    10 / 1
+  Ketch       2500 platinum   level 25    20 / 3
+  Caravel     4000 platinum   level 30    35 / 6
+  Carrack     8000 platinum   level 35    50 / 9
+  Galleon    12000 platinum   level 40    70 / 12
+Warships carry no cargo: Corvette (9000 platinum, level 31), Destroyer
+(15000, level 36), Frigate (22000, level 41) and Cruiser (36000,
+level 46). Use 'list' at a dock for current prices, weapon slots and
+armor. Read 'help ship list' and 'help ship_basic'.
+#
+Epic Zones
+Syntax: epic zones
+Lists the zones that hold an epic stone, with each zone's alignment.
+Zones marked * have already been completed since the last reboot.
+Read 'help epics' and 'help epic trophy'.
+#
+Magespray
+Magespray is a random-equipment proc that casts Color Spray.
+Read 'help color spray' for the spell.
+#
+Eladrin
+Eladrin is a race for the Theurgist class only. Type 'innate' to see
+your racial innates. Read 'help theurgist' and 'help races'.
+#
+Blackguard Skills Anti-Paladin Warrior
+A Blackguard is an Anti-Paladin/Warrior multiclass. Read 'help blackguard',
+'help anti-paladin skills' and 'help warrior skills'.

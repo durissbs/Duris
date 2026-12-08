@@ -4,10 +4,47 @@
 &+R                   PWIPE HAPPENED &+YOCT 28TH 1800 UTC!&n
 &+G                     A NEW SEASON OF BLOOD BEGINS&n
 &+W======================================================================&n
-&+WUpdated: December 4, 2026&n
+&+WUpdated: December 8, 2026&n
 
-Welcome back! Divine Boons now truly double your experience.
+Welcome back! Shadowstep now really gets you out of a fight.
 Newest first. The full archive is on the website.
+
+&+R12/08/26&n &+L-&n &+YShadows, mirrors and fair fights&n
+&+W----------------------------------------------------------------------&n
+
+&+CThieves and illusions&n
+&+Y-&n A successful &+C'shadowstep'&n now drops every creature fighting you,
+  not just the one you were attacking, before you vanish into hiding.
+  Bleeding from Sneaky Strike no longer reveals you while shadowstepped.
+&+Y-&n Detect Illusion now marks reflections and mirror or projected images
+  as illusions when you look around, scan, or see them only as
+  silhouettes by infravision. Detect Subversion, and Ophidian Eyes for
+  Dragon Hunters and Dragon Priests, do the same.
+&+Y-&n Illusionist reflections now join your group automatically, like
+  other pets, so group spells reach them.
+
+&+CEquipment&n
+&+Y-&n Only one &+Mbracer of the whirlwinds&n can be worn at a time, even with
+  four wrists. All your bracers share one &+Y300-second&n recharge, which
+  keeps counting while you are logged off.
+&+Y-&n &+MCeothia&n named gear from all three Ceothia zones now counts as one
+  set: Barkskin at &+Y2&n pieces and Stoneskin at &+Y6&n.
+  &+C'help named equipment sets'&n
+
+&+CHardcore&n
+&+Y-&n Hardcore characters now deal &+Y9%&n more damage and take &+Y9%&n less,
+  as intended. A bug had applied the bonus twice, making it far larger.
+
+&+CRacewar and website&n
+&+Y-&n The &+C'racewar'&n comparison no longer counts redeemed epic bottles as
+  epics earned, since those epics were earned before.
+&+Y-&n Camping now removes you from the website's online list, as quitting
+  and renting already did.
+
+&+CHelp&n
+&+Y-&n New topics: &+C'help warrior specializations'&n, &+C'help quest share'&n,
+  &+C'help epic zones'&n, &+C'help ship sizes'&n (every hull's cost, level
+  and cargo), &+C'help eladrin'&n and &+C'help magespray'&n.
 
 &+R12/04/26&n &+L-&n &+YDouble the experience, for real&n
 &+W----------------------------------------------------------------------&n
