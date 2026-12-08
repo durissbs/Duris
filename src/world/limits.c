@@ -1347,8 +1347,9 @@ void flush_racewar_xp(bool include_current_hour)
 		auto first = xp_hour_tallies.begin();
 		if (!include_current_hour && std::get<0>(first->first) >= hour)
 			return;
-		std::string sql = "INSERT INTO xp_gain_hour(hour_start,pid,racewar,gains,requested_xp,"
-				  "applied_xp) VALUES";
+		std::string sql =
+			"INSERT INTO xp_gain_hour(hour_start,pid,racewar,gains,requested_xp,"
+			"applied_xp) VALUES";
 		const char *separator = "";
 		auto last = first;
 		for (size_t count = 0; last != xp_hour_tallies.end() && count < XP_BATCH_LIMIT;
@@ -1358,10 +1359,12 @@ void flush_racewar_xp(bool include_current_hour)
 			const auto &[stamp, pid, racewar] = key;
 			if (!include_current_hour && stamp >= hour)
 				break;
-			sql += sql_format("%s(FROM_UNIXTIME(%lld),%d,%d,%u,%lld,%lld)",
-					  separator, static_cast<long long>(stamp), pid, racewar,
-					  tally.gains, static_cast<long long>(tally.requested),
-					  static_cast<long long>(tally.applied));
+			const char *format = "%s(FROM_UNIXTIME(%lld),%d,%d,%u,%lld,%lld)";
+			const auto timestamp = static_cast<long long>(stamp);
+			const auto requested = static_cast<long long>(tally.requested);
+			const auto applied = static_cast<long long>(tally.applied);
+			sql += sql_format(format, separator, timestamp, pid, racewar, tally.gains,
+					  requested, applied);
 			separator = ",";
 		}
 		sql += " ON DUPLICATE KEY UPDATE gains=gains+VALUES(gains),"
