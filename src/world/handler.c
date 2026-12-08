@@ -3512,6 +3512,7 @@ void extract_obj(P_obj obj, int gone_for_good)
 	world_recovery_capture_forget_object(obj);
 	item_actions_source_leaving(obj);
 	ferry_forget_object(obj);
+	guildhall_forget_object(obj);
 
 	// remove from floor_drops if it was tracked
 	if (obj->obj_uid > 0 && (!IS_ARTIFACT(obj) || artifact_is_canonical(obj)))
@@ -4069,6 +4070,7 @@ void extract_char(P_char ch)
 		logit(LOG_EXIT, "No name in extract_char");
 		return;
 	}
+	guildhall_forget_char(ch);
 	const bool terminal_items_saved =
 		IS_PC(ch) && IS_SET(ch->runtime_flags, CHAR_RFLAG_TERMINAL_ITEMS_SAVED);
 #if defined(CTF_MUD) && (CTF_MUD == 1)

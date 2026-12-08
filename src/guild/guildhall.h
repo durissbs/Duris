@@ -179,6 +179,8 @@ struct GuildhallRoom
 	virtual bool init();
 	virtual bool deinit();
 	virtual bool can_upgrade() const { return (this->type == GH_ROOM_TYPE_GENERIC); }
+	// The fixture init() placed (door, board, heartstone...), if this room type has one.
+	virtual P_obj *placed_object() { return NULL; }
 
 	bool save();
 	bool valid();
@@ -238,6 +240,7 @@ struct EntranceRoom : public GuildhallRoom
 
 	bool init();
 	bool deinit();
+	P_obj *placed_object() override { return &this->door; }
 
 	bool golem_died(P_char golem);
 
@@ -258,6 +261,7 @@ struct InnRoom : public GuildhallRoom
 
 	bool init();
 	bool deinit();
+	P_obj *placed_object() override { return &this->board; }
 
 	InnRoom()
 		: GuildhallRoom(GH_ROOM_TEMPLATE_INN)
@@ -281,6 +285,7 @@ struct HeartstoneRoom : public GuildhallRoom
 {
 	bool init();
 	bool deinit();
+	P_obj *placed_object() override { return &this->heartstone; }
 
 	P_obj heartstone;
 
@@ -295,6 +300,7 @@ struct WindowRoom : public GuildhallRoom
 {
 	bool init();
 	bool deinit();
+	P_obj *placed_object() override { return &this->window; }
 
 	P_obj window;
 
@@ -309,6 +315,7 @@ struct HealRoom : public GuildhallRoom
 {
 	bool init();
 	bool deinit();
+	P_obj *placed_object() override { return &this->fountain; }
 
 	P_obj fountain;
 
@@ -323,6 +330,7 @@ struct BankRoom : public GuildhallRoom
 {
 	bool init();
 	bool deinit();
+	P_obj *placed_object() override { return &this->counter; }
 
 	P_obj counter;
 
@@ -337,6 +345,7 @@ struct TownPortalRoom : public GuildhallRoom
 {
 	bool init();
 	bool deinit();
+	P_obj *placed_object() override { return &this->portal; }
 
 	P_obj portal;
 
@@ -351,6 +360,7 @@ struct LibraryRoom : public GuildhallRoom
 {
 	bool init();
 	bool deinit();
+	P_obj *placed_object() override { return &this->tome; }
 
 	P_obj tome;
 
@@ -365,6 +375,7 @@ struct CargoRoom : public GuildhallRoom
 {
 	bool init();
 	bool deinit();
+	P_obj *placed_object() override { return &this->board; }
 
 	P_obj board;
 
@@ -383,6 +394,7 @@ struct WorkshopRoom : public GuildhallRoom
 {
 	bool init();
 	bool deinit();
+	P_obj *placed_object() override { return &this->prop; }
 
 	P_obj prop;
 	/* The description init() found on the room, restored by deinit() so a

@@ -16,11 +16,14 @@
 #include "world/specs.prototypes.h"
 #include "magic/spells.h"
 
+#include <unordered_set>
+
 // global variables
 
 extern P_room world;
 extern P_index obj_index;
 extern P_index mob_index;
+extern P_char character_list;
 
 vector<Guildhall *> Guildhall::guildhalls;
 
@@ -449,4 +452,96 @@ Guildhall *find_gh_from_vnum(int room)
 {
 	Guildhall *gh = Guildhall::find_by_vnum(room);
 	return gh;
+}
+
+// extract_obj() calls this, so a hall never keeps a pointer to a fixture that
+// was purged or otherwise destroyed under it.
+void guildhall_forget_object(P_obj obj)
+{
+	// Fixtures stand on a floor and cannot be picked up.
+	if (!OBJ_ROOM(obj) || IS_SET(obj->wear_flags, ITEM_TAKE))
+		return;
+	for (Guildhall *gh : Guildhall::guildhalls)
+		for (GuildhallRoom *room : gh->rooms)
+			if (P_obj *placed = room->placed_object(); placed && *placed == obj)
+				*placed = NULL;
+}
+
+// extract_char() calls this for the same reason: purging a golem does not kill
+// it, so golem_died() never runs.
+void guildhall_forget_char(P_char ch)
+{
+	if (!IS_GH_GOLEM(ch))
+		return;
+	for (Guildhall *gh : Guildhall::guildhalls)
+		if (gh->entrance_room)
+			for (P_char &golem : gh->entrance_room->golems)
+				if (golem == ch)
+					golem = NULL;
+}
+
+// Halls build their fixtures and golems before a copyover or a Redis world
+// restore puts back the world it saved, and that world holds the copies the
+// halls had last time: an old door, maybe sunk, a second heartstone, a second
+// set of golems. Remove every fixture or golem in a hall's rooms, or at its door,
+// that no hall tracks.
+void remove_restored_guildhall_copies()
+{
+	std::unordered_set<P_obj> placed;
+	std::unordered_set<int> fixture_vnums;
+	std::unordered_set<int> hall_rooms;
+	for (Guildhall *gh : Guildhall::guildhalls)
+	{
+		hall_rooms.insert(gh->outside_vnum);
+		for (GuildhallRoom *room : gh->rooms)
+		{
+			hall_rooms.insert(room->vnum);
+			if (P_obj *fixture = room->placed_object(); fixture && *fixture)
+			{
+				placed.insert(*fixture);
+				fixture_vnums.insert(OBJ_VNUM(*fixture));
+			}
+		}
+	}
+
+	int objects = 0, golems = 0;
+	for (int vnum : hall_rooms)
+	{
+		const int rnum = vnum > 0 ? real_room(vnum) : -1;
+		if (rnum < 0)
+			continue;
+
+		P_obj next_obj;
+		for (P_obj obj = world[rnum].contents; obj; obj = next_obj)
+		{
+			next_obj = obj->next_content;
+			if (!IS_SET(obj->wear_flags, ITEM_TAKE) &&
+			    fixture_vnums.count(OBJ_VNUM(obj)) && !placed.count(obj))
+			{
+				extract_obj(obj);
+				objects++;
+			}
+		}
+	}
+
+	// A restored golem may stand anywhere; its proc walks it home later.
+	std::unordered_set<P_char> tracked;
+	for (Guildhall *gh : Guildhall::guildhalls)
+		if (gh->entrance_room)
+			for (P_char golem : gh->entrance_room->golems)
+				tracked.insert(golem);
+	P_char next_ch;
+	for (P_char ch = character_list; ch; ch = next_ch)
+	{
+		next_ch = ch->next;
+		if (IS_GH_GOLEM(ch) && !tracked.count(ch))
+		{
+			extract_char(ch);
+			golems++;
+		}
+	}
+
+	if (objects || golems)
+		logit(LOG_GUILDHALLS, "Removed %d restored guildhall fixture copies and %d golems",
+		      objects, golems);
 }
