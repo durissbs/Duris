@@ -1310,11 +1310,16 @@ void record_cargo_trade(int pid, int ship_id, bool sale, bool contraband, int co
 	    crates <= 0)
 		return;
 	// Faction and level come from the character's saved row when the write applies.
-	(void)sql_queue(
+	constexpr char query[] =
 		"INSERT INTO cargo_trade(pid,racewar,level,ship_id,action,goods,commodity,"
 		"port,crates,amount_copper,cost_basis_copper) SELECT %d,"
 		"COALESCE(MAX(racewar),0),COALESCE(MAX(level),0),%d,%d,%d,%d,%d,%d,%lld,%lld "
-		"FROM player_data WHERE pid=%d",
-		pid, ship_id, sale ? 2 : 1, contraband ? 2 : 1, commodity, port, crates,
-		static_cast<long long>(amount), static_cast<long long>(cost_basis), pid);
+		"FROM player_data WHERE pid=%d";
+	const int action = sale ? 2 : 1;
+	const int goods = contraband ? 2 : 1;
+	const auto proceeds = static_cast<long long>(amount);
+	const auto basis = static_cast<long long>(cost_basis);
+	if (!sql_queue(query, pid, ship_id, action, goods, commodity, port, crates, proceeds, basis,
+		       pid))
+		logit(LOG_SHIP, "racewar_cargo: outcome=queue_rejected");
 }

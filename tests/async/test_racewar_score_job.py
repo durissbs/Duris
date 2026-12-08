@@ -12,6 +12,7 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -31,6 +32,49 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(touches, 3)
         self.assertEqual(credit[1], 2)  # min(1/4 + 1, 1) * 2
         self.assertEqual(credit[2], Fraction(3, 4) * 2 + 1)
+
+    def test_epic_bottles_are_not_earned(self):
+        with patch.object(job, "run_sql", return_value=[["1", "100", "10"]]) as query:
+            job.epics(0, H, True)
+            self.assertIn("e.reason_type IN (1,2,3,4,5,6,7,8,10,11,22,23)",
+                          query.call_args.args[0])
+            query.return_value = [["1", "0", "616C696365", "616C696365", "0"]]
+            job.population(0, H, True)
+            self.assertIn("e.reason_type IN (1,2,3,4,5,6,7,8,10,11,22,23)",
+                          query.call_args.args[0])
+
+    def test_account_hours_use_historical_identity_and_split_cross_faction(self):
+        rows = [
+            ("1", "10", "41", "41", "0"),
+            ("1", "10", "41", "41", "0"),  # another character, same account
+            ("2", "10", "41", "41", "0"),  # same hour, both factions
+            ("2", "11", "42", "NULL", "1"),  # first login within hour
+        ]
+        result = job.account_hour_credit(rows, True)
+        self.assertEqual((result.good, result.evil, result.samples, result.complete),
+                         (Fraction(1, 2), Fraction(3, 2), 2, True))
+        for ambiguous in (("1", "10", "NULL", "NULL", "0"),
+                          ("1", "10", "43", "41", "1"),
+                          ("1", "10", "41", "?", "1"),
+                          ("1", "10", "41", "41", "2")):
+            self.assertFalse(job.account_hour_credit(rows + [ambiguous], True).complete)
+
+    def test_read_only_export_preserves_exact_values_and_unknown_health(self):
+        from racewar_scoring import Domain
+        measures = {name: lambda start, end, full: Domain(Fraction(1, 3), 2, 10, True)
+                    for name in job.DOMAINS}
+        with patch.object(job, "season", return_value=(5, 0)), \
+                patch.object(job, "observation_start", return_value=0), \
+                patch.object(job, "MEASURES", measures):
+            row = job.export_window(0, H, H + job.LAG)
+            self.assertFalse(row["full_window"])
+            self.assertEqual(row["season_epoch"], 5)
+            self.assertEqual(row["domains"]["zones"]["good"], "1/3")
+            self.assertEqual(row["domains"]["zones"]["source_health"], "unknown")
+            with self.assertRaises(ValueError):
+                job.export_window(0, H, H)
+            with self.assertRaises(ValueError):
+                job.export_window(1, H, H + job.LAG)
 
 
 def mysql(statement: str) -> str:
@@ -73,7 +117,8 @@ def seed(now: int) -> None:
                    f"1,{stamp},{side},40)")
     sql.append(f"INSERT INTO epic_ledger(operation_id,pid,delta,balance_after,epic_revision,reason_type,"
                f"source_site,created_at,racewar,level) VALUES(UNHEX(MD5('bought')),8100,500,500,1,12,1,{stamp},2,40),"
-               f"(UNHEX(MD5('staff')),8101,500,500,1,1,1,{stamp},2,60)")
+               f"(UNHEX(MD5('staff')),8101,500,500,1,1,1,{stamp},2,60),"
+               f"(UNHEX(MD5('bottle')),8102,500,500,1,9,1,{stamp},2,40)")
     # Artifacts: two major artifacts on good players, one on evil, one on the ground.
     sql.append("INSERT INTO player_data(pid,name,racewar,level) VALUES(8200,'HolderA',1,50),(8201,'HolderB',1,50),"
                "(8202,'HolderC',2,50)")
@@ -93,6 +138,12 @@ def seed(now: int) -> None:
     for i, side in enumerate([1] * 6 + [2] * 4):
         sql.append(f"INSERT INTO xp_gain_hour(hour_start,pid,racewar,gains,requested_xp,applied_xp) "
                    f"VALUES(FROM_UNIXTIME({t // H * H}),{7000 + i},{side},1,100,90)")
+    # Every active fixture character has an immutable login identity.
+    for pid in (*range(1000, 1012), *range(2000, 2012), *range(3000, 3010),
+                *range(6000, 6010), *range(7000, 7010), *range(8000, 8010)):
+        sql.append(f"INSERT INTO session_audit_outcome(operation_id,pid,event_type,occurred_at,account_name,"
+                   f"is_staff,racewar,level) VALUES(UNHEX(MD5('login{pid}')),{pid},1,"
+                   f"FROM_UNIXTIME({t // H * H - 1}),'fixture{pid}',0,1,40)")
     mysql("; ".join(sql))
 
 

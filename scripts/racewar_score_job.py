@@ -36,7 +36,7 @@ Connection settings come only from the environment, as for login_stats_export.py
   RACEWAR_SCORE_DB_PASSWORD
 
 The account needs SELECT on the fact tables, season_reset_state, artifacts and a
-few player_data and account_characters columns, and SELECT and INSERT on
+few player_data columns, and SELECT and INSERT on
 racewar_score; see docs/operations/ADAPTIVE_RACEWAR_ANALYTICS.md.
 """
 
@@ -56,7 +56,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from racewar_scoring import DOMAINS, Domain, State, advance, calculate, target  # noqa: E402
 
 ENV = "RACEWAR_SCORE_DB_"
-POLICY_REVISION = 1
+POLICY_REVISION = 2
 HOUR = 3600
 DAY = 24 * HOUR
 WINDOW = 7 * DAY
@@ -66,8 +66,8 @@ FACTIONS = (1, 2)  # RACEWAR_GOOD, RACEWAR_EVIL
 STAFF_LEVEL = 57  # MINLVLIMMORTAL
 KILLER, VICTIM = 1, 3  # combat_participant_role
 SALE = 2  # cargo_trade.action
-# epic_reason_type values that are earned, not bought, refunded or adjusted by staff.
-EARNED_EPICS = "1,2,3,4,5,6,7,8,9,10,11,22,23"
+# Exclude reason 9 (bottle redemption): existing epics are transferred, not earned.
+EARNED_EPICS = "1,2,3,4,5,6,7,8,10,11,22,23"
 MAJOR_ARTIFACT, ON_PLAYER = 1, 3  # artifacts.type, artifacts.locType
 
 
@@ -96,7 +96,7 @@ def between(column: str, start: int, end: int) -> str:
 
 
 def eligible(alias: str) -> str:
-    return f"{alias}.racewar IN (1,2) AND {alias}.level < {STAFF_LEVEL}"
+    return f"{alias}.racewar IN (1,2) AND {alias}.level > 0 AND {alias}.level < {STAFF_LEVEL}"
 
 
 def share(good, evil, samples, complete) -> Domain:
@@ -177,14 +177,40 @@ def population(start: int, end: int, complete: bool) -> Domain:
         f"WHERE {between('e.created_at', start, end)} AND {eligible('e')} AND e.delta>0 "
         f"AND e.reason_type IN ({EARNED_EPICS})",
     ))
+    # Resolve ownership from immutable login observations, not today's character map.
+    # Facts here are already grouped by hour (including XP batches). If ownership
+    # changed during that hour, the original actor cannot be resolved safely.
+    def account_at(boundary):
+        return ("(SELECT COALESCE(NULLIF(HEX(LOWER(s.account_name)),''),'?') FROM session_audit_outcome s "
+                "WHERE s.pid=u.pid AND s.event_type=1 "
+                f"AND s.occurred_at < FROM_UNIXTIME({boundary}) "
+                "ORDER BY s.occurred_at DESC, s.operation_id DESC LIMIT 1)")
+
     rows = run_sql(
-        "SELECT a.racewar, COUNT(DISTINCT a.account, a.h), COUNT(DISTINCT a.account) FROM ("
-        "SELECT u.racewar, u.h, COALESCE((SELECT LOWER(MAX(c.account_name)) FROM account_characters c "
-        "WHERE c.pid=u.pid), CONCAT('pid:', u.pid)) account "
-        f"FROM ({sources}) u) a GROUP BY a.racewar")
-    active = {int(side): (int(hours), int(accounts)) for side, hours, accounts in rows}
-    return share(active.get(1, (0, 0))[0], active.get(2, (0, 0))[0],
-                 sum(accounts for _hours, accounts in active.values()), complete)
+        f"SELECT u.racewar, u.h, {account_at('(u.h+1)*3600')}, "
+        f"{account_at('u.h*3600')}, "
+        "(SELECT COUNT(DISTINCT COALESCE(NULLIF(HEX(LOWER(s.account_name)),''),'?')) "
+        "FROM session_audit_outcome s WHERE s.pid=u.pid AND s.event_type=1 "
+        "AND s.occurred_at >= FROM_UNIXTIME(u.h*3600) "
+        "AND s.occurred_at < FROM_UNIXTIME((u.h+1)*3600)) "
+        f"FROM ({sources}) u")
+    return account_hour_credit(rows, complete)
+
+
+def account_hour_credit(rows, complete: bool) -> Domain:
+    """Unknown or conflicting identity is a coverage gap, not a new account."""
+    hours = defaultdict(set)
+    for side, hour, account, previous, identities in rows:
+        if (account in ("", "NULL", "?") or int(identities) > 1 or
+                previous not in ("NULL", account)):
+            complete = False
+            continue
+        hours[(account, hour)].add(int(side))
+    credit = {side: Fraction(0) for side in FACTIONS}
+    for sides in hours.values():
+        for side in sides:
+            credit[side] += Fraction(1, len(sides))
+    return share(credit[1], credit[2], len({account for account, _ in hours}), complete)
 
 
 def naval_pvp(start: int, end: int, complete: bool) -> Domain:
@@ -304,11 +330,53 @@ def run(now: int) -> int:
     return len(rows)
 
 
+def export_window(start: int, end: int, now: int) -> dict:
+    """Read raw facts, not rounded stored scores; source health needs independent evidence."""
+    current = season()
+    begun = observation_start()
+    if current is None or begun is None:
+        raise ValueError("no active observation season")
+    epoch, season_start = current
+    if start % HOUR or end % HOUR:
+        raise ValueError("export bounds must be whole UTC hours (XP is hourly)")
+    if not max(begun, season_start) <= start < end <= now - LAG or end - start > WINDOW:
+        raise ValueError("window outside the active, settled observation period")
+    domains = {name: measure(start, end, True) for name, measure in MEASURES.items()}
+    if season() != current:
+        raise ValueError("season changed during export")
+    return {
+        "label": f"{epoch}:{start}:{end}",
+        "season_epoch": epoch,
+        "policy_revision": POLICY_REVISION,
+        "window_start": start,
+        "window_end": end,
+        "full_window": end - start == WINDOW,
+        "domains": {
+            name: {"good": str(d.good), "evil": str(d.evil), "samples": d.samples,
+                   "valid": d.complete and d.samples >= 10 and d.good + d.evil > 0,
+                   "source_health": "unknown", "health_evidence": ""}
+            for name, d in domains.items()
+        },
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--now", type=int, default=None, help="UNIX time to score up to (tests)")
+    parser.add_argument("--export-start", type=int, help="read-only replay start, UTC Unix seconds")
+    parser.add_argument("--export-end", type=int, help="read-only replay end, UTC Unix seconds")
     arguments = parser.parse_args()
-    run(arguments.now if arguments.now is not None else int(time.time()))
+    now = arguments.now if arguments.now is not None else int(time.time())
+    if arguments.export_start is not None or arguments.export_end is not None:
+        if arguments.export_start is None or arguments.export_end is None:
+            parser.error("both export bounds are required")
+        try:
+            print(json.dumps(export_window(arguments.export_start, arguments.export_end, now),
+                             sort_keys=True))
+        except ValueError as error:
+            parser.error(str(error))
+        return
+    run(now)
 
 
 if __name__ == "__main__":

@@ -991,13 +991,18 @@ int sell_cargo_slot(P_char ch, P_ship ship, int slot, int rroom, int already_pai
 		cost = cost * 0.6;
 	if (already_paid > INT_MAX - cost)
 		return 0;
-	int payout;
-	if (!check_nexus_bonus_preview(ch, already_paid + cost, NEXUS_BONUS_CARGO, &payout))
+	int payout, prior_payout = 0;
+	if (!check_nexus_bonus_preview(ch, already_paid + cost, NEXUS_BONUS_CARGO, &payout) ||
+	    (already_paid > 0 &&
+	     !check_nexus_bonus_preview(ch, already_paid, NEXUS_BONUS_CARGO, &prior_payout)))
 		return 0;
+	// Match the final aggregate wallet credit, including its Nexus premium and rounding.
+	const int64_t proceeds = cost > 0 ? payout - prior_payout : 0;
+	const int64_t cost_basis = ship->slot[slot].val1;
 	if (!divine_trade_runtime_loss(ship, slot, crates))
 		return 0;
-	record_cargo_trade(GET_PID(ch), ship->db_id, true, false, type, rroom, crates, cost,
-			   ship->slot[slot].val1);
+	record_cargo_trade(GET_PID(ch), ship->db_id, true, false, type, rroom, crates, proceeds,
+			   cost_basis);
 	ship->slot[slot].clear();
 
 	if (IS_WARSHIP(ship))
@@ -1178,13 +1183,18 @@ int sell_contra_slot(P_char ch, P_ship ship, int slot, int rroom, int already_pa
 		cost = cost * 0.6;
 	if (already_paid > INT_MAX - cost)
 		return 0;
-	int payout;
-	if (!check_nexus_bonus_preview(ch, already_paid + cost, NEXUS_BONUS_CARGO, &payout))
+	int payout, prior_payout = 0;
+	if (!check_nexus_bonus_preview(ch, already_paid + cost, NEXUS_BONUS_CARGO, &payout) ||
+	    (already_paid > 0 &&
+	     !check_nexus_bonus_preview(ch, already_paid, NEXUS_BONUS_CARGO, &prior_payout)))
 		return 0;
+	// Match the final aggregate wallet credit, including its Nexus premium and rounding.
+	const int64_t proceeds = cost > 0 ? payout - prior_payout : 0;
+	const int64_t cost_basis = ship->slot[slot].val1;
 	if (!divine_trade_runtime_loss(ship, slot, crates))
 		return 0;
-	record_cargo_trade(GET_PID(ch), ship->db_id, true, true, type, rroom, crates, cost,
-			   ship->slot[slot].val1);
+	record_cargo_trade(GET_PID(ch), ship->db_id, true, true, type, rroom, crates, proceeds,
+			   cost_basis);
 	ship->slot[slot].clear();
 
 	if (IS_WARSHIP(ship))

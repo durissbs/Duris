@@ -101,7 +101,14 @@ void update_ship_status(P_ship) {}
 void queue_ship_save(P_ship value,const char *) {value->save_pending=true;}
 enum class divine_trade_goods {cargo,contraband};
 bool divine_trade_runtime_sale(P_char,P_ship,int,int,divine_trade_goods) {return false;}
-bool divine_trade_runtime_loss(P_ship,int,int) {return true;}
+bool divine_trade_runtime_loss(P_ship ship,int slot,int quantity) {
+ // A complete removal consumes the recorded basis before the caller clears the slot.
+ if (quantity > 0) {
+  assert(quantity==ship->slot[slot].val0);
+  ship->slot[slot].val1=0;
+ }
+ return true;
+}
 struct recorded_sale {bool sale,contraband; int crates; int64_t amount,cost_basis;};
 std::vector<recorded_sale> recorded;
 void record_cargo_trade(int pid,int ship_id,bool sale,bool contraband,int,int,int crates,int64_t amount,int64_t cost_basis)
@@ -137,6 +144,19 @@ int main() {
     assert(last.sale && last.contraband==(goods==SLOT_CONTRABAND) && last.crates==10 &&
            last.amount==ch.money && last.cost_basis==1000);
    }
+ // Per-slot receipts reconcile to the actual aggregate credited amount with Nexus.
+ for (int goods : {SLOT_CARGO,SLOT_CONTRABAND}) {
+  character trader;ship boat;zero_quotes=false;nexus_multiplier=1.1;
+  const auto count=recorded.size();
+  for(int i=0;i<2;++i) {
+   boat.slot[i].type=goods;boat.slot[i].index=i;boat.slot[i].val0=3;boat.slot[i].val1=100;
+  }
+  if(goods==SLOT_CARGO)sell_cargo(&trader,&boat,-1);
+  else sell_contra(&trader,&boat,-1);
+  assert(recorded.size()==count+2);
+  assert(recorded[count].amount+recorded[count+1].amount==trader.money);
+  nexus_multiplier=1;
+ }
  // Batch overflow must retain the unpayable slot and pay the accepted slot.
  for(int goods : {SLOT_CARGO,SLOT_CONTRABAND}) {
   character trader;ship boat;zero_quotes=false;overflow_quotes=true;

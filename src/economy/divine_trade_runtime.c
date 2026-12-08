@@ -75,6 +75,7 @@ struct trade_operation
 	book_dirty_index indexed_dirty;
 	std::string audit;
 	std::string receipt;
+	std::vector<int64_t> sale_proceeds;
 	critical_command command;
 	bool needs_reconcile = false, verified = false;
 	std::shared_ptr<trade_recovery> recovery;
@@ -447,20 +448,32 @@ catch (const std::bad_alloc &)
 	logit(LOG_SHIP, "Divine trade reconciliation deferred: memory unavailable");
 }
 
-// Racewar analytics: record a settled divine trade as the ordinary trades are recorded,
-// one row per slot. A sale's payment covers all its slots, so it is split by crates.
-static void record_divine_cargo_trade(const divine_trade_payload &p)
+// The exact proceeds were captured alongside the player's receipt on admission.
+// Never allocate a multi-commodity payment in proportion to crate counts.
+static void record_divine_cargo_trade(const trade_operation &trade)
 {
+	const auto &p = trade.after;
 	if (p.market_after.empty() || p.slots_before.size() != p.slots_after.size())
 		return;
 	const bool sale = p.action == divine_trade_action::sale;
 	const bool contraband = p.market_after.front().goods == divine_trade_goods::contraband;
 	const int port = p.market_after.front().port;
-	int64_t sold_crates = 0;
-	for (const auto &before : p.slots_before)
-		sold_crates += std::max(0, before.values[0]);
-	int64_t unpaid = p.payment;
-	int64_t uncounted = sold_crates;
+	if (sale && trade.sale_proceeds.size() != p.slots_before.size())
+	{
+		logit(LOG_SHIP, "racewar_cargo: outcome=missing_sale_proceeds");
+		return;
+	}
+	if (sale)
+	{
+		int64_t sum = 0;
+		for (const auto proceeds : trade.sale_proceeds)
+			sum += proceeds;
+		if (sum != p.payment)
+		{
+			logit(LOG_SHIP, "racewar_cargo: outcome=receipt_mismatch");
+			return;
+		}
+	}
 	for (size_t index = 0; index < p.slots_after.size(); ++index)
 	{
 		const auto &before = p.slots_before[index];
@@ -474,12 +487,9 @@ static void record_divine_cargo_trade(const divine_trade_payload &p)
 					   port, loaded, -p.payment, 0);
 			continue;
 		}
-		const int crates = std::max(0, before.values[0]);
-		const int64_t amount = uncounted > 0 ? unpaid * crates / uncounted : 0;
-		unpaid -= amount;
-		uncounted -= crates;
 		record_cargo_trade(p.pid, p.ship_id, true, contraband, before.item_index, port,
-				   crates, amount, before.values[1]);
+				   std::max(0, before.values[0]), trade.sale_proceeds[index],
+				   before.values[1]);
 	}
 }
 
@@ -589,7 +599,7 @@ void divine_trade_runtime_completions(const critical_completion *results, size_t
 				update_crew(ship);
 				update_ship_status(ship);
 			}
-			record_divine_cargo_trade(p);
+			record_divine_cargo_trade(*pending);
 			statuslog(56, "%s", pending->audit.c_str());
 			logit(LOG_SHIP, "%s", pending->audit.c_str());
 			if (ch && ch->only.pc->divine_trade_payment_pending)
@@ -927,6 +937,7 @@ try
 	double ordinary = 0, extra = 0;
 	std::string receipt;
 	int64_t receipt_total = 0;
+	std::vector<int64_t> sale_proceeds;
 	uint64_t cargo_count = 0;
 	for (int slot = 0; slot < MAXSLOTS; ++slot)
 	{
@@ -981,6 +992,7 @@ try
 			return true;
 		const int64_t proceeds = static_cast<int64_t>(cumulative) - receipt_total;
 		receipt_total = static_cast<int64_t>(cumulative);
+		sale_proceeds.push_back(proceeds);
 		const int64_t profit = live.val1 > 0 ? (proceeds - live.val1) * 100 / live.val1 : 0;
 		char line[512];
 		snprintf(line, sizeof(line),
@@ -1059,6 +1071,7 @@ try
 	else
 	{
 		pending->receipt = std::move(receipt);
+		pending->sale_proceeds = std::move(sale_proceeds);
 		pending->trader_completed = trader_completed;
 		pending->nexus_bonus =
 			static_cast<int>(std::max(0.0, std::floor(normal) - std::floor(ordinary)));
