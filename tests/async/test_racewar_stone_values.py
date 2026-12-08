@@ -63,6 +63,11 @@ class StoneValues(unittest.TestCase):
         self.assertEqual(result["known_nominal_other"], "310/3")
         self.assertEqual(result["other_faction_only"], 1)
         self.assertEqual(result["observed_nominal_evil_pct"], 50)
+        old_other = rows(3, [(4, "NULL")], 100, 1)
+        old_other[0][4] = "04000000"
+        result = zone_summary(data + old_other)
+        self.assertEqual(result["other_faction_unpaired"], 1)
+        self.assertEqual(result["observed_nominal_evil_pct"], 50)
         data[2][7] = "0"
         self.assertIsNone(zone_summary(data)["observed_nominal_evil_pct"])
 

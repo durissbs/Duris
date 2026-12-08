@@ -59,7 +59,7 @@ def zone_summary(rows):
                                   "committed_good": 0, "committed_evil": 0})
     counts = {"touches": len(touches), "known_touches": 0, "unknown_configuration": 0,
               "unknown_attribution": 0, "unmatched_awards": 0,
-              "staff_only": 0, "other_faction_only": 0}
+              "staff_only": 0, "other_faction_only": 0, "other_faction_unpaired": 0}
     for entries in touches.values():
         zone, group, size, header, metadata = entries[0][:5]
         zone, group, size = int(zone), int(group), int(size)
@@ -93,14 +93,15 @@ def zone_summary(rows):
         if not eligible_players:
             counts["staff_only"] += 1
             continue
-        if not any(side in SIDES for side, _ in eligible_players):
+        other_only = not any(side in SIDES for side, _ in eligible_players)
+        if other_only:
             counts["other_faction_only"] += 1
         values = configured_values(group, size, header, metadata)
         if values is None:
-            counts["unknown_configuration"] += 1
+            counts["other_faction_unpaired" if other_only else "unknown_configuration"] += 1
             continue
         if any(award == "NULL" or int(award) <= 0 for _, award in eligible_players):
-            counts["unmatched_awards"] += 1
+            counts["other_faction_unpaired" if other_only else "unmatched_awards"] += 1
             continue
         base, intended = values
         credit = Fraction(base * intended, len(eligible_players))
@@ -115,7 +116,7 @@ def zone_summary(rows):
                 detail["committed_" + label] += int(award)
     complete = (not any(counts[key] for key in ("unknown_attribution", "unknown_configuration",
                                                 "unmatched_awards"))
-                and counts["known_touches"] > 0)
+                and totals[1] + totals[2] > 0)
     total = totals[1] + totals[2]
     actual_total = actual[1] + actual[2]
     return {
