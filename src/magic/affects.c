@@ -43,6 +43,7 @@
 #include "classes/reavers.h"
 #include "ships/ships.h"
 #include "magic/spells.h"
+#include "redis/redis_presence_runtime.h"
 #include "sql/sql.h"
 #include "world/vnum.obj.h"
 #include "world/weather.h"
@@ -3911,6 +3912,7 @@ int camp(P_char ch)
 					if (!locker_leave_for_extraction(ch))
 						return 1;
 					sql_log_player_login(ch, "logout");
+					redis_player_offline(ch);
 					// If it's not an immortal.
 					if (GET_LEVEL(ch) < MINLVLIMMORTAL)
 					{
