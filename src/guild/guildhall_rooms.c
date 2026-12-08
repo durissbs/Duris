@@ -190,6 +190,8 @@ bool EntranceRoom::init()
 				   this->guild->get_name().c_str());
 		this->door->description = str_dup(buff);
 		this->door->value[0] = this->vnum;
+		// A guildhall built on water must stay at the surface, not sink out of reach.
+		SET_BIT(this->door->extra_flags, ITEM_FLOAT);
 		obj_to_room(this->door, real_room0(this->guildhall->outside_vnum));
 	}
 
