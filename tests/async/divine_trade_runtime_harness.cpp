@@ -49,6 +49,11 @@ int number(int low, int high)
 	++inspection_rolls;
 	return 0;
 }
+static bool audit_v4 = false;
+int get_property(const char *key, int value)
+{
+	return std::string(key) == "racewar.cargo.writeV4" ? static_cast<int>(audit_v4) : value;
+}
 float get_property(const char *key, double value)
 {
 	return std::string(key) == "ship.contraband.baseConfiscationChance" ? 100 : value;
@@ -363,17 +368,20 @@ bool has_innate(P_char, int)
 {
 	return seadog;
 }
-int cargo_buy_price(int, int, bool)
+static int zero_price_commodity = -1;
+int cargo_buy_price(int, int type, bool)
 {
-	return 120;
+	return type == zero_price_commodity ? 0 : 120;
 }
 int contra_buy_price(int, int)
 {
 	return 120;
 }
+static double nexus_minimum = 0;
 double check_nexus_bonus_precise(P_char, double amount, int, bool)
 {
-	return amount * nexus_multiplier;
+	// Like the real helper, an active bonus never grants less than its minimum.
+	return amount + std::max(nexus_minimum, amount * (nexus_multiplier - 1));
 }
 void send_to_char(const char *text, P_char)
 {
@@ -436,9 +444,15 @@ struct recorded_trade
 	bool operator==(const recorded_trade &) const = default;
 };
 static std::vector<recorded_trade> recorded_trades;
-void record_cargo_trade(int pid, int ship_id, bool sale, bool contraband, int commodity, int port,
-			int crates, int64_t amount, int64_t cost_basis)
+static int recorded_racewar = -1, recorded_level = -1;
+static time_t recorded_at = 0;
+void record_cargo_trade(int pid, int racewar, int level, time_t occurred_at, int ship_id, bool sale,
+			bool contraband, int commodity, int port, int crates, int64_t amount,
+			int64_t cost_basis)
 {
+	recorded_racewar = racewar;
+	recorded_level = level;
+	recorded_at = occurred_at;
 	recorded_trades.push_back(
 		{ pid, ship_id, sale, contraband, commodity, port, crates, amount, cost_basis });
 }
@@ -731,7 +745,10 @@ int main()
 	boon_authority_available = true;
 	trade_messages.clear();
 	route_open = false; // Paid lots remain eligible after intermediate topology closes.
+	GET_RACEWAR(&alice.ch) = 1;
+	alice.ch.player.level = 20;
 	assert(divine_trade_runtime_sale(&alice.ch, &ship, -1, 4, divine_trade_goods::cargo));
+	alice.ch.player.level = 21; // changes after admission do not rewrite the audit
 	assert(trade_messages.find("Trader") == std::string::npos &&
 	       trade_messages.find("Enlil") == std::string::npos);
 	assert(std::abs(last_sail_raise - .00198f) < 1e-9 &&
@@ -752,6 +769,10 @@ int main()
 	       recorded_trades[1] ==
 		       (recorded_trade{ static_cast<int>(sale.pid), static_cast<int>(sale.ship_id),
 					true, false, 2, 4, 10, 1350, 1000 }));
+	// Legacy audits keep the actor and time captured at admission.
+	assert(recorded_racewar == 1 && recorded_level == 20 && recorded_at == sale.admitted_at);
+	GET_RACEWAR(&alice.ch) = 0;
+	alice.ch.player.level = 0;
 	const auto paid_messages = trade_messages;
 	complete();
 	assert(trade_messages == paid_messages && recorded_trades.size() == 2);
@@ -851,6 +872,34 @@ int main()
 	seadog = diplomat = false;
 	character_list = &restored.ch;
 	boon.id = 18;
+	// An active cargo Nexus grants no minimum on zero-value proceeds, so the v4
+	// audit amounts match the zero payment. (A Divine sale prices one commodity.)
+	audit_v4 = true;
+	nexus_minimum = 10;
+	zero_price_commodity = 2;
+	const auto prior_level = restored.ch.player.level;
+	restored.ch.player.level = 30; // v4 captures the actor's eligible level
+	boon.id = 21;
+	for (auto &slot : ship.slot)
+		slot.clear();
+	assert(divine_trade_runtime_purchase(&restored.ch, &ship, 0, 2, 1, 100,
+					     divine_trade_goods::cargo));
+	complete();
+	assert(divine_trade_runtime_sale(&restored.ch, &ship, 0, 4, divine_trade_goods::cargo));
+	const auto zero_sale = prepared();
+	assert(zero_sale.payment == 0 && zero_sale.audit_amounts == std::vector<int64_t>{ 0 });
+	complete();
+	audit_v4 = false;
+	nexus_minimum = 0;
+	zero_price_commodity = -1;
+	restored.ch.player.level = prior_level;
+	ship.slot[0].clear();
+	while (restored.ch.affected) // the sale's cargo trading record
+	{
+		auto *af = restored.ch.affected;
+		restored.ch.affected = af->next;
+		delete af;
+	}
 	// Old stock is lost first, then exact paid basis; a different ship cannot
 	// publish this shared account book before the changed inventory is saved.
 	boon.id = 19;

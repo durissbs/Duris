@@ -101,6 +101,23 @@ bool valid(const divine_trade_payload &p, uint16_t version)
 					return false;
 		}
 	}
+	if (version >= DIVINE_TRADE_AUDIT_VERSION)
+	{
+		if (p.audit_amounts.size() != p.slots_after.size() || p.audit_racewar > 4 ||
+		    !p.audit_level)
+			return false;
+		int64_t total = 0;
+		for (int64_t amount : p.audit_amounts)
+		{
+			if (amount < 0 || amount > INT32_MAX)
+				return false;
+			total += amount;
+		}
+		if (total != (p.action == divine_trade_action::purchase ? -p.payment : p.payment))
+			return false;
+	}
+	else if (!p.audit_amounts.empty() || p.audit_racewar || p.audit_level)
+		return false;
 	if (p.has_cargo_effect &&
 	    (p.action != divine_trade_action::sale ||
 	     p.cargo_effect.type != PLAYER_TRADE_CARGO_AFFECT || p.cargo_effect.modifier < 0))
@@ -234,6 +251,13 @@ static bool build_version(critical_command *command, critical_operation_id opera
 				append(bytes, value);
 		}
 	}
+	if (version >= DIVINE_TRADE_AUDIT_VERSION)
+	{
+		append(bytes, p.audit_racewar);
+		append(bytes, p.audit_level);
+		for (int64_t amount : p.audit_amounts)
+			append(bytes, amount);
+	}
 	std::vector<uint8_t> book;
 	if (!divine_trade_book_encode(p.book_after, &book))
 		return false;
@@ -284,10 +308,13 @@ static bool build_version(critical_command *command, critical_operation_id opera
 
 bool divine_trade_command_decode(const critical_command &command, divine_trade_payload *payload)
 {
-	if (!payload || command.type != critical_command_type::divine_trade ||
-	    (command.payload_version < 1 ||
-	     command.payload_version > DIVINE_TRADE_PAYLOAD_VERSION) ||
-	    !critical_command_valid(command))
+	if (!payload || command.type != critical_command_type::divine_trade)
+		return false;
+	if (command.payload_version < 1)
+		return false;
+	if (command.payload_version > DIVINE_TRADE_AUDIT_VERSION)
+		return false;
+	if (!critical_command_valid(command))
 		return false;
 	divine_trade_payload p;
 	const auto &bytes = command.payload;
@@ -372,6 +399,15 @@ bool divine_trade_command_decode(const critical_command &command, divine_trade_p
 					return false;
 		}
 	}
+	if (command.payload_version >= DIVINE_TRADE_AUDIT_VERSION)
+	{
+		if (!read(bytes, offset, p.audit_racewar) || !read(bytes, offset, p.audit_level))
+			return false;
+		p.audit_amounts.resize(count);
+		for (auto &amount : p.audit_amounts)
+			if (!read(bytes, offset, amount))
+				return false;
+	}
 	if (!divine_trade_book_decode(std::vector<uint8_t>(bytes.begin() + offset, bytes.end()),
 				      &p.book_after) ||
 	    !valid(p, command.payload_version))
@@ -390,7 +426,10 @@ bool divine_trade_book_transition_valid(const divine_trade_book &before,
 					const divine_trade_payload &p)
 {
 	const auto &after = p.book_after;
-	if (!divine_trade_book_valid(before) || !valid(p, DIVINE_TRADE_PAYLOAD_VERSION) ||
+	auto version = DIVINE_TRADE_PAYLOAD_VERSION;
+	if (!p.audit_amounts.empty())
+		version = DIVINE_TRADE_AUDIT_VERSION;
+	if (!divine_trade_book_valid(before) || !valid(p, version) ||
 	    before.revision != p.book_revision)
 		return false;
 	if (before.revision &&
@@ -465,5 +504,8 @@ bool divine_trade_book_transition_valid(const divine_trade_book &before,
 bool divine_trade_command_build(critical_command *command, critical_operation_id operation,
 				const divine_trade_payload &payload)
 {
-	return build_version(command, operation, payload, DIVINE_TRADE_PAYLOAD_VERSION);
+	auto version = DIVINE_TRADE_PAYLOAD_VERSION;
+	if (!payload.audit_amounts.empty())
+		version = DIVINE_TRADE_AUDIT_VERSION;
+	return build_version(command, operation, payload, version);
 }

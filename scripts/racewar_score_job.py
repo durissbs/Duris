@@ -5,7 +5,7 @@ Run hourly (deploy/systemd/duris-racewar-score.timer). Each run scores every
 completed hour after the last stored one, at most a week per run, and inserts one
 staff-only row per hour into racewar_score. Nothing here changes gameplay.
 
-Each hour is scored over the seven days ending at that hour. Facts come from the
+Each hour is scored over the day ending at that hour. Facts come from the
 rows the game commits with the faction and level of the time:
 
   land_pvp     combat_outcome_participant  kills of the other side, one per
@@ -43,6 +43,7 @@ racewar_score; see docs/operations/ADAPTIVE_RACEWAR_ANALYTICS.md.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import subprocess
@@ -56,10 +57,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from racewar_scoring import DOMAINS, Domain, State, advance, calculate, target  # noqa: E402
 
 ENV = "RACEWAR_SCORE_DB_"
-POLICY_REVISION = 2
+POLICY_REVISION = 5
 HOUR = 3600
 DAY = 24 * HOUR
-WINDOW = 7 * DAY
+WINDOW = DAY
 LAG = 10 * 60  # let hourly XP flushes and queued writes land first
 MAX_HOURS_PER_RUN = 7 * 24
 FACTIONS = (1, 2)  # RACEWAR_GOOD, RACEWAR_EVIL
@@ -71,8 +72,7 @@ EARNED_EPICS = "1,2,3,4,5,6,7,8,10,11,22,23"
 MAJOR_ARTIFACT, ON_PLAYER = 1, 3  # artifacts.type, artifacts.locType
 
 
-def run_sql(sql: str) -> list[list[str]]:
-    """Run statements through the mysql client; return the last result's rows."""
+def mysql_command(*arguments: str) -> tuple[list[str], dict[str, str]]:
     missing = [ENV + name for name in ("DATABASE", "USER", "PASSWORD") if not os.environ.get(ENV + name)]
     if missing:
         raise SystemExit("missing environment: " + ", ".join(missing))
@@ -81,11 +81,46 @@ def run_sql(sql: str) -> list[list[str]]:
         "--host=" + os.environ.get(ENV + "HOST", "localhost"),
         "--port=" + os.environ.get(ENV + "PORT", "3306"),
         "--user=" + os.environ[ENV + "USER"],
-        os.environ[ENV + "DATABASE"],
-        "-e", "SET time_zone='+00:00'; " + sql,
+        os.environ[ENV + "DATABASE"], *arguments,
     ]
-    result = subprocess.run(command, env=dict(os.environ, MYSQL_PWD=os.environ[ENV + "PASSWORD"]),
-                            capture_output=True, text=True, check=False)
+    return command, dict(os.environ, MYSQL_PWD=os.environ[ENV + "PASSWORD"])
+
+
+_snapshot = None  # the open client session while consistent_snapshot() is active
+
+
+@contextlib.contextmanager
+def consistent_snapshot():
+    """Answer every run_sql() inside this block from one read-only InnoDB snapshot."""
+    global _snapshot
+    command, env = mysql_command("--unbuffered")
+    client = subprocess.Popen(command, env=env, text=True, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    _snapshot = client
+    try:
+        run_sql("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ; "
+                "START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
+        yield
+    finally:
+        _snapshot = None
+        client.stdin.close()
+        client.wait()
+
+
+def run_sql(sql: str) -> list[list[str]]:
+    """Run statements through the mysql client; return the last result's rows."""
+    if _snapshot is not None:
+        marker = "racewar_end_of_result"
+        _snapshot.stdin.write(f"SET time_zone='+00:00'; {sql};\nSELECT '{marker}';\n")
+        _snapshot.stdin.flush()
+        rows = []
+        for line in _snapshot.stdout:
+            if line.rstrip("\n") == marker:
+                return rows
+            rows.append(line.rstrip("\n").split("\t"))
+        raise SystemExit("query failed: " + _snapshot.stderr.read().strip())
+    command, env = mysql_command("-e", "SET time_zone='+00:00'; " + sql)
+    result = subprocess.run(command, env=env, capture_output=True, text=True, check=False)
     if result.returncode != 0:
         raise SystemExit("query failed: " + result.stderr.strip())
     return [line.split("\t") for line in result.stdout.splitlines()]
@@ -159,8 +194,15 @@ def epics(start: int, end: int, complete: bool) -> Domain:
                  sum(players for _amount, players in earned.values()), complete)
 
 
-def population(start: int, end: int, complete: bool) -> Domain:
-    """Active account-hours: logging in and idling does not count."""
+# An account incarnation: its name and creation time as the login audit committed them.
+# A deleted and recreated account is a different incarnation; an audit without the
+# creation time (recorded before migration 0064, or erased) is unknown, never guessed.
+ACCOUNT_INCARNATION = ("IF(s.account_name IS NULL OR s.account_name='' OR s.account_created_at IS NULL,'?',"
+                       "CONCAT(HEX(LOWER(s.account_name)),'@',UNIX_TIMESTAMP(s.account_created_at)))")
+
+
+def account_hour_rows(start: int, end: int):
+    """Return observed outcome/account-hour attribution; never expose rows publicly."""
     hour = "FLOOR(UNIX_TIMESTAMP({})/3600)"
     sources = " UNION ".join((
         f"SELECT x.pid, x.racewar, {hour.format('x.hour_start')} h FROM xp_gain_hour x "
@@ -181,20 +223,24 @@ def population(start: int, end: int, complete: bool) -> Domain:
     # Facts here are already grouped by hour (including XP batches). If ownership
     # changed during that hour, the original actor cannot be resolved safely.
     def account_at(boundary):
-        return ("(SELECT COALESCE(NULLIF(HEX(LOWER(s.account_name)),''),'?') FROM session_audit_outcome s "
+        return (f"(SELECT {ACCOUNT_INCARNATION} FROM session_audit_outcome s "
                 "WHERE s.pid=u.pid AND s.event_type=1 "
                 f"AND s.occurred_at < FROM_UNIXTIME({boundary}) "
                 "ORDER BY s.occurred_at DESC, s.operation_id DESC LIMIT 1)")
 
-    rows = run_sql(
+    return run_sql(
         f"SELECT u.racewar, u.h, {account_at('(u.h+1)*3600')}, "
         f"{account_at('u.h*3600')}, "
-        "(SELECT COUNT(DISTINCT COALESCE(NULLIF(HEX(LOWER(s.account_name)),''),'?')) "
+        f"(SELECT COUNT(DISTINCT {ACCOUNT_INCARNATION}) "
         "FROM session_audit_outcome s WHERE s.pid=u.pid AND s.event_type=1 "
         "AND s.occurred_at >= FROM_UNIXTIME(u.h*3600) "
         "AND s.occurred_at < FROM_UNIXTIME((u.h+1)*3600)) "
         f"FROM ({sources}) u")
-    return account_hour_credit(rows, complete)
+
+
+def population(start: int, end: int, complete: bool) -> Domain:
+    """Active account-hours: logging in and idling does not count."""
+    return account_hour_credit(account_hour_rows(start, end), complete)
 
 
 def account_hour_credit(rows, complete: bool) -> Domain:
@@ -231,6 +277,40 @@ def cargo(start: int, end: int, complete: bool) -> Domain:
     receipts = {int(side): (int(amount), int(count)) for side, amount, count in rows}
     return share(receipts.get(1, (0, 0))[0], receipts.get(2, (0, 0))[0],
                  sum(count for _amount, count in receipts.values()), complete)
+
+
+def collector_health(start: int, end: int) -> str:
+    """XP and cargo coverage from collection segments (migration 0064).
+
+    verified: every segment overlapping the window confirmed all its facts through the
+    window's end (or its own clean end). gap: one did not, such as a crash, a lost fact
+    or a fact still in memory. unknown: collection began after the window started.
+    """
+    rows = run_sql(
+        "SELECT COALESCE(UNIX_TIMESTAMP(MIN(started_at)),0),"
+        "COALESCE(SUM(started_at < FROM_UNIXTIME({end}) AND "
+        "(ended_at IS NULL OR ended_at > FROM_UNIXTIME({start})) AND "
+        "confirmed_through < LEAST(FROM_UNIXTIME({end}),COALESCE(ended_at,FROM_UNIXTIME({end})))),0) "
+        "FROM racewar_collector_run".format(start=start, end=end))
+    began, unconfirmed = int(float(rows[0][0])), int(rows[0][1])
+    if not began or began > start:
+        return "unknown"
+    return "gap" if unconfirmed else "verified"
+
+
+# Where each domain's facts come from, and so what proves their coverage. Combat, zone
+# and epic facts commit in the same critical transaction as the gameplay they record;
+# ship sinkings are written beside the sinking with no coverage evidence.
+TRANSACTIONAL, COLLECTED, UNWITNESSED = "critical transaction", "collector segments", ""
+DOMAIN_EVIDENCE = {"land_pvp": TRANSACTIONAL, "zones": TRANSACTIONAL, "epics": TRANSACTIONAL,
+                   "population": COLLECTED, "naval_pvp": UNWITNESSED, "cargo": COLLECTED}
+
+
+def domain_health(start: int, end: int) -> dict[str, str]:
+    collected = collector_health(start, end)
+    return {name: "verified" if evidence == TRANSACTIONAL else
+            collected if evidence == COLLECTED else "unknown"
+            for name, evidence in DOMAIN_EVIDENCE.items()}
 
 
 MEASURES = {"land_pvp": land_pvp, "zones": zones, "epics": epics, "population": population,
@@ -281,15 +361,23 @@ def score_hour(epoch: int, state: State, hour_start: int, begun: int,
     end = hour_start + HOUR
     start = end - WINDOW
     full = start >= begun
+    # Health first: a segment confirms a time only after its facts have committed, so
+    # facts read afterwards include everything the health vouches for.
+    health = domain_health(start, end)
     domains = {name: measure(start, end, full) for name, measure in MEASURES.items()}
-    score = calculate(domains)
+    # Duration alone cannot certify coverage: a domain counts only with verified sources.
+    score = calculate({name: Domain(d.good, d.evil, d.samples,
+                                    d.complete and health[name] == "verified")
+                       for name, d in domains.items()})
     state = advance(state, season=epoch + 1, revision=POLICY_REVISION, hour=hour_start // HOUR,
                     score=score, full_window=full)
     wanted = target(score) if full else None
-    # "valid" says whether a domain had enough complete data to count.
-    detail = {name: {"good": float(d.good), "evil": float(d.evil), "samples": d.samples,
-                     "valid": d.complete and d.samples >= 10 and d.good + d.evil > 0}
-              for name, d in domains.items()}
+    detail = {}
+    for name, d in domains.items():
+        eligible = d.complete and d.samples >= 10 and d.good + d.evil > 0
+        detail[name] = {"good": float(d.good), "evil": float(d.evil), "samples": d.samples,
+                        "valid": eligible and health[name] == "verified",
+                        "source_health": health[name], "sample_eligible": eligible}
     detail["artifacts"] = {**held, "scored": False}
     good = "NULL" if score.good is None else f"{float(score.good):.6f}"
     row = (f"({epoch},FROM_UNIXTIME({hour_start}),{POLICY_REVISION},{score.coverage},{good},"
@@ -341,6 +429,7 @@ def export_window(start: int, end: int, now: int) -> dict:
         raise ValueError("export bounds must be whole UTC hours (XP is hourly)")
     if not max(begun, season_start) <= start < end <= now - LAG or end - start > WINDOW:
         raise ValueError("window outside the active, settled observation period")
+    health = domain_health(start, end)  # before the facts, as in score_hour
     domains = {name: measure(start, end, True) for name, measure in MEASURES.items()}
     if season() != current:
         raise ValueError("season changed during export")
@@ -354,7 +443,8 @@ def export_window(start: int, end: int, now: int) -> dict:
         "domains": {
             name: {"good": str(d.good), "evil": str(d.evil), "samples": d.samples,
                    "valid": d.complete and d.samples >= 10 and d.good + d.evil > 0,
-                   "source_health": "unknown", "health_evidence": ""}
+                   "source_health": health[name],
+                   "health_evidence": DOMAIN_EVIDENCE[name] if health[name] == "verified" else ""}
             for name, d in domains.items()
         },
     }

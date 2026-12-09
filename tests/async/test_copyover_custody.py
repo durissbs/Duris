@@ -110,7 +110,15 @@ bool sql_persistence_reconcile_world_recovery_items(const world_recovery_authori
 bool world_recovery_rehydrate_npc_items(P_char const *, size_t) { std::abort(); }
 bool item_creation_grant_batches_pending() { return false; }
 void flush_pending_ship_saves() {}
-void flush_racewar_xp(bool) {}
+bool flush_racewar_xp(bool) { return true; }
+static int collector_finishes = 0;
+void racewar_collector_finish() { ++collector_finishes; }
+static int cargo_flushes = 0;
+bool flush_racewar_cargo(bool drain)
+{
+    assert(drain);
+    return ++cargo_flushes == 1 || strcmp(getenv("COPYOVER_TEST_CASE"), "cargo-uncommitted");
+}
 bool drain_pending_ship_saves() { return true; }
 int locker_async_drain(int) { return 1; }
 bool artifact_guild_transaction_drain(uint64_t) { return true; }
@@ -310,6 +318,7 @@ extern "C" int unlink(const char *path) noexcept {
 // the production save, publication, counting and recovery functions are intact.
 extern "C" int fixture_execl(const char *path, const char *, ...) noexcept
 {
+    assert(collector_finishes == 1 && "a confirmed collection segment ends before exec");
     assert(strcmp(getenv("COPYOVER_TEST_CASE"), "binary-directory-race") &&
            "an unsafe candidate directory must refuse before exec");
     assert(strcmp(getenv("COPYOVER_TEST_CASE"),"publish-race") && strcmp(getenv("COPYOVER_TEST_CASE"),"claim-race") && "a competing publication must refuse before exec");
@@ -458,6 +467,13 @@ int main(int argc, char **argv)
             assert(tls_menu.telnet_output_len == 1024 * 1024 - 16 &&
                    web_menu.ws_output_len == 1024 * 1024 - 16);
             puts("[PASS] racing publication and backup paths preserved both binaries and congested menu sockets after failed exec");
+            return 0;
+        }
+        if (!strcmp(getenv("COPYOVER_TEST_CASE"), "cargo-uncommitted")) {
+            assert(!copyover_save(plain, tls, -1) && cargo_flushes == 2 && collector_finishes == 0);
+            assert(access(COPYOVER_FILE, F_OK) < 0 && errno == ENOENT);
+            extract_obj(corpse, FALSE); item_ownership_runtime_reset();
+            puts("[PASS] an unconfirmed cargo audit cancels copyover before publication");
             return 0;
         }
         copyover_save(plain, tls, -1);
@@ -634,7 +650,7 @@ with tempfile.TemporaryDirectory(prefix="duris-copyover-custody-", dir=output) a
                             "src/redis/redis_command_observability.c", str(HARNESS_STUBS), "-Wl,--gc-sections",
                             "-Wl,--wrap=open", "-lz", "-pthread", "-lgnutls", "-lbsd", "-o", str(temp / "fixture")],
                    cwd=ROOT, check=True)
-    for scenario in ("binary-directory-race", "binary-backup-race", "binary-race", "binary-success", "shop", "foreign-shop", "npc", "consume-race", "claim-race", "normal", "newer", "changed", "publish-race", "newer-owner", "mixed-owner"):
+    for scenario in ("binary-directory-race", "binary-backup-race", "binary-race", "binary-success", "shop", "foreign-shop", "npc", "consume-race", "claim-race", "normal", "newer", "changed", "publish-race", "newer-owner", "mixed-owner", "cargo-uncommitted"):
         state = temp / scenario
         server = state / "bin/server"
         server.mkdir(parents=True)

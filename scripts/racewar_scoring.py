@@ -89,7 +89,7 @@ class State:
 def advance(state, *, season, revision, hour, score, full_window):
     """Advance one completed UTC hour; historical replay uses its own state.
 
-    Caller establishes the watermark and full seven-day window. Persist the
+    Caller establishes the watermark and full one-day window. Persist the
     returned state and evaluation slot together; do not publish stale state.
     """
     if any(type(v) is not int or v <= 0 for v in (season, revision)):

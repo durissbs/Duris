@@ -1,5 +1,19 @@
 # Immutable Migration Ledger
 
+## Racewar durable observation (0064)
+
+`0064_racewar_durable_observation` supports Phase 2 of
+[adaptive racewar analytics](../operations/RACEWAR_PHASE2_CALIBRATION.md). It adds
+nullable `session_audit_outcome.account_created_at`, which each login audit fills from
+`accounts.created_at` in its own transaction: an account deleted and recreated under the
+same name is a different incarnation, and older audits stay NULL (identity unknown). It
+creates `xp_batch_receipt`, whose row commits with each XP batch so a retried batch is
+refused rather than counted twice, and `racewar_collector_run`, the collection segments
+the scorer reads to decide whether XP and cargo facts are complete for a window. All
+additions are guarded and re-run safely; existing rows are not rewritten. Apply it with
+the normal runner while the game is stopped, before starting the new server; no online
+mode is provided for it.
+
 ## Racewar analytics facts (0063)
 
 `0063_racewar_analytics_facts` supports Phase 1 of

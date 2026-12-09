@@ -818,6 +818,16 @@
       "compatibility": "mysql8-mariadb10",
       "apply_checksum": "9a3427d054e2de890331c5c68ef714e2d84f670906090b8e1a3c36ce46de93fe",
       "verify_checksum": "08f03f174b2e5739fab3952db8ea8e56c5876f81f11ee8b011c242c4e73de578"
+    },
+    {
+      "id": "0064_racewar_durable_observation",
+      "sequence": 65,
+      "description": "Racewar analytics: account incarnation plus XP batch receipts and collector run coverage",
+      "apply": "immutable/0064_racewar_durable_observation.sql",
+      "verify": "immutable/0064_racewar_durable_observation.sh",
+      "compatibility": "mysql8-mariadb10",
+      "apply_checksum": "a45d2a9d8f0da57852f76da1a5292576babb174d084877374a8104abf870e739",
+      "verify_checksum": "dc87312ea96a0730515e192e9f0ba29e38f31b38887e25446dc832e48d039b42"
     }
   ],
   "engine_verifiers": [

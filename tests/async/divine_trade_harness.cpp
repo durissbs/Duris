@@ -348,6 +348,21 @@ int main()
 	divine_trade_payload decoded;
 	assert(divine_trade_command_decode(command, &decoded));
 	assert(decoded.book_after == book && decoded.wallet_revision == 9);
+	assert(decoded.audit_amounts.empty());
+	auto audited = payload;
+	audited.audit_amounts = { -payload.payment };
+	audited.audit_racewar = 1;
+	audited.audit_level = 50;
+	critical_command audit_command;
+	assert(divine_trade_command_build(&audit_command, operation(900), audited));
+	assert(audit_command.payload_version == DIVINE_TRADE_AUDIT_VERSION);
+	divine_trade_payload audit_decoded;
+	assert(divine_trade_command_decode(audit_command, &audit_decoded));
+	assert(audit_decoded.audit_amounts == audited.audit_amounts);
+	assert(audit_decoded.audit_racewar == 1 && audit_decoded.audit_level == 50);
+	assert(divine_trade_book_transition_valid(blank, audit_decoded));
+	++audited.audit_amounts[0];
+	assert(!divine_trade_command_build(&audit_command, operation(900), audited));
 	assert(command.keys.size() == 4 && command.keys.back().type == critical_entity_type::ship);
 	assert(divine_trade_book_transition_valid(blank, decoded));
 	// Repository preimage checks preserve the exact manifest, not just its cap.

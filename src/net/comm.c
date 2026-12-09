@@ -1202,6 +1202,7 @@ int run_the_game(int port, int sslport)
 		persistence_alert(AVATAR, "player_save", "pipeline", "none", "none", "start_failed",
 				  "writer thread did not start");
 	}
+	racewar_collector_boot();
 	sql_async_boot_done();
 	if (!divine_boon_runtime_boot(static_cast<int64_t>(time(nullptr))))
 		logit(LOG_STATUS, "Divine Boon state unavailable; world bonuses disabled.");
@@ -1297,6 +1298,11 @@ int run_the_game(int port, int sslport)
 		while (const size_t count =
 			       critical_command_coordinator_pulse(shutdown_completions, 64))
 			critical_gameplay_handle_completions(shutdown_completions, count);
+		// Shutdown cannot wait for facts published this late: the drains log
+		// each unconfirmed one, and only a fully confirmed run ends cleanly.
+		const bool cargo_settled = flush_racewar_cargo(true);
+		if (flush_racewar_xp(true) && cargo_settled)
+			racewar_collector_finish();
 		locker_recovery_begin();
 		locker_recovery_finish(shutdown_writer_deadline_usec);
 		artifact_guild_transaction_report_unsaved();
@@ -2451,6 +2457,10 @@ static void run_recurring_persistence_phase(game_loop_pulse_context &ctx)
 		record_job("flush_pending_ship_saves");
 		flush_racewar_xp(false);
 		record_job("flush_racewar_xp");
+		flush_racewar_cargo(false);
+		record_job("flush_racewar_cargo");
+		racewar_collector_pulse();
+		record_job("racewar_collector_pulse");
 		retry_unplaced_ships();
 		record_job("retry_unplaced_ships");
 		locker_async_pulse();
@@ -3063,6 +3073,7 @@ resume_game_loop:
 		// Copyover goes once the writer has drained; otherwise it is called off.
 		if (!copyover_save(s, S, WS))
 		{
+			racewar_collector_resume();
 			persistence_alert(AVATAR, "player_save", "copyover", "none", "none",
 					  "copyover_failed", "copyover_cancelled=1");
 			shutdownflag = 0;
@@ -3126,6 +3137,7 @@ resume_game_loop:
 	if (!_pwipe)
 	{
 		flush_racewar_xp(true);
+		flush_racewar_cargo(true);
 		flush_pending_ship_saves();
 		locker_async_drain(shutdown_writer_remaining_msec(2000));
 

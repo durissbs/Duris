@@ -53,6 +53,9 @@ int main()
 	cleanup(db);
 	execute(db, "INSERT INTO player_data(pid,name,racewar,level) VALUES(" +
 			    std::to_string(PID) + ",'AuditPlayer',2,30)");
+	execute(db, "DELETE FROM accounts WHERE account_name='alice'");
+	execute(db,
+		"INSERT INTO accounts(account_name,created_at) VALUES('alice','2023-01-02 03:04:05')");
 	critical_operation_id operation = {};
 	assert(critical_operation_id_generate(&operation));
 	critical_command command = {};
@@ -64,8 +67,14 @@ int main()
 	assert(applied.outcome == critical_apply_outcome::applied);
 	assert(scalar(db,
 		      "SELECT COUNT(*) FROM session_audit_outcome WHERE pid=" + std::to_string(PID) +
-			      " AND event_type=1 AND account_name='alice' AND is_staff=0 AND racewar=2 AND level=30") ==
-	       1);
+			      " AND event_type=1 AND account_name='alice' AND is_staff=0 AND racewar=2 AND level=30"
+			      " AND account_created_at='2023-01-02 03:04:05'") == 1);
+	// A recreated account is a new incarnation; the committed audit keeps the old one.
+	execute(db,
+		"UPDATE accounts SET created_at='2024-01-01 00:00:00' WHERE account_name='alice'");
+	assert(scalar(db, "SELECT COUNT(*) FROM session_audit_outcome WHERE pid=" +
+				  std::to_string(PID) +
+				  " AND account_created_at='2023-01-02 03:04:05'") == 1);
 	assert(critical_command_repository_apply(db, command).outcome ==
 	       critical_apply_outcome::already_applied);
 	assert(scalar(db, "SELECT COUNT(*) FROM session_audit_outcome WHERE pid=" +
@@ -101,8 +110,8 @@ int main()
 	assert(scalar(db,
 		      "SELECT COUNT(*) FROM session_audit_outcome WHERE pid=" +
 			      std::to_string(PID + 6) +
-			      " AND account_name IS NULL AND is_staff IS NULL AND racewar=0 AND level=0") ==
-	       1);
+			      " AND account_name IS NULL AND is_staff IS NULL AND racewar=0 AND level=0"
+			      " AND account_created_at IS NULL") == 1);
 	assert(scalar(db,
 		      "SELECT COUNT(*) FROM critical_operation_inbox i JOIN session_audit_outcome s "
 		      "ON s.operation_id=i.operation_id WHERE i.expected_outbox_events IS NULL OR i.expected_outbox_events<>0") ==

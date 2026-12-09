@@ -14,7 +14,7 @@ def row(full=True):
                    "source_health": "verified", "health_evidence": "fixture"}
             for name in DOMAINS}
     return {"label": "test", "season_epoch": 1, "policy_revision": 2,
-            "window_start": 0, "window_end": (7 if full else 6) * 86400,
+            "window_start": 0, "window_end": 86400 if full else 82800,
             "full_window": full, "domains": data}
 
 

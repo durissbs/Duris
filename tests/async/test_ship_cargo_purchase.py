@@ -65,7 +65,8 @@ void queue_ship_save(P_ship ship, const char *) {
 }
 static int recorded_purchases = 0, recorded_crates = 0;
 static int64_t recorded_paid = 0;
-void record_cargo_trade(int, int, bool sale, bool, int, int, int crates, int64_t amount,
+void record_cargo_trade(int, int, int, time_t, int, bool sale, bool, int, int, int crates,
+                        int64_t amount,
                         int64_t cost_basis) {
     assert(!sale && cost_basis == 0);
     ++recorded_purchases;
