@@ -158,8 +158,9 @@ int main()
 		}
 		const auto audit_count = [&]
 		{
-			return scalar(db, "SELECT COUNT(*) FROM cargo_trade WHERE pid=" +
-						  std::to_string(pid));
+			std::string sql = "SELECT COUNT(*) FROM cargo_trade WHERE pid=";
+			sql += std::to_string(pid);
+			return scalar(db, sql);
 		};
 		critical_command command;
 		require(divine_trade_command_build(&command, buy_id, purchase),
@@ -298,7 +299,8 @@ int main()
 				wallet() == "1:3:3:15:8" &&
 				quantity() == std::to_string(slot_type) + ":10",
 			"purchase retry lost/duplicated money or cargo");
-		require(audit_count() == (scenario ? "1" : "0"),
+		const std::string expected_purchase_count = scenario ? "1" : "0";
+		require(audit_count() == expected_purchase_count,
 			"purchase retry lost or duplicated cargo audit facts");
 		auto conflict = purchase;
 		conflict.wallet_after.amount[0]++;
@@ -383,8 +385,7 @@ int main()
 		fail();
 		require(wallet() == "1:3:3:15:8" && quantity() == std::to_string(slot_type) + ":10",
 			"rejected sale left partial financial effects");
-		require(audit_count() == (scenario ? "1" : "0"),
-			"rejected sale left cargo audit facts");
+		require(audit_count() == expected_purchase_count, "rejected sale left cargo audit facts");
 		require(critical_command_repository_apply(db, command).outcome ==
 					critical_apply_outcome::applied &&
 				critical_command_repository_apply(db, command).outcome ==
@@ -392,15 +393,18 @@ int main()
 				wallet() == (zero_sale ? "1:3:3:15:9" : "1:6:5:16:9") &&
 				quantity() == "0:-1",
 			"sale lost/duplicated money or restored cargo");
-		require(audit_count() == (scenario ? "2" : "0"),
+		const std::string expected_sale_count = scenario ? "2" : "0";
+		require(audit_count() == expected_sale_count,
 			"sale retry lost or duplicated cargo audit facts");
 		if (scenario)
 		{
 			const auto expected = "2:51:" + std::to_string(sale.payment) + ":1000";
-			require(scalar(db,
-				       "SELECT CONCAT(racewar,':',level,':',amount_copper,':',cost_basis_copper) "
-				       "FROM cargo_trade WHERE action=2 AND pid=" + std::to_string(pid)) ==
-					expected,
+			std::string sql =
+				"SELECT CONCAT(racewar,':',level,':',amount_copper,':',cost_basis_copper) "
+				"FROM cargo_trade WHERE action=2 AND pid=";
+			sql += std::to_string(pid);
+			const auto observed = scalar(db, sql);
+			require(observed == expected,
 				"settled sale audit did not preserve the admitted actor or amount");
 		}
 		require(scalar(db, "SELECT COUNT(*) FROM ship_cargo_market_mods WHERE type='" +
