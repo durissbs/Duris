@@ -49,6 +49,11 @@ int number(int low, int high)
 	++inspection_rolls;
 	return 0;
 }
+static bool audit_v4 = false;
+int get_property(const char *key, int value)
+{
+	return std::string(key) == "racewar.cargo.writeV4" ? static_cast<int>(audit_v4) : value;
+}
 float get_property(const char *key, double value)
 {
 	return std::string(key) == "ship.contraband.baseConfiscationChance" ? 100 : value;

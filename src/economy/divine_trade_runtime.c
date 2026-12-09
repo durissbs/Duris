@@ -995,8 +995,10 @@ try
 				     seadog_sale_multiplier() :
 				     1.0);
 		extra += static_cast<double>(consumed.qualifying_quantity) * unit * .25 * penalty;
-		const double cumulative = std::floor(
-			check_nexus_bonus_precise(ch, ordinary, NEXUS_BONUS_CARGO, false) + extra);
+		const double cumulative_normal =
+			ordinary > 0 ? check_nexus_bonus_precise(ch, ordinary, NEXUS_BONUS_CARGO, false) :
+				       0;
+		const double cumulative = std::floor(cumulative_normal + extra);
 		if (!std::isfinite(cumulative) || cumulative < 0 || cumulative > INT32_MAX)
 			return true;
 		const int64_t proceeds = static_cast<int64_t>(cumulative) - receipt_total;

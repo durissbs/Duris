@@ -331,19 +331,25 @@ bool divine_trade_sql_execute(MYSQL *connection, const critical_command &command
 			const auto &slot = sale ? before : after;
 			int crates = before.values[0];
 			if (!sale)
-				crates = after.values[0] -
-					 (before.slot_type == after.slot_type ? before.values[0] : 0);
+			{
+				crates = after.values[0];
+				if (before.slot_type == after.slot_type)
+					crates -= before.values[0];
+			}
 			const int goods = slot.slot_type == SLOT_CARGO ? 1 : 2;
 			const int basis = sale ? before.values[1] : 0;
-			const std::string sql =
+			const int64_t values[] = {
+				p.pid, p.audit_racewar, p.audit_level, p.ship_id,
+				sale ? 2 : 1, goods, slot.item_index, p.market_after.front().port,
+				crates, p.audit_amounts[i], basis
+			};
+			std::string sql =
 				"INSERT INTO cargo_trade(occurred_at,pid,racewar,level,ship_id,action,goods,"
-				"commodity,port,crates,amount_copper,cost_basis_copper) VALUES(FROM_UNIXTIME(" +
-				std::to_string(p.admitted_at) + ")," + std::to_string(p.pid) + "," +
-				std::to_string(p.audit_racewar) + "," + std::to_string(p.audit_level) + "," +
-				std::to_string(p.ship_id) + "," + std::to_string(sale ? 2 : 1) + "," +
-				std::to_string(goods) + "," + std::to_string(slot.item_index) + "," +
-				std::to_string(p.market_after.front().port) + "," + std::to_string(crates) + "," +
-				std::to_string(p.audit_amounts[i]) + "," + std::to_string(basis) + ")";
+				"commodity,port,crates,amount_copper,cost_basis_copper) VALUES(FROM_UNIXTIME(";
+			sql += std::to_string(p.admitted_at) + ")";
+			for (const auto value : values)
+				sql += "," + std::to_string(value);
+			sql += ")";
 			if (!execute(connection, sql))
 				return false;
 		}
