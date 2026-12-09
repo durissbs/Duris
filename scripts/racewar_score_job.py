@@ -159,8 +159,8 @@ def epics(start: int, end: int, complete: bool) -> Domain:
                  sum(players for _amount, players in earned.values()), complete)
 
 
-def population(start: int, end: int, complete: bool) -> Domain:
-    """Active account-hours: logging in and idling does not count."""
+def account_hour_rows(start: int, end: int):
+    """Return observed outcome/account-hour attribution; never expose rows publicly."""
     hour = "FLOOR(UNIX_TIMESTAMP({})/3600)"
     sources = " UNION ".join((
         f"SELECT x.pid, x.racewar, {hour.format('x.hour_start')} h FROM xp_gain_hour x "
@@ -186,7 +186,7 @@ def population(start: int, end: int, complete: bool) -> Domain:
                 f"AND s.occurred_at < FROM_UNIXTIME({boundary}) "
                 "ORDER BY s.occurred_at DESC, s.operation_id DESC LIMIT 1)")
 
-    rows = run_sql(
+    return run_sql(
         f"SELECT u.racewar, u.h, {account_at('(u.h+1)*3600')}, "
         f"{account_at('u.h*3600')}, "
         "(SELECT COUNT(DISTINCT COALESCE(NULLIF(HEX(LOWER(s.account_name)),''),'?')) "
@@ -194,7 +194,11 @@ def population(start: int, end: int, complete: bool) -> Domain:
         "AND s.occurred_at >= FROM_UNIXTIME(u.h*3600) "
         "AND s.occurred_at < FROM_UNIXTIME((u.h+1)*3600)) "
         f"FROM ({sources}) u")
-    return account_hour_credit(rows, complete)
+
+
+def population(start: int, end: int, complete: bool) -> Domain:
+    """Active account-hours: logging in and idling does not count."""
+    return account_hour_credit(account_hour_rows(start, end), complete)
 
 
 def account_hour_credit(rows, complete: bool) -> Domain:

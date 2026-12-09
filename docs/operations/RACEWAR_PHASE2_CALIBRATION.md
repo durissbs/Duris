@@ -107,3 +107,68 @@ modifier, or production change is included in this follow-up.
 The v5 writer is disabled by default. Follow the staged rollout in
 [epic stone recovery](../guides/epic-stone-recovery.md) before enabling
 `racewar.stoneValues.writeV5=1`. No production switch is authorized by this PR.
+
+## Phase 2 readiness follow-up
+
+Run the staff-only read-only report after the reader-first deployment and
+explicit v5 writer activation:
+
+```sh
+python3 scripts/racewar_phase2_readiness.py --start START --end END
+```
+
+For independent XP telemetry diagnostics, optionally supply both
+`--telemetry-environment ID --telemetry-season ID` using the actual production
+telemetry scope, not the racewar season epoch by assumption. Read-only staff
+credentials need SELECT on the existing receipt and telemetry tables. No
+account names, character IDs or receipt blobs are output. A paired v5 touch
+confirms observed new-format data, not the live configuration switch or
+coverage. Confirm the property and recovery binary independently.
+
+The report uses outcome-based account-hours (existing immutable login audit
+mapping), deduplicates alts, splits shared account-hours, excludes mixed-side
+accounts from side-specific retention, and gives day 1/3/7 exact return
+numerators and mature denominators using complete UTC days. This does not
+measure churn, continuous playtime, or stable account identity. A 30-day
+window allows a mature 7-day cohort; the scoring window remains seven days.
+Unknown collector coverage prevents certification of retention.
+
+The proposed progression policy is **75% nominal configured stone reward,
+25% outcome-active account-hours**, with raw zone count, paid epic bonuses,
+combat and economic receipts separate. This intentionally avoids raising a
+faction's recovery score merely by increasing its reward multiplier.
+Shipping remains a separate economic-assistance dimension; gross proceeds
+are not a bonus-neutral capability measure. Both required domains need at
+least ten observations (paired touches and distinct accounts respectively),
+a full seven-day window, complete attribution and independent source-health
+verification. The existing signed tier thresholds remain: weaker share
+45% or more balanced; below 45/40/35/25% tiers 1/2/3/4. Escalate after 24
+consecutive valid hourly recommendations; de-escalate after 48; at most
+one tier per day, recover through neutral before switching sides.
+The pure replay helper exercises the existing hysteresis, but the CLI
+always leaves coverage unverified and cannot recommend an active tier.
+The live scorer and gameplay remain unchanged.
+
+### Remaining durable collector implementation
+
+The readiness checks compare independently committed Divine sale receipts
+with the gross cargo facts and, when explicitly scoped, XP observations and
+gap records from the established telemetry stream. A discrepancy is a
+diagnostic warning, not a recovery operation; matching totals are not
+proof. Window boundaries and producer scope can differ.
+
+To close the durability gate, introduce an additive MariaDB receipt schema
+through the repository's immutable migration runner. Give each XP batch a
+stable producer/batch identifier and immutable hour attribution; apply
+its fact deltas and receipt atomically, retain pending batches until
+confirmed, replay ambiguous commits by ID, and record process-lifetime
+coverage gaps. For Divine shipping, persist exact per-slot proceeds and
+cost basis in the settlement transaction with an operation/slot key;
+ordinary shipping needs a durable settlement boundary for wallet, cargo,
+and analytics rather than a best-effort callback. Do not fabricate legacy
+basis or reconstruct absent facts from today's player ownership. Integrate
+the existing session lifecycle's stable identities with account-level
+activity and source-health evidence, respecting data lifecycle controls.
+Require process-kill, queue rejection, ambiguous commit, reconnect,
+copyover, duplicate and mixed-faction fixtures before enabling assistance.
+The current diagnostic PR does not implement those durable writes.
