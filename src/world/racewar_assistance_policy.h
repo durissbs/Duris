@@ -70,8 +70,8 @@ constexpr int epic_bonus(int base, int existing_bonus, int requested_percent, in
 		return 0;
 	const int64_t room = static_cast<int64_t>(base) * cap_percent / 100 - existing_bonus;
 	const int64_t requested = static_cast<int64_t>(base) * std::min(requested_percent, 20) / 100;
-	return static_cast<int>(std::clamp<int64_t>(std::min(room, requested), 0,
-						   std::numeric_limits<int>::max()));
+	const int64_t bonus = std::min(room, requested);
+	return static_cast<int>(std::clamp<int64_t>(bonus, 0, std::numeric_limits<int>::max()));
 }
 
 constexpr int discount(int amount, int percent)
