@@ -18,7 +18,7 @@ from racewar_scoring import DOMAINS, DEFAULT_WEIGHTS
 CANDIDATE_WEIGHTS = (15, 0, 40, 22, 8, 15)
 COMBAT = frozenset(("land_pvp", "naval_pvp"))
 ACTIVITY = frozenset(("epics", "population", "cargo"))
-WINDOW = 7 * 86400
+WINDOW = 86400
 
 
 def observations(row, allow_partial=False):

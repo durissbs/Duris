@@ -13308,7 +13308,7 @@ RACEWAR (Command)
 ===========================================================================
 Syntax: racewar
 
-Shows how good and evil compare over the last seven days, as measured by the
+Shows how good and evil compared over one full day, as measured by the
 racewar balance trial. Figures update once a day and run a day behind, so
 they give no live picture of the other side.
 

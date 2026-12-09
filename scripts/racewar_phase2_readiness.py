@@ -19,7 +19,7 @@ from racewar_score_job import (HOUR, DAY, WINDOW, LAG, account_hour_rows, betwee
 from racewar_stone_values import read_snapshot, zone_summary
 from racewar_scoring import Score, State, advance, target
 
-POLICY = 5  # shadow only; never the persisted hourly scorer's policy revision
+POLICY = 6  # shadow only; never the persisted hourly scorer's policy revision
 WEIGHTS = {"nominal_stone_epics": 75, "active_account_hours": 25}
 SIDES = (1, 2)
 
@@ -225,7 +225,7 @@ def main():
     with consistent_snapshot():
         current, begun = season(), observation_start()
         start, end = args.start, args.end
-        # Retention permits up to 30 observed days; policy only accepts seven.
+        # Retention permits up to 30 observed days; the score uses the latest one.
         if (current is None or begun is None or start % HOUR or end % HOUR
                 or not max(current[1], begun) <= start < end <= (args.now or int(time.time())) - LAG
                 or end - start > 30 * DAY):
@@ -233,7 +233,7 @@ def main():
         scope = (args.telemetry_environment, args.telemetry_season)
         if scope != (None, None) and any(value is None or value <= 0 for value in scope):
             parser.error("supply both positive telemetry scope IDs or neither")
-        # Score uses at most the latest seven days, retention uses the requested history.
+        # Score uses at most the latest day, retention uses the requested history.
         score_start = max(start, end - WINDOW)
         stones, score_activity, health, verified = window_evidence(score_start, end)
         activity = score_activity if start == score_start else account_evidence(

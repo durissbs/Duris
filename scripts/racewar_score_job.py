@@ -5,7 +5,7 @@ Run hourly (deploy/systemd/duris-racewar-score.timer). Each run scores every
 completed hour after the last stored one, at most a week per run, and inserts one
 staff-only row per hour into racewar_score. Nothing here changes gameplay.
 
-Each hour is scored over the seven days ending at that hour. Facts come from the
+Each hour is scored over the day ending at that hour. Facts come from the
 rows the game commits with the faction and level of the time:
 
   land_pvp     combat_outcome_participant  kills of the other side, one per
@@ -57,10 +57,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from racewar_scoring import DOMAINS, Domain, State, advance, calculate, target  # noqa: E402
 
 ENV = "RACEWAR_SCORE_DB_"
-POLICY_REVISION = 4
+POLICY_REVISION = 5
 HOUR = 3600
 DAY = 24 * HOUR
-WINDOW = 7 * DAY
+WINDOW = DAY
 LAG = 10 * 60  # let hourly XP flushes and queued writes land first
 MAX_HOURS_PER_RUN = 7 * 24
 FACTIONS = (1, 2)  # RACEWAR_GOOD, RACEWAR_EVIL

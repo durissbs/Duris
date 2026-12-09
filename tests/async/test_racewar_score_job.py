@@ -100,7 +100,7 @@ def mysql(statement: str) -> str:
 
 def seed(now: int) -> None:
     """Six days of facts in which good leads every domain."""
-    t = now - 2 * 86400
+    t = now - 12 * H  # inside the one-day window
     stamp = f"FROM_UNIXTIME({t})"
     sql = ["SET FOREIGN_KEY_CHECKS=0", "SET time_zone='+00:00'",
            f"INSERT INTO session_audit_outcome(operation_id,pid,event_type,occurred_at,account_name,"

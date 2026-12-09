@@ -4752,7 +4752,7 @@ static void show_world_racewar(P_char ch)
 		});
 }
 
-// Racewar analytics Phase 1, public view: yesterday's seven-day score, updated once a
+// Racewar analytics Phase 1, public view: yesterday's one-day score, updated once a
 // day and a day behind so it gives no live intelligence. Each area shows only who is
 // ahead, and areas with too little data are hidden. No tiers: nothing is applied yet.
 void do_racewar(P_char ch, char * /*argument*/, int /*cmd*/)
@@ -4776,8 +4776,7 @@ void do_racewar(P_char ch, char * /*argument*/, int /*cmd*/)
 				return;
 			}
 			const sql_row &row = rows.front();
-			send_to_char_f(actor,
-				       "Seven days to the end of %s UTC (updated daily):\r\n",
+			send_to_char_f(actor, "One day to the end of %s UTC (updated daily):\r\n",
 				       row[0]);
 			if (!row[1] || !atoi(row[1]) || !row[2])
 				send_to_char("Overall: not enough data yet.\r\n", actor);

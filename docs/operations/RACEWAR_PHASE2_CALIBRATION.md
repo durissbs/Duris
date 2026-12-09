@@ -128,7 +128,7 @@ mapping), deduplicates alts, splits shared account-hours, excludes mixed-at-anch
 accounts from side-specific retention (later switches remain in the original cohort), and gives day 1/3/7 exact return
 numerators and mature denominators using complete UTC days. This does not
 measure churn, continuous playtime, or stable account identity. A 30-day
-window allows a mature 7-day cohort; the scoring window remains seven days.
+window allows a mature 7-day cohort; the scoring window is one day.
 Unknown collector coverage prevents certification of retention.
 
 The proposed progression policy is **75% nominal configured stone reward,
@@ -138,7 +138,7 @@ faction's recovery score merely by increasing its reward multiplier.
 Shipping remains a separate economic-assistance dimension; gross proceeds
 are not a bonus-neutral capability measure. Both required domains need at
 least ten observations (paired touches and distinct accounts respectively),
-a full seven-day window, complete attribution and independent source-health
+a full one-day window, complete attribution and independent source-health
 verification. The existing signed tier thresholds remain: weaker share
 45% or more balanced; below 45/40/35/25% tiers 1/2/3/4. Escalate after 24
 consecutive valid hourly recommendations; de-escalate after 48; at most
@@ -177,7 +177,7 @@ Migration 0064 implements the durability gate:
   (or its own clean end), `gap` otherwise, and `unknown` before collection began.
   Combat, zone and epic facts commit in the same critical transaction as their
   gameplay and are verified by construction; ship sinkings have no witness and
-  stay unknown. The hourly scorer (policy revision 4), the export and the
+  stay unknown. The hourly scorer (policy revision 5), the export and the
   readiness report all use this, and only verified domains count toward a score.
   A server that never reached the database at all is indistinguishable from
   downtime; it can record no gameplay either, since logins need the database.
@@ -187,7 +187,7 @@ Migration 0064 implements the durability gate:
   written before 0064, or erased, have no creation time and are unknown, never
   guessed; windows that depend on them do not qualify.
 - **Replay.** `racewar_phase2_readiness.py --replay-hours N` replays the
-  shadow candidate (policy 5) hour by hour over the last N hours, reading every
+  shadow candidate (policy 6) hour by hour over the last N hours, reading every
   window from the same snapshot, with each window's own source health and the
   consecutive-hour tier hysteresis.
 
@@ -232,9 +232,11 @@ database engines through the existing compatibility contract, not guessed
 or bypassed. Keep unfinished implementation on this branch. No production
 migration, reboot or assistance activation is authorized by this draft.
 
-Revision 4 of the hourly observer counts a domain only when its sources are
-verified (see above); revision 3 rows withheld every score and are not
-rewritten. The normalized candidate uses shadow policy 5.
+Revision 5 of the hourly observer scores the trailing day (revisions 1-4
+used seven days) and counts a domain only when its sources are verified
+(see above). Earlier rows are not rewritten. The normalized candidate uses
+shadow policy 6. After deployment, scores qualify once a full day has been
+collected with verified sources and post-0064 logins.
 
 Ordinary and legacy (v3) Divine cargo rows now carry the actor's faction,
 level and event time captured when the trade happens, so a delayed retry
