@@ -96,6 +96,7 @@ telemetry_capture_result telemetry_runtime_game_context(char_data *ch, descripto
     return {};
 }
 void telemetry_runtime_game_combat_context(char_data *) noexcept {}
+void observe_pvp_encounter(P_char, P_char) {}
 telemetry_capture_result telemetry_runtime_game_encounter_begin(char_data *, telemetry_encounter_mode) {
     return {};
 }

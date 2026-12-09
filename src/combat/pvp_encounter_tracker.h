@@ -93,7 +93,7 @@ class tracker
 {
 	std::array<encounter, max_encounters> active_{};
 
-public:
+    public:
 	template <class Sink> void expire(std::int64_t now, Sink sink)
 	{
 		for (auto &e : active_)
@@ -101,8 +101,8 @@ public:
 				e = {};
 	}
 
-	bool observe(std::int64_t now, std::int64_t utc, const participant &a,
-		     const participant &b, int room_vnum, const std::array<char, 128> &room) noexcept
+	bool observe(std::int64_t now, std::int64_t utc, const participant &a, const participant &b,
+		     int room_vnum, const std::array<char, 128> &room) noexcept
 	{
 		if (!a.pid || !b.pid || a.pid == b.pid || a.side == b.side)
 			return false;

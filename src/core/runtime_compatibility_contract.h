@@ -22,7 +22,7 @@ constexpr const char *RUNTIME_BASELINE_ID = "duris-schema-2026-08-27-session11";
 constexpr const char *RUNTIME_BASELINE_FINGERPRINT =
 	"db13d7a42bf82bcbd32bac8d83224913c755fefd000ade6d4e798b1bd4f494dd";
 constexpr unsigned RUNTIME_BASELINE_TABLE_COUNT = 170;
-constexpr unsigned RUNTIME_CURRENT_TABLE_COUNT = 207;
+constexpr unsigned RUNTIME_CURRENT_TABLE_COUNT = 209;
 constexpr const char *RUNTIME_TABLE_SQL_LIST =
 	"'account_banks','account_bound_reward_pwipe_state','account_bound_reward_summons',"
 	"'account_bound_rewards','account_characters','account_erasure_evidence',"
@@ -61,6 +61,7 @@ constexpr const char *RUNTIME_TABLE_SQL_LIST =
 	"'player_pet_items','player_pets','player_recipes','player_shapechanges','player_skills',"
 	"'player_spellbooks','player_timers','player_undead_slots','player_witnesses','poll_options',"
 	"'poll_votes','polls','prepstatement_duris_sql','private_chest_log','private_chests','progress',"
+	"'pvp_encounter','pvp_encounter_participant',"
 	"'quest_trophy','races','racewar_collector_run','racewar_score','racewar_stat_mods',"
 	"'saved_item_affects','saved_item_extra_descr','saved_item_recovery_handoff','saved_items',"
 	"'season_reset_state','server_reboots','session_audit_outcome','ship_armor',"
@@ -118,14 +119,14 @@ constexpr const char *RUNTIME_MARIADB10_11_METADATA_FINGERPRINT =
  * Migration 0062 remembers why a character last left the game.
  * Migration 0063 keeps outcome factions and adds the racewar analytics tables.
  * Fingerprints are measured on MySQL 8 and MariaDB 10.11. */
-constexpr const char *RUNTIME_MIGRATION_HEAD_ID = "0064_racewar_durable_observation";
-constexpr unsigned RUNTIME_MIGRATION_HEAD_SEQUENCE = 65;
+constexpr const char *RUNTIME_MIGRATION_HEAD_ID = "0065_pvp_encounters";
+constexpr unsigned RUNTIME_MIGRATION_HEAD_SEQUENCE = 66;
 constexpr const char *RUNTIME_MIGRATION_APPLY_CHECKSUM =
-	"a45d2a9d8f0da57852f76da1a5292576babb174d084877374a8104abf870e739";
+	"376a4a7ffe18768ed50723441127d28ce2e43e9b242a91e863320b4c075b5d30";
 constexpr const char *RUNTIME_MIGRATION_VERIFY_CHECKSUM =
-	"dc87312ea96a0730515e192e9f0ba29e38f31b38887e25446dc832e48d039b42";
+	"646f290ff44ca64fd5e9fb931636e03ab0ff5a647e01c176fe54b32c4dda7b91";
 constexpr const char *RUNTIME_MIGRATION_HISTORY_CHECKSUM =
-	"6299e764df69c732165ffcaeb33cc44c682a4d91488c07b8f79cca0ac541994d";
+	"fee95f6bc80da8227e9cee08c3579297a24b4ce2afec43e74baf17e8d089eea1";
 constexpr const char *LOOKUP_DATASET_NAME = "race_class";
 constexpr unsigned LOOKUP_DATASET_VERSION = 1;
 constexpr const char *RUNTIME_DB_CHARACTER_SET = "utf8mb4";

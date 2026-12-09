@@ -111,6 +111,7 @@ void appear(P_char, bool) {}
 void stop_meditation(P_char) { abort(); }
 void show_string(P_desc, const char *) { abort(); }
 void gmcp_combat_target(P_char, P_char) {}
+void observe_pvp_encounter(P_char, P_char) {}
 telemetry_capture_result telemetry_runtime_game_encounter_begin(P_char, telemetry_encounter_mode) { return {}; }
 void gmcp_mark_room_dirty(int) {}
 P_char combat_list = nullptr;

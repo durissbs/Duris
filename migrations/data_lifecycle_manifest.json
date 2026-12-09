@@ -7373,7 +7373,9 @@
       "terminal_action": "retain",
       "exception": "none",
       "protected_record": false,
-      "dependencies": []
+      "dependencies": [
+        "database:pvp_encounter"
+      ]
     }
   ]
 }

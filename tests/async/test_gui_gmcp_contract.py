@@ -120,7 +120,7 @@ with tempfile.TemporaryDirectory(prefix='gui-gmcp-', dir=build) as directory:
     reward_source = sql[sql.index('struct world_quest_reward_publication\n'):sql.index('// End world quest reward publication.')]
     sender_source = gmcp[gmcp.index('/* core gmcp send'):gmcp.index('/* Bootstrap state')]
     (tmp / 'production.inc').write_text(extract_function('actinf.c', 'int ophidian_invisible_level(') + '\n' + control + '\n' + sender_source + '\n' + auth_source + '\n' + parser_source + '\n' + combat_source + '\n' + '\n\n'.join(extract_function(*f) for f in functions)
-        + '\n' + reward_source + '\n' + '\n'.join(delivery_paths) + '\nvoid applied_damage_notice(P_char ch, P_char victim, double dam, damage_messages *messages = nullptr, uint flags = 0) {\n' + notice + '\n}\n'
+        + '\n' + reward_source + '\n' + '\n'.join(delivery_paths) + '\nvoid observe_pvp_encounter(P_char, P_char) {}\nvoid applied_damage_notice(P_char ch, P_char victim, double dam, damage_messages *messages = nullptr, uint flags = 0) {\n' + notice + '\n}\n'
         + '\nvoid rejected_creation(P_desc d, P_char ch) { account_racewar_admission admission{}; const acct_chars *membership = nullptr;\n'
         + extract_function('ws_handlers.c', 'if (!account_commit_character_admission(d, ch, membership && membership->blocked,') + '\n}\n')
     binary = tmp / 'test'

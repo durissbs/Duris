@@ -1069,7 +1069,8 @@ bool persist_pvp_encounter(const pvp_encounter::encounter &e)
 			"FROM season_reset_state WHERE state_id=1 AND reset_status='active' "
 			"AND (reset_completed_at IS NULL OR reset_completed_at<=FROM_UNIXTIME(%lld)) "
 			"ON DUPLICATE KEY UPDATE id=id",
-			id, static_cast<long long>(e.start_utc), static_cast<long long>(time(nullptr)),
+			id, static_cast<long long>(e.start_utc),
+			static_cast<long long>(time(nullptr)),
 			static_cast<long long>(e.last - e.started), e.room_vnum,
 			escape_str(e.room.data()).c_str(), static_cast<unsigned>(e.fatal),
 			static_cast<unsigned>(e.count), static_cast<long long>(e.start_utc)));
@@ -1112,7 +1113,8 @@ void flush_pvp_encounters()
 			try
 			{
 				auto receipt = std::make_shared<sql_write_receipt>();
-				if (sql_queue_statements_at(PERSISTENCE_QUERY_SITE, it->statements, receipt))
+				if (sql_queue_statements_at(PERSISTENCE_QUERY_SITE, it->statements,
+							    receipt))
 					it->receipt = std::move(receipt);
 			}
 			catch (const std::bad_alloc &)
@@ -1156,9 +1158,10 @@ void observe_pvp_encounter(P_char source, P_char target)
 		return;
 	std::array<char, 128> room{};
 	strlcpy(room.data(), world[target->in_room].name, room.size());
-	if (!pvp_encounters.observe(pvp_encounter_now(), time(nullptr),
-				    pvp_encounter_player(ch), pvp_encounter_player(victim),
-				    world[target->in_room].number, room))
+	const auto a = pvp_encounter_player(ch);
+	const auto b = pvp_encounter_player(victim);
+	const int vnum = world[target->in_room].number;
+	if (!pvp_encounters.observe(pvp_encounter_now(), time(nullptr), a, b, vnum, room))
 	{
 		// Fail closed across overlapping observations after a capacity loss.
 		pvp_encounters.invalidate();
@@ -2860,8 +2863,7 @@ void die(P_char ch, P_char killer)
 		return;
 
 	if (IS_PC(ch))
-		(void)telemetry_runtime_game_encounter_leave(ch,
-							     telemetry_encounter_outcome::death);
+		(void)telemetry_runtime_game_encounter_leave(ch, telemetry_encounter_outcome::death);
 
 
 	P_char eth_ch = get_linked_char(ch, LNK_ETHEREAL);
@@ -2913,8 +2915,8 @@ void die(P_char ch, P_char killer)
 				if (!CHAR_IN_ARENA(ch) && !CHAR_IN_ARENA(credited_killer))
 				{
 					observe_pvp_encounter(credited_killer, ch);
-					pvp_encounters.death(pvp_encounter_now(), GET_PID(credited_killer),
-							     GET_PID(ch));
+					const auto killer_pid = GET_PID(credited_killer);
+					pvp_encounters.death(pvp_encounter_now(), killer_pid, GET_PID(ch));
 				}
 				const bool award = !CHAR_IN_ARENA(ch) &&
 						   fragWorthy(credited_killer, ch) &&
@@ -9229,6 +9231,7 @@ void set_fighting(P_char ch, P_char vict)
 	gmcp_combat_target(ch, victim);
 	ch->specials.next_fighting = combat_list;
 	combat_list = ch;
+	observe_pvp_encounter(ch, victim);
 	telemetry_combat_context_changed(ch);
 	(void)telemetry_runtime_game_encounter_begin(
 		ch, IS_PC(victim) ? telemetry_encounter_mode::pvp : telemetry_encounter_mode::pve);
