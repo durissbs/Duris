@@ -2863,7 +2863,8 @@ void die(P_char ch, P_char killer)
 		return;
 
 	if (IS_PC(ch))
-		(void)telemetry_runtime_game_encounter_leave(ch, telemetry_encounter_outcome::death);
+		(void)telemetry_runtime_game_encounter_leave(ch,
+							     telemetry_encounter_outcome::death);
 
 
 	P_char eth_ch = get_linked_char(ch, LNK_ETHEREAL);
@@ -2916,7 +2917,8 @@ void die(P_char ch, P_char killer)
 				{
 					observe_pvp_encounter(credited_killer, ch);
 					const auto killer_pid = GET_PID(credited_killer);
-					pvp_encounters.death(pvp_encounter_now(), killer_pid, GET_PID(ch));
+					pvp_encounters.death(pvp_encounter_now(), killer_pid,
+							     GET_PID(ch));
 				}
 				const bool award = !CHAR_IN_ARENA(ch) &&
 						   fragWorthy(credited_killer, ch) &&
