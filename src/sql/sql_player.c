@@ -1508,6 +1508,9 @@ bool sql_delete_account(const char *name, std::function<void(bool deleted)> done
 						"bind_owner_pid=%d",
 						pid, pid, pid, pid),
 				};
+				statements.push_back(sql_format(
+					"DELETE e FROM pvp_encounter e JOIN pvp_encounter_participant p "
+					"ON p.encounter_id=e.id WHERE p.pid=%d", pid));
 				static const char *const pid_deletes[][2] = {
 					{ "account_bound_reward_summons", "pid" },
 					{ "auction_item_pickups", "pid" },

@@ -832,12 +832,12 @@
     {
       "id": "0065_pvp_encounters",
       "sequence": 66,
-      "description": "Store closed non-fatal opposing-faction encounters",
+      "description": "Store season-scoped closed PvP encounters and participant identity",
       "apply": "immutable/0065_pvp_encounters.sql",
       "verify": "immutable/0065_pvp_encounters.sh",
       "compatibility": "mysql8-mariadb10",
-      "apply_checksum": "67784f3b06c5c03015c910986e08c7b0e862fb38e0e6f3efb0c640efbd25a2e1",
-      "verify_checksum": "445d2d86a3573c032d3a695dd945a59dcc96bffface76950fa135825ec76ebbb"
+      "apply_checksum": "376a4a7ffe18768ed50723441127d28ce2e43e9b242a91e863320b4c075b5d30",
+      "verify_checksum": "646f290ff44ca64fd5e9fb931636e03ab0ff5a647e01c176fe54b32c4dda7b91"
     }
   ],
   "engine_verifiers": [

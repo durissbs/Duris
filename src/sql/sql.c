@@ -4686,7 +4686,8 @@ bool sql_pwipe(int code_verify)
 		logit(LOG_DEBUG, "sql_pwipe: Clearing pvp and statistics data... .. .");
 		send_to_all("Clearing pvp and statistics data... .. .");
 		if (qry("DELETE FROM frag_leaderboard") && qry("DELETE FROM pkill_event") &&
-		    qry("DELETE FROM pkill_info") && qry("DELETE FROM statistics") &&
+		    qry("DELETE FROM pkill_info") && qry("DELETE FROM pvp_encounter") &&
+		    qry("DELETE FROM statistics") &&
 		    qry("DELETE FROM eq_drop") && qry("DELETE FROM racewar_stat_mods"))
 		{
 			logit(LOG_DEBUG, "  success!");
