@@ -50,11 +50,22 @@ class FakeExecutor:
 
 class ImmutableMigrationRunnerTest(unittest.TestCase):
     def test_online_racewar_analytics_scope_and_lock_mode(self):
-        manifest = runner.load_manifest()
         # The online mode is sealed to the manifest that ended at 0063.
-        manifest = runner.replace(manifest, migrations=manifest.migrations[:64])
+        self.check_online_racewar_scope("online_racewar_analytics", 64,
+                                        runner.ONLINE_RACEWAR_ANALYTICS_ID,
+                                        runner.ONLINE_RACEWAR_ANALYTICS_TABLES)
+
+    def test_online_racewar_observation_scope_and_lock_mode(self):
+        # The online mode is sealed to the manifest that ended at 0064.
+        self.check_online_racewar_scope("online_racewar_observation", 65,
+                                        runner.ONLINE_RACEWAR_OBSERVATION_ID,
+                                        runner.ONLINE_RACEWAR_OBSERVATION_TABLES)
+
+    def check_online_racewar_scope(self, option, count, migration_id, tables):
+        manifest = runner.load_manifest()
+        manifest = runner.replace(manifest, migrations=manifest.migrations[:count])
         step = manifest.migrations[-1]
-        self.assertEqual(step.migration_id, runner.ONLINE_RACEWAR_ANALYTICS_ID)
+        self.assertEqual(step.migration_id, migration_id)
         environment = {
             "ENVIRONMENT": "production", "DB_HOST": "127.0.0.1",
             "DB_NAME": "duris", "DB_USER": "x", "DB_PASSWD": "x",
@@ -64,22 +75,21 @@ class ImmutableMigrationRunnerTest(unittest.TestCase):
             backup = self.make_production_backup(Path(temporary))
             for target, path in ((None, backup), ("127.0.0.1/other", backup), ("127.0.0.1/duris", None)):
                 with self.assertRaises(runner.MigrationContractError):
-                    runner.MysqlExecutor(manifest, target, path, online_racewar_analytics=True)
+                    runner.MysqlExecutor(manifest, target, path, **{option: True})
             for field in ("apply_checksum", "verify_checksum"):
                 steps = manifest.migrations[:-1] + (runner.replace(step, **{field: "0" * 64}),)
                 with self.assertRaisesRegex(runner.MigrationContractError, "reviewed production"):
                     runner.MysqlExecutor(runner.replace(manifest, migrations=steps),
-                                         "127.0.0.1/duris", backup, online_racewar_analytics=True)
+                                         "127.0.0.1/duris", backup, **{option: True})
             with self.assertRaisesRegex(runner.MigrationContractError, "reviewed production"):
                 runner.MysqlExecutor(runner.replace(manifest, migrations=manifest.migrations[:-1]),
-                                     "127.0.0.1/duris", backup, online_racewar_analytics=True)
+                                     "127.0.0.1/duris", backup, **{option: True})
             with self.assertRaisesRegex(runner.MigrationContractError, "select only one"):
                 runner.MysqlExecutor(manifest, "127.0.0.1/duris", backup,
-                                     online_racewar_analytics=True, online_save_intent=True)
+                                     **{option: True}, online_save_intent=True)
             executor = runner.MysqlExecutor(manifest, "127.0.0.1/duris", backup,
-                                           online_racewar_analytics=True)
+                                           **{option: True})
             original = step.apply_path.read_bytes()
-            tables = runner.ONLINE_RACEWAR_ANALYTICS_TABLES
             with mock.patch.object(executor, "sql",
                                    side_effect=["11.8.6-MariaDB", *["InnoDB"] * len(tables), ""]) as sql:
                 executor.apply(step)
@@ -112,7 +122,7 @@ class ImmutableMigrationRunnerTest(unittest.TestCase):
                     runner.run_pending(manifest, executor)
                 sql.assert_not_called()
         result = subprocess.run([sys.executable, str(ROOT / "scripts/migration_runner.py"),
-                                 "inspect", "--online-racewar-analytics"], capture_output=True, text=True)
+                                 "inspect", "--" + option.replace("_", "-")], capture_output=True, text=True)
         self.assertEqual(result.returncode, 2)
         self.assertIn("requires run", result.stderr)
 
