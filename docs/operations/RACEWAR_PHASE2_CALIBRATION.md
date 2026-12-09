@@ -126,8 +126,8 @@ confirms observed new-format data, not the live configuration switch or
 coverage. Confirm the property and recovery binary independently.
 
 The report uses outcome-based account-hours (existing immutable login audit
-mapping), deduplicates alts, splits shared account-hours, excludes mixed-side
-accounts from side-specific retention, and gives day 1/3/7 exact return
+mapping), deduplicates alts, splits shared account-hours, excludes mixed-at-anchor
+accounts from side-specific retention (later switches remain in the original cohort), and gives day 1/3/7 exact return
 numerators and mature denominators using complete UTC days. This does not
 measure churn, continuous playtime, or stable account identity. A 30-day
 window allows a mature 7-day cohort; the scoring window remains seven days.
@@ -153,8 +153,9 @@ The live scorer and gameplay remain unchanged.
 
 The readiness checks compare independently committed Divine sale receipts
 with the gross cargo facts and, when explicitly scoped, XP observations and
-gap records from the established telemetry stream. A discrepancy is a
-diagnostic warning, not a recovery operation; matching totals are not
+gap records from the established telemetry stream. The cargo totals have incompatible timestamps and cannot identify a missing
+operation; no mismatch flag is emitted. Telemetry gaps use overlapping bounds
+and XP observations are grouped by observation status. Matching totals are not
 proof. Window boundaries and producer scope can differ.
 
 To close the durability gate, introduce an additive MariaDB receipt schema

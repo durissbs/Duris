@@ -24,7 +24,7 @@ SIDES = (1, 2)
 
 
 def account_evidence(rows, start, end):
-    """Deduplicate alts within account-hour; exclude mixed/unknown cohorts from retention."""
+    """Anchor observed cohorts once; later faction switches remain in the original cohort."""
     hours = defaultdict(set)
     invalid = 0
     for side, hour, account, previous, identities in rows:
@@ -38,11 +38,14 @@ def account_evidence(rows, start, end):
         hours[(account, hour)].add(side)
     credit = {side: Fraction(0) for side in SIDES}
     days = defaultdict(set)
+    day_sides = defaultdict(set)
     factions = defaultdict(set)
     for (account, hour), sides in hours.items():
         for side in sides:
             credit[side] += Fraction(1, len(sides))
-        days[account].add(hour // 24)
+        day = hour // 24
+        days[account].add(day)
+        day_sides[(account, day)].update(sides)
         factions[account].update(sides)
     # The first observed *complete UTC day* in this window is a cohort anchor,
     # not an account creation/first-ever login. Ongoing sessions count when
@@ -50,23 +53,42 @@ def account_evidence(rows, start, end):
     first_day = (start + DAY - 1) // DAY
     end_day = end // DAY
     retention = {}
+    anchors = {}
+    for account, observed in days.items():
+        complete_days = sorted(day for day in observed if first_day <= day < end_day)
+        if complete_days:
+            anchors[account] = complete_days[0]
     for side, label in ((1, "good"), (2, "evil")):
-        accounts = [account for account in days if factions[account] == {side}]
-        cohort = [sorted(day for day in days[account] if first_day <= day < end_day)
-                  for account in accounts]
-        cohort = [observed for observed in cohort if observed]
+        cohort = [(account, day) for account, day in anchors.items()
+                  if day_sides[(account, day)] == {side}]
         windows = {}
         for offset in (1, 3, 7):
-            mature = [observed for observed in cohort if observed[0] + offset < end_day]
-            returned = sum(observed[0] + offset in observed for observed in mature)
+            mature = [(account, day + offset) for account, day in cohort
+                      if day + offset < end_day]
+            same = cross = both = 0
+            for account, day in mature:
+                observed = day_sides.get((account, day), set())
+                if observed == {side}:
+                    same += 1
+                elif observed == {3 - side}:
+                    cross += 1
+                elif observed == {1, 2}:
+                    both += 1
+            returned = same + cross + both
             windows[str(offset)] = {"eligible": len(mature), "returned": returned,
+                                    "same_side_only": same, "other_side_only": cross,
+                                    "both_sides": both,
+                                    "no_observed_return": len(mature) - returned,
                                     "observed_rate": returned / len(mature) if mature else None}
-        retention[label] = {"observed_accounts": len(accounts),
-                            "multiple_observed_days": sum(len(observed) > 1 for observed in cohort),
+        retention[label] = {"observed_accounts": len(cohort),
+                            "multiple_observed_days": sum(
+                                any(anchor < day < end_day for day in days[account])
+                                for account, anchor in cohort),
                             "complete_day_cohort": len(cohort), "exact_day_returns": windows}
     return {"good_hours": str(credit[1]), "evil_hours": str(credit[2]),
             "unique_accounts": len(days), "ambiguous_rows": invalid,
             "mixed_faction_accounts": sum(len(sides) > 1 for sides in factions.values()),
+            "mixed_at_anchor": sum(len(day_sides[(a, d)]) > 1 for a, d in anchors.items()),
             "retention": retention, "source_health": "unknown",
             "retention_method": "first observed complete UTC day; outcome-based, not churn or session duration"}
 
@@ -92,11 +114,12 @@ def coverage_checks(start, end, telemetry_scope=None):
                 for kind, count, amount in rows}
     cargo, divine = evidence["cargo"], evidence["divine"]
     result = {"cargo": cargo, "durable_divine_sale_receipts": divine,
-              "divine_exceeds_all_cargo_receipts": divine["amount"] > cargo["amount"],
+              "incomparable_clock_totals": True,
+              "unmatched_divine_operations": None,
               "cargo_health": "unknown", "xp_hour_totals": evidence["xp"],
               "xp_health": "unknown", "telemetry": None,
               "limitations": ["Divine receipt commit and cargo callback use different timestamps; "
-                              "ordinary cargo has no durable settlement witness; matching totals do not prove coverage.",
+                              "ordinary cargo has no durable settlement witness; totals cannot establish a missing operation.",
                               "XP batches in memory or a failed writer can be lost; independent telemetry "
                               "also has explicit loss and scope limitations. No automatic reconciliation."]}
     if telemetry_scope is not None:
@@ -108,13 +131,17 @@ def coverage_checks(start, end, telemetry_scope=None):
         scope = f"environment_id={environment} AND season_id={season_id}"
         window = f"occurrence_utc_usec >= {start * 1000000} AND occurrence_utc_usec < {end * 1000000}"
         rows = run_sql(
-            "SELECT 'progression',COUNT(*),COALESCE(SUM(progression_applied_xp),0) "
+            "SELECT CONCAT('progression_',COALESCE(progression_observation_status,0)),"
+            "COUNT(*),COALESCE(SUM(progression_applied_xp),0) "
             "FROM telemetry_interval WHERE record_kind=6 AND progression_kind=1 "
             "AND progression_source NOT IN (4,6) AND progression_before_level BETWEEN 1 AND 56 "
-            f"AND {scope} AND {window} "
+            f"AND {scope} AND {window} GROUP BY progression_observation_status "
             "UNION ALL SELECT 'scope_gaps',COUNT(*),COALESCE(SUM(dropped_records),0) "
-            f"FROM telemetry_interval WHERE record_kind=4 AND {window} "
-            f"AND (({scope}) OR (COALESCE(environment_id,0)=0 AND COALESCE(season_id,0)=0))")
+            "FROM telemetry_interval WHERE record_kind=4 "
+            f"AND (COALESCE(start_utc_usec,0)=0 OR start_utc_usec < {end * 1000000}) "
+            f"AND (COALESCE(end_utc_usec,0)=0 OR end_utc_usec > {start * 1000000}) "
+            f"AND (COALESCE(environment_id,0) IN (0,{environment})) "
+            f"AND (COALESCE(season_id,0) IN (0,{season_id}))")
         result["telemetry"] = {"environment": environment, "season": season_id,
                                **{kind: {"count": int(count), "amount": int(amount)}
                                   for kind, count, amount in rows}}
