@@ -16,43 +16,85 @@ class Controller:
     severe: int = 0
     stable_target: int = 0
     stable_hours: int = 0
+    population_only: bool = False
+    bootstrap_used: bool = False
 
 
 def initial(epoch):
     return Controller(State(season=epoch + 1, revision=REVISION))
 
 
-def evaluate(controller, *, hour, score, full_window, population_verified,
-             good_hours, evil_hours, bootstrap=False):
-    old = controller.state
-    wanted = target(score) if full_window else None
-    consecutive = old.available and hour == old.hour + 1
-    state = advance(old, season=old.season, revision=REVISION, hour=hour,
-                    score=score, full_window=full_window)
-    if wanted is None:
-        return Controller(state)
+def population_side(good_hours, evil_hours):
     good, evil = Fraction(good_hours), Fraction(evil_hours)
     if min(good, evil) < 0:
         raise ValueError("negative account hours")
-    side = (wanted > 0) - (wanted < 0)
-    severe = 0
-    if population_verified and good + evil and side:
-        weaker = good if side > 0 else evil
-        if weaker * 10 < 3 * (good + evil):
-            severe = side
-            if consecutive and controller.severe * side > 0:
-                severe = side * min(SUSTAINED_HOURS, abs(controller.severe) + 1)
-    stable = 0 if not wanted else 1
-    if wanted and consecutive and controller.stable_target == wanted:
+    total = good + evil
+    if not total:
+        return 0
+    return 1 if 10 * good < 3 * total else -1 if 10 * evil < 3 * total else 0
+
+
+def sparse_stones_verified(stones, activity, verified):
+    """A small complete sample is not missing evidence; never ignore bad receipts."""
+    return (verified and activity["unique_accounts"] >= 10 and not activity["ambiguous_rows"]
+            and not any(stones[key] for key in
+                        ("unknown_attribution", "unknown_configuration", "unmatched_awards"))
+            and 0 <= stones["known_touches"] - stones.get("paired_other_only", 0) < 10)
+
+
+def evaluate(controller, *, hour, score, full_window, population_verified,
+             good_hours, evil_hours, bootstrap=False, sparse_verified=False):
+    old = controller.state
+    wanted = target(score) if full_window else None
+    contiguous = hour == old.hour + 1
+    if hour <= old.hour:
+        raise ValueError("duplicate or stale hour")
+    # A missing hour or invalid input revokes authority. Do not restore the
+    # old tier on the first qualified hour after a telemetry outage.
+    if not contiguous or not old.available:
+        old = replace(old, tier=0, candidate=0, streak=0)
+    pop = population_side(good_hours, evil_hours) if full_window and population_verified else 0
+    sparse = wanted is None and full_window and sparse_verified and pop != 0
+    side = (wanted > 0) - (wanted < 0) if wanted is not None else pop if sparse else 0
+    # A T1/T2 progression target is not evidence for a T3 shortcut.
+    qualifying = pop == side and side != 0 and (sparse or abs(wanted) >= 3)
+    severe = side if qualifying else 0
+    if qualifying and contiguous and controller.severe * side > 0:
+        severe = side * min(SUSTAINED_HOURS, abs(controller.severe) + 1)
+    stable = 1 if wanted else 0
+    if wanted and contiguous and controller.state.available and controller.stable_target == wanted:
         stable = min(SUSTAINED_HOURS, controller.stable_hours + 1)
+
+    if wanted is None:
+        # Population-only emergency assistance is explicitly separate from
+        # the normalized score. At most T3, after 48 verified hours; no economics.
+        eligible = sparse and abs(severe) >= SUSTAINED_HOURS
+        if eligible and old.tier * side >= 0:
+            transition = old.last_transition
+            if old.tier == 3 * side or transition is None or hour - transition >= 24:
+                state = State(old.season, REVISION, hour, 3 * side, 0, 0,
+                              transition if old.tier == 3 * side else hour, True)
+                return Controller(state, severe, 0, 0, True, controller.bootstrap_used)
+        state = State(old.season, REVISION, hour, 0, 0, 0,
+                      hour if old.tier else old.last_transition, False)
+        return Controller(state, severe, 0, 0, False, controller.bootstrap_used)
+
+    # Do not inherit the population-only grant if progression evidence
+    # disagrees. A new progression qualification must build from neutral.
+    if controller.population_only and (old.tier * wanted <= 0 or abs(wanted) < 3):
+        old = replace(old, tier=0, candidate=0, streak=0, last_transition=hour, available=False)
+    state = advance(old, season=old.season, revision=REVISION, hour=hour,
+                    score=score, full_window=full_window)
     can_raise = side * old.tier >= 0 and side * state.tier >= 0 and abs(state.tier) < abs(wanted)
-    if can_raise and bootstrap and stable >= SUSTAINED_HOURS:
+    used = controller.bootstrap_used
+    if can_raise and bootstrap and not used and stable >= SUSTAINED_HOURS:
         state = replace(state, tier=wanted, candidate=0, streak=0, last_transition=hour)
+        used = True
     elif (can_raise and abs(wanted) >= 3 and abs(state.tier) < 3
           and abs(severe) >= SUSTAINED_HOURS
           and (old.last_transition is None or hour - old.last_transition >= 24)):
         state = replace(state, tier=3 * side, candidate=0, streak=0, last_transition=hour)
-    return Controller(state, severe, wanted, stable)
+    return Controller(state, severe, wanted, stable, False, used)
 
 
 def active_tier(controller, *, epoch, now, enabled):
@@ -65,10 +107,17 @@ def active_tier(controller, *, epoch, now, enabled):
     return state.tier
 
 
-def economy_eligible(tier, good, evil, samples, verified):
-    good, evil = Fraction(good), Fraction(evil)
-    if min(good, evil) < 0 or samples < 0:
+def economy_candidate(tier, good_volume, evil_volume, good_profit, evil_profit,
+                      accounts, routes, verified):
+    """A conservative economic diagnostic, never an activation authority."""
+    good, evil = Fraction(good_volume), Fraction(evil_volume)
+    gp, ep = Fraction(good_profit), Fraction(evil_profit)
+    if min(good, evil, accounts, routes) < 0:
         raise ValueError("negative cargo measure")
-    if not tier or not verified or samples < 10 or not good + evil:
+    if not tier or not verified or accounts < 10 or routes < 2 or not good + evil:
         return False
-    return 5 * (good if tier > 0 else evil) < 2 * (good + evil)
+    gp, ep = max(0, gp), max(0, ep)
+    if not gp + ep:
+        return False
+    return (5 * (good if tier > 0 else evil) < 2 * (good + evil)
+            and 5 * (gp if tier > 0 else ep) < 2 * (gp + ep))

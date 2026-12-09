@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from racewar_assistance import HOUR, active_tier, economy_eligible, evaluate, initial
+from racewar_assistance import HOUR, active_tier, economy_candidate, evaluate, initial, sparse_stones_verified
 from racewar_scoring import Score
 
 
@@ -51,10 +51,50 @@ class AssistanceTests(unittest.TestCase):
         self.assertEqual(state.stable_hours, 0)
 
     def test_economic_gate(self):
-        self.assertTrue(economy_eligible(4, 30, 70, 10, True))
-        self.assertFalse(economy_eligible(4, 40, 60, 10, True))
-        self.assertFalse(economy_eligible(4, 30, 70, 9, True))
-        self.assertFalse(economy_eligible(4, 30, 70, 10, False))
+        self.assertTrue(economy_candidate(4, 30, 70, 30, 70, 10, 2, True))
+        self.assertFalse(economy_candidate(4, 30, 70, 70, 30, 10, 2, True))
+        self.assertFalse(economy_candidate(4, 30, 70, 30, 70, 9, 2, True))
+        self.assertFalse(economy_candidate(4, 30, 70, 30, 70, 10, 1, True))
+        self.assertFalse(economy_candidate(4, 30, 70, 30, 70, 10, 2, False))
+
+    def test_sparse_population_and_unverified_data(self):
+        state = initial(2)
+        for hour in range(48):
+            state = evaluate(state, hour=hour, score=Score(None, 0), full_window=True,
+                             population_verified=True, good_hours=20, evil_hours=80,
+                             sparse_verified=True)
+        self.assertEqual(state.state.tier, 3)
+        self.assertTrue(state.population_only)
+        state = step(state, 48, valid=False)
+        self.assertEqual(state.state.tier, 0)
+        self.assertFalse(state.state.available)
+
+    def test_sparse_evidence_requires_complete_receipts(self):
+        stones = dict(known_touches=0, unknown_attribution=0,
+                      unknown_configuration=0, unmatched_awards=0)
+        activity = dict(unique_accounts=10, ambiguous_rows=0)
+        self.assertTrue(sparse_stones_verified(stones, activity, True))
+        stones["unmatched_awards"] = 1
+        self.assertFalse(sparse_stones_verified(stones, activity, True))
+
+    def test_outage_cannot_restore_tier(self):
+        state = initial(2)
+        for hour in range(48):
+            state = step(state, hour, bootstrap=hour == 47)
+        state = step(state, 48, valid=False)
+        state = step(state, 49, good=50)
+        self.assertEqual(state.state.tier, 0)
+        state = step(state, 100)
+        self.assertEqual(state.state.tier, 0)
+        self.assertTrue(state.bootstrap_used)
+
+    def test_spike_cannot_jump_tiers(self):
+        state = initial(2)
+        for hour in range(47):
+            state = step(state, hour, good=42)
+        state = step(state, 47)
+        self.assertEqual(state.severe, 1)
+        self.assertEqual(state.state.tier, 1)
 
 
 if __name__ == "__main__":

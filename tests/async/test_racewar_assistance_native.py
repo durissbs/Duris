@@ -28,9 +28,14 @@ int main()
     assert(damage(100, A::unknown, A::mortal, 0, 1, 1, 4, r) == 100);
     assert(damage(100, A::mortal, A::natural_npc, 2, 0, 1, 4, r) == 100);
     assert(scale(INT_MAX, 50) == INT_MAX && scale(1, -30) == 1);
-    assert(epic_bonus(100, 90, 20, 100) == 10);
-    assert(epic_bonus(100, 0, 50, 100) == 20);
-    assert(discount(100, 25) == 75 && discount(1, 30) == 1);
+    assert(epic_bonus(100, 190, 20, 100) == 10);
+    assert(epic_bonus(100, 100, 50, 100) == 20);
+    assert(epic_bonus(25, 25, 20, 100) == 5);
+    assert(epic_bonus(INT_MAX, INT_MAX, 20, 100) == 0);
+    assert(damage(0.75, A::mortal, A::mortal, 1, 2, 1, 4, r) == 0.75);
+    assert(damage(2.0, A::natural_npc, A::mortal, 0, 1, 1, 1, defaults(1)) == 1.9);
+    assert(cargo_price(100, 30) == 75 && repair_price(100, 30) == 70);
+    assert(repair_price(1, 30) == 1);
 }
 ''')
     subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror",

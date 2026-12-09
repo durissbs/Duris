@@ -47,6 +47,8 @@ import contextlib
 import json
 import os
 import subprocess
+import tempfile
+import threading
 import sys
 import time
 from collections import defaultdict
@@ -78,6 +80,7 @@ def mysql_command(*arguments: str) -> tuple[list[str], dict[str, str]]:
         raise SystemExit("missing environment: " + ", ".join(missing))
     command = [
         "mysql", "--no-defaults", "--batch", "--skip-column-names",
+        "--skip-reconnect", "--connect-timeout=10",
         "--host=" + os.environ.get(ENV + "HOST", "localhost"),
         "--port=" + os.environ.get(ENV + "PORT", "3306"),
         "--user=" + os.environ[ENV + "USER"],
@@ -87,40 +90,76 @@ def mysql_command(*arguments: str) -> tuple[list[str], dict[str, str]]:
 
 
 _snapshot = None  # the open client session while consistent_snapshot() is active
+SNAPSHOT_TIMEOUT = 300
+QUERY_TIMEOUT = 60
 
 
 @contextlib.contextmanager
 def consistent_snapshot():
-    """Answer every run_sql() inside this block from one read-only InnoDB snapshot."""
+    """One read-only snapshot, with a hard deadline and no undrained stderr pipe."""
     global _snapshot
+    if _snapshot is not None:
+        raise RuntimeError("nested snapshot")
     command, env = mysql_command("--unbuffered")
-    client = subprocess.Popen(command, env=env, text=True, stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    _snapshot = client
-    try:
-        run_sql("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ; "
-                "START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
-        yield
-    finally:
-        _snapshot = None
-        client.stdin.close()
-        client.wait()
+    with tempfile.TemporaryFile(mode="w+t") as errors:
+        client = subprocess.Popen(command, env=env, text=True, stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=errors)
+        expired = threading.Event()
+
+        def abort():
+            expired.set()
+            client.kill()
+
+        watchdog = threading.Timer(SNAPSHOT_TIMEOUT, abort)
+        watchdog.daemon = True
+        _snapshot = client
+        watchdog.start()
+        try:
+            run_sql("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ; "
+                    "START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
+            yield
+            if expired.is_set() or client.poll() is not None:
+                raise SystemExit("snapshot interrupted")
+        finally:
+            _snapshot = None
+            watchdog.cancel()
+            watchdog.join()
+            try:
+                client.stdin.close()
+            except BrokenPipeError:
+                pass
+            try:
+                client.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                client.kill()
+                client.wait()
+            client.stdout.close()
+        if expired.is_set() or client.returncode != 0:
+            errors.seek(0)
+            raise SystemExit("snapshot failed: " + errors.read(4096).strip())
 
 
 def run_sql(sql: str) -> list[list[str]]:
     """Run statements through the mysql client; return the last result's rows."""
     if _snapshot is not None:
         marker = "racewar_end_of_result"
-        _snapshot.stdin.write(f"SET time_zone='+00:00'; {sql};\nSELECT '{marker}';\n")
-        _snapshot.stdin.flush()
+        try:
+            _snapshot.stdin.write(f"SET time_zone='+00:00'; {sql};\nSELECT '{marker}';\n")
+            _snapshot.stdin.flush()
+        except BrokenPipeError as error:
+            raise SystemExit("snapshot client disconnected") from error
         rows = []
         for line in _snapshot.stdout:
             if line.rstrip("\n") == marker:
                 return rows
             rows.append(line.rstrip("\n").split("\t"))
-        raise SystemExit("query failed: " + _snapshot.stderr.read().strip())
+        raise SystemExit("snapshot query failed or timed out")
     command, env = mysql_command("-e", "SET time_zone='+00:00'; " + sql)
-    result = subprocess.run(command, env=env, capture_output=True, text=True, check=False)
+    try:
+        result = subprocess.run(command, env=env, capture_output=True, text=True, check=False,
+                                timeout=QUERY_TIMEOUT)
+    except subprocess.TimeoutExpired as error:
+        raise SystemExit("query timed out") from error
     if result.returncode != 0:
         raise SystemExit("query failed: " + result.stderr.strip())
     return [line.split("\t") for line in result.stdout.splitlines()]
@@ -201,7 +240,7 @@ ACCOUNT_INCARNATION = ("IF(s.account_name IS NULL OR s.account_name='' OR s.acco
                        "CONCAT(HEX(LOWER(s.account_name)),'@',UNIX_TIMESTAMP(s.account_created_at)))")
 
 
-def account_hour_rows(start: int, end: int):
+def account_hour_rows(start: int, end: int, *, cargo_only=False):
     """Return observed outcome/account-hour attribution; never expose rows publicly."""
     hour = "FLOOR(UNIX_TIMESTAMP({})/3600)"
     sources = " UNION ".join((
@@ -219,6 +258,11 @@ def account_hour_rows(start: int, end: int):
         f"WHERE {between('e.created_at', start, end)} AND {eligible('e')} AND e.delta>0 "
         f"AND e.reason_type IN ({EARNED_EPICS})",
     ))
+    if cargo_only:
+        sources = (f"SELECT c.pid,c.racewar,{hour.format('c.occurred_at')} h FROM cargo_trade c "
+                   f"WHERE {between('c.occurred_at', start, end)} AND {eligible('c')} "
+                   "AND c.action=2 AND c.goods=1 AND c.crates>0 "
+                   "AND c.amount_copper>0 AND c.cost_basis_copper>0")
     # Resolve ownership from immutable login observations, not today's character map.
     # Facts here are already grouped by hour (including XP batches). If ownership
     # changed during that hour, the original actor cannot be resolved safely.

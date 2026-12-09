@@ -46,35 +46,43 @@ constexpr int scale(int amount, int percent)
 {
 	if (amount <= 0 || !percent)
 		return amount;
-	const auto result = static_cast<int64_t>(amount) * (100 + percent) / 100;
+	const auto result = static_cast<int64_t>(amount) * (100 + std::clamp(percent, -100, 100)) / 100;
 	return static_cast<int>(std::clamp<int64_t>(result, 1, std::numeric_limits<int>::max()));
 }
 
 // Caller must resolve ownership, current season and fresh tier. Unknowns get nothing.
-constexpr int damage(int amount, actor source, actor target, int source_side, int target_side,
+constexpr double damage(double amount, actor source, actor target, int source_side, int target_side,
 		     int assisted_side, int tier, benefits rates)
 {
-	if ((assisted_side != 1 && assisted_side != 2) || tier < 1 || tier > 4)
+	if (amount <= 0 || (assisted_side != 1 && assisted_side != 2) || tier < 1 || tier > 4)
 		return amount;
 	if (source == actor::mortal && target == actor::natural_npc && source_side == assisted_side)
-		return scale(amount, std::clamp(rates.damage, 0, 50));
+		return amount * (100 + std::clamp(rates.damage, 0, 50)) / 100;
 	if (source == actor::natural_npc && target == actor::mortal && target_side == assisted_side)
-		return scale(amount, -std::clamp(rates.protection, 0, 30));
+		return amount * (100 - std::clamp(rates.protection, 0, 30)) / 100;
 	return amount;
 }
 
-// Add only a portion of the unmodified base; do not compound existing bonuses.
-constexpr int epic_bonus(int base, int existing_bonus, int requested_percent, int cap_percent)
+// Base already includes mandatory penalties, but not discretionary bonuses.
+// Preserve the ordinary award even when it exceeds the combined cap.
+constexpr int epic_bonus(int base, int ordinary, int requested_percent, int cap_percent)
 {
-	if (base <= 0 || existing_bonus < 0 || requested_percent <= 0 || cap_percent <= 0)
+	if (base <= 0 || ordinary <= 0 || requested_percent <= 0 || cap_percent <= 0)
 		return 0;
-	const int64_t room = static_cast<int64_t>(base) * cap_percent / 100 - existing_bonus;
+	const int64_t existing = std::max<int64_t>(0, static_cast<int64_t>(ordinary) - base);
+	const int64_t room = static_cast<int64_t>(base) * cap_percent / 100 - existing;
 	const int64_t requested = static_cast<int64_t>(base) * std::min(requested_percent, 20) / 100;
-	const int64_t bonus = std::min(room, requested);
-	return static_cast<int>(std::clamp<int64_t>(bonus, 0, std::numeric_limits<int>::max()));
+	const int64_t headroom = std::numeric_limits<int>::max() - ordinary;
+	const int64_t bonus = std::min({ room, requested, headroom });
+	return static_cast<int>(std::max<int64_t>(0, bonus));
 }
 
-constexpr int discount(int amount, int percent)
+constexpr int cargo_price(int amount, int percent)
+{
+	return scale(amount, -std::clamp(percent, 0, 25));
+}
+
+constexpr int repair_price(int amount, int percent)
 {
 	return scale(amount, -std::clamp(percent, 0, 30));
 }

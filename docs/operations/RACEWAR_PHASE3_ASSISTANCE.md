@@ -25,12 +25,17 @@ Use Phase 2's normalized 24-hour score, 75% nominal configured stone value and
 tier 2 >=35%, tier 3 >=25%, tier 4 below 25%. Require verified complete
 windows; normal escalation 24h, recovery 48h, one step/day, reverse through
 neutral. Severe population (<30% over 48 consecutive qualified observations)
-can accelerate to tier 3, respecting transition cooldown. One explicit
+can accelerate to tier 3, respecting transition cooldown, only when the
+progression target has remained at least tier 3 or the stone sample is verified
+but sparse. The latter is explicitly population-only and capped at tier 3;
+no substitute progression score or economic grant. One explicit
 initialization may seed the sustained historical target after 48 verified hours.
 Suspend benefits on missing/stale evidence (two-hour age limit), wipe or disable.
-Economic eligibility is separate: proposed initial gate under 40% of verified
-physical cargo volume with >=10 sales. Volume is a proxy, not proven profit;
-validate with actual data before activation.
+Invalid/skipped hours reset the effective tier; do not resurrect stale grants.
+Economic candidate requires both under 40% of ordinary cargo volume and
+positive net realized profit, ten independently attributed trading accounts
+and at least two port/commodity pairs. This is a diagnostic, not authority:
+economic eligibility stays false until production validation and safe settlement.
 
 ## Merge blockers (all in this PR)
 
