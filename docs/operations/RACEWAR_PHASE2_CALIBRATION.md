@@ -209,3 +209,5 @@ Schema migration fingerprints must be measured against the supported
 database engines through the existing compatibility contract, not guessed
 or bypassed. Keep unfinished implementation on this branch. No production
 migration, reboot or assistance activation is authorized by this draft.
+
+Revision 3 of the hourly observer now preserves raw measures but withholds available scores and target tiers until collector coverage is independently established. Existing historic rows are not rewritten. The normalized candidate uses shadow policy 4. Automatic source qualification remains a release blocker.

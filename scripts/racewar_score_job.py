@@ -56,7 +56,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from racewar_scoring import DOMAINS, Domain, State, advance, calculate, target  # noqa: E402
 
 ENV = "RACEWAR_SCORE_DB_"
-POLICY_REVISION = 2
+POLICY_REVISION = 3
 HOUR = 3600
 DAY = 24 * HOUR
 WINDOW = 7 * DAY
@@ -286,13 +286,16 @@ def score_hour(epoch: int, state: State, hour_start: int, begun: int,
     start = end - WINDOW
     full = start >= begun
     domains = {name: measure(start, end, full) for name, measure in MEASURES.items()}
-    score = calculate(domains)
+    # Duration alone cannot certify collector coverage. Preserve raw observations,
+    # but no policy may advance on unverified sources.
+    score = calculate({name: Domain(d.good, d.evil, d.samples, False)
+                       for name, d in domains.items()})
     state = advance(state, season=epoch + 1, revision=POLICY_REVISION, hour=hour_start // HOUR,
                     score=score, full_window=full)
     wanted = target(score) if full else None
-    # "valid" says whether a domain had enough complete data to count.
     detail = {name: {"good": float(d.good), "evil": float(d.evil), "samples": d.samples,
-                     "valid": d.complete and d.samples >= 10 and d.good + d.evil > 0}
+                     "valid": False, "source_health": "unknown",
+                     "sample_eligible": d.complete and d.samples >= 10 and d.good + d.evil > 0}
               for name, d in domains.items()}
     detail["artifacts"] = {**held, "scored": False}
     good = "NULL" if score.good is None else f"{float(score.good):.6f}"

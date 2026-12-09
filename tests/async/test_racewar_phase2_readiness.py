@@ -73,7 +73,7 @@ class ReadinessTests(unittest.TestCase):
                   "known_touches": 12, "all_observed_eligible_touches_have_metadata": True}
         accounts = {"good_hours": "10", "evil_hours": "90", "unique_accounts": 12,
                     "ambiguous_rows": 0}
-        state = State(season=1, revision=3)
+        state = State(season=1, revision=4)
         for hour in range(23):
             state = replay_step(state, season_epoch=0, hour=hour, stones=stones,
                                 activity=accounts, full_window=True, verified=True)

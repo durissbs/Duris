@@ -18,7 +18,7 @@ from racewar_score_job import (HOUR, DAY, WINDOW, LAG, account_hour_rows,
 from racewar_stone_values import read_snapshot, zone_summary
 from racewar_scoring import Score, State, advance, target
 
-POLICY = 3  # shadow only; never the persisted hourly scorer's policy revision
+POLICY = 4  # shadow only; never the persisted hourly scorer's policy revision
 WEIGHTS = {"nominal_stone_epics": 75, "active_account_hours": 25}
 SIDES = (1, 2)
 

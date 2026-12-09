@@ -170,14 +170,14 @@ def mysql_journey() -> None:
     # 15*.75 + 25*.7 + 25*.6 + 20*39/64 + 8*.6 + 7*.8 = 66.3375 for good: tier 3 for evil.
     good, coverage, wanted, tier, streak, available, domains = mysql(
         "SELECT good_score,coverage,target_tier,tier,streak,available,domains FROM racewar_score").split("\t")
-    assert (good, coverage, wanted, tier, streak, available) == ("66.337500", "100", "-3", "0", "1", "1"), good
+    assert (good, coverage, wanted, tier, streak, available) == ("NULL", "0", "NULL", "0", "0", "0"), good
     detail = json.loads(domains)
-    assert detail["cargo"] == {"good": 8000.0, "evil": 2000.0, "samples": 10, "valid": True}
-    assert detail["epics"] == {"good": 600.0, "evil": 400.0, "samples": 10, "valid": True}
-    assert detail["population"] == {"good": 39.0, "evil": 25.0, "samples": 64, "valid": True}
+    assert detail["cargo"] == {"good": 8000.0, "evil": 2000.0, "samples": 10, "valid": False, "source_health": "unknown", "sample_eligible": True}
+    assert detail["epics"] == {"good": 600.0, "evil": 400.0, "samples": 10, "valid": False, "source_health": "unknown", "sample_eligible": True}
+    assert detail["population"] == {"good": 39.0, "evil": 25.0, "samples": 64, "valid": False, "source_health": "unknown", "sample_eligible": True}
     assert detail["artifacts"] == {"good": 2, "evil": 1, "scored": False}
     assert "scored 3 hour" in run_job(now + 3 * H), "catch-up scores each missed hour"
-    assert mysql("SELECT MAX(streak), MIN(tier), COUNT(*) FROM racewar_score") == "4\t0\t4"
+    assert mysql("SELECT MAX(streak), MIN(tier), COUNT(*) FROM racewar_score") == "0\t0\t4"
     assert "scored 0 hour" in run_job(now + 3 * H), "a repeated run scores nothing"
     print("racewar score job MariaDB journey passed")
     stone_report_journey(now)
