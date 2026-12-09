@@ -338,17 +338,21 @@ bool divine_trade_sql_execute(MYSQL *connection, const critical_command &command
 			}
 			const int goods = slot.slot_type == SLOT_CARGO ? 1 : 2;
 			const int basis = sale ? before.values[1] : 0;
-			const int64_t values[] = {
-				p.pid, p.audit_racewar, p.audit_level, p.ship_id,
-				sale ? 2 : 1, goods, slot.item_index, p.market_after.front().port,
-				crates, p.audit_amounts[i], basis
-			};
 			std::string sql =
 				"INSERT INTO cargo_trade(occurred_at,pid,racewar,level,ship_id,action,goods,"
 				"commodity,port,crates,amount_copper,cost_basis_copper) VALUES(FROM_UNIXTIME(";
 			sql += std::to_string(p.admitted_at) + ")";
-			for (const auto value : values)
-				sql += "," + std::to_string(value);
+			sql += "," + std::to_string(p.pid);
+			sql += "," + std::to_string(p.audit_racewar);
+			sql += "," + std::to_string(p.audit_level);
+			sql += "," + std::to_string(p.ship_id);
+			sql += "," + std::to_string(sale ? 2 : 1);
+			sql += "," + std::to_string(goods);
+			sql += "," + std::to_string(slot.item_index);
+			sql += "," + std::to_string(p.market_after.front().port);
+			sql += "," + std::to_string(crates);
+			sql += "," + std::to_string(p.audit_amounts[i]);
+			sql += "," + std::to_string(basis);
 			sql += ")";
 			if (!execute(connection, sql))
 				return false;

@@ -308,10 +308,13 @@ static bool build_version(critical_command *command, critical_operation_id opera
 
 bool divine_trade_command_decode(const critical_command &command, divine_trade_payload *payload)
 {
-	if (!payload || command.type != critical_command_type::divine_trade ||
-	    command.payload_version < 1 ||
-	    command.payload_version > DIVINE_TRADE_AUDIT_VERSION ||
-	    !critical_command_valid(command))
+	if (!payload || command.type != critical_command_type::divine_trade)
+		return false;
+	if (command.payload_version < 1)
+		return false;
+	if (command.payload_version > DIVINE_TRADE_AUDIT_VERSION)
+		return false;
+	if (!critical_command_valid(command))
 		return false;
 	divine_trade_payload p;
 	const auto &bytes = command.payload;
