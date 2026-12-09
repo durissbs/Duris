@@ -2868,7 +2868,6 @@ void die(P_char ch, P_char killer)
 		(void)telemetry_runtime_game_encounter_leave(ch, outcome);
 	}
 
-
 	P_char eth_ch = get_linked_char(ch, LNK_ETHEREAL);
 	if (!eth_ch)
 		eth_ch = get_linking_char(ch, LNK_ETHEREAL);
