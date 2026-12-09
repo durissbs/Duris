@@ -84,6 +84,9 @@
 #include "item/item_ownership_runtime.h"
 #include "item/forced_weapon_drop.h"
 #include "combat/combat_outcome_transaction.h"
+#include "combat/pvp_encounter_tracker.h"
+#include <chrono>
+#include <new>
 #include "persistence/gameplay_read_state.h"
 /*
  * external variables //
@@ -1019,6 +1022,86 @@ void setHeavenTime(P_char victim)
 	victim->only.pc->pc_timer[PC_TIMER_HEAVEN] = now + time_in_heaven;
 	debug("actor=redacted time in heaven: %d seconds, recent deaths = %zu.", time_in_heaven,
 	      recent_deaths);
+}
+
+
+namespace
+{
+pvp_encounter::tracker pvp_encounters;
+
+std::int64_t pvp_encounter_now()
+{
+	return std::chrono::duration_cast<std::chrono::seconds>(
+		       std::chrono::steady_clock::now().time_since_epoch())
+		.count();
+}
+
+void persist_pvp_encounter(const pvp_encounter::encounter &e)
+{
+	// The async writer receives owned SQL only; never character pointers.
+	// A fatal encounter remains in the existing kill feed, not the non-fatal feed.
+	if (e.fatal)
+		return;
+	try
+	{
+		critical_operation_id operation{};
+		if (!critical_operation_id_generate(&operation))
+			return;
+		char id[CRITICAL_COMMAND_ID_BYTES * 2 + 1];
+		critical_operation_id_to_hex(operation, id, sizeof(id));
+		std::string participants = "JSON_ARRAY(";
+		for (std::size_t i = 0; i < e.count; ++i)
+		{
+			const auto &p = e.players[i];
+			if (i)
+				participants += ",";
+			participants += sql_format("JSON_OBJECT('name','%s','side',%u,'level',%u)",
+						   escape_str(p.name.data()).c_str(), p.side, p.level);
+		}
+		participants += ")";
+		if (!sql_queue("INSERT INTO pvp_encounter (id,closed_at,duration_seconds,room_vnum,"
+			       "room_name,participants) VALUES (UNHEX('%s'),UTC_TIMESTAMP(6),%lld,"
+			       "%d,'%s',%s) ON DUPLICATE KEY UPDATE id=id",
+			       id, static_cast<long long>(e.last - e.started), e.room_vnum,
+			       escape_str(e.room.data()).c_str(), participants.c_str()))
+			logit(LOG_DEBUG, "PvP encounter persistence admission failed");
+	}
+	catch (const std::bad_alloc &)
+	{
+		logit(LOG_DEBUG, "PvP encounter persistence allocation failed");
+	}
+}
+
+pvp_encounter::participant pvp_encounter_player(P_char ch)
+{
+	pvp_encounter::participant p{};
+	p.pid = static_cast<std::uint32_t>(GET_PID(ch));
+	p.side = static_cast<unsigned>(GET_RACEWAR(ch));
+	p.level = static_cast<unsigned>(GET_LEVEL(ch));
+	strlcpy(p.name.data(), GET_NAME(ch), p.name.size());
+	return p;
+}
+
+void observe_pvp_encounter(P_char ch, P_char victim)
+{
+	if (!ch || !victim || !IS_PC(ch) || !IS_PC(victim) || ch == victim ||
+	    IS_TRUSTED(ch) || IS_TRUSTED(victim) || !opposite_racewar(ch, victim) ||
+	    CHAR_IN_ARENA(ch) || CHAR_IN_ARENA(victim) ||
+	    GET_PID(ch) <= 0 || GET_PID(victim) <= 0 || victim->in_room == NOWHERE)
+		return;
+	const auto now = pvp_encounter_now();
+	pvp_encounters.expire(now, persist_pvp_encounter);
+	std::array<char, 128> room{};
+	strlcpy(room.data(), world[victim->in_room].name, room.size());
+	(void)pvp_encounters.observe(now, pvp_encounter_player(ch),
+				     pvp_encounter_player(victim),
+				     world[victim->in_room].number, room);
+}
+} // namespace
+
+void pvp_encounter_pulse()
+{
+	pvp_encounters.expire(pvp_encounter_now(), persist_pvp_encounter);
 }
 
 static combat_outcome_participant *combat_outcome_add_participant(combat_outcome_payload *payload,
@@ -2722,6 +2805,9 @@ void die(P_char ch, P_char killer)
 		if (IS_NPC(ch) && IS_SET(ch->specials.act, ACT_ELITE) && GET_LEVEL(ch) > 49)
 			group_gain_epic(killer, EPIC_ELITE_MOB, GET_VNUM(ch), (GET_LEVEL(ch) - 49));
 	}
+
+	if (IS_PC(ch) && GET_PID(ch) > 0)
+		pvp_encounters.death(static_cast<std::uint32_t>(GET_PID(ch)));
 
 	/* victim is pc */
 	if (killer && IS_PC(ch) && !IS_TRUSTED(ch) && !IS_TRUSTED(killer))
@@ -6389,6 +6475,8 @@ int raw_damage(P_char ch, P_char victim, double dam, uint flags, struct damage_m
 			}
 			const int hit_before = GET_HIT(victim);
 			GET_HIT(victim) -= dam;
+			if (GET_HIT(victim) < hit_before)
+				observe_pvp_encounter(ch, victim);
 			telemetry_runtime_game_combat_damage(
 				ch, victim, dam > 0.0 ? static_cast<std::uint64_t>(dam) : 0U, 0U);
 

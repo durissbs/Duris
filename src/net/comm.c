@@ -2602,6 +2602,7 @@ static void run_combat_phase(game_loop_pulse_context &ctx)
 	PROFILE_START(combat);
 	const uint64_t combat_begin_us = loop_monotonic_us();
 	perform_violence();
+	pvp_encounter_pulse();
 
 	/* for action_delays[] related to combat --TAM 04/19/94 */
 	for (point = descriptor_list; point; point = point->next)
