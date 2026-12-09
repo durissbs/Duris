@@ -172,3 +172,39 @@ activity and source-health evidence, respecting data lifecycle controls.
 Require process-kill, queue rejection, ambiguous commit, reconnect,
 copyover, duplicate and mixed-faction fixtures before enabling assistance.
 The current diagnostic PR does not implement those durable writes.
+
+## Consolidated Phase 2 deployment gate
+
+PRs #79 and #80 are incorporated into the same release branch. Do not
+deploy them separately. Phase 2 is **not complete** until every gate below
+has evidence on the same release commit.
+
+- [ ] Verify the deployed binary supports zone receipt v5 and turn on
+  `racewar.stoneValues.writeV5=1` under the documented rollback boundary.
+- [ ] Complete transactional cargo and XP observation: v4 Divine cargo
+  commands include per-slot audit amounts and actor faction/level at admission;
+  these rows commit alongside the settlement, with the existing inbox
+  operation identity preventing duplicate replay. Old commands and outbox
+  result version 3 remain readable. After the compatible reader is deployed,
+  activate `racewar.cargo.writeV4=1`. Do not downgrade to an older command
+  reader once v4 commands are admitted. Ordinary cargo still needs a durable
+  settlement boundary; hourly XP aggregation still needs durable batch
+  identity and recovery. The retry queue and minute flush reduce but do
+  not eliminate loss.
+- [ ] Capture stable account incarnation IDs and logical session closure
+  across reconnect, copyover, deletion/recreation and account rename. The
+  outcome-based cohort report is provisional until this linkage is durable.
+- [ ] Derive collector coverage from durable watermarks and explicit gaps.
+  Never certify a source simply from a successful timer or matching totals.
+- [ ] Replay and validate normalized progression, separate economic/combat
+  signals and tier hysteresis against verified production windows. The
+  proposed 75/25 progression policy is not a final approved live policy.
+- [ ] Pass all required CI checks, disposable database fault journeys,
+  compatibility/rollback and end-to-end tests before merge. Confirm
+  production deployment and one post-deployment validation exercise before
+  advancing to Phase 3.
+
+Schema migration fingerprints must be measured against the supported
+database engines through the existing compatibility contract, not guessed
+or bypassed. Keep unfinished implementation on this branch. No production
+migration, reboot or assistance activation is authorized by this draft.
