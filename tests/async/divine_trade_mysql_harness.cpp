@@ -156,12 +156,8 @@ int main()
 			purchase.audit_racewar = 1;
 			purchase.audit_level = 50;
 		}
-		const auto audit_count = [&]
-		{
-			std::string sql = "SELECT COUNT(*) FROM cargo_trade WHERE pid=";
-			sql += std::to_string(pid);
-			return scalar(db, sql);
-		};
+		std::string audit_sql = "SELECT COUNT(*) FROM cargo_trade WHERE pid=";
+		audit_sql += std::to_string(pid);
 		critical_command command;
 		require(divine_trade_command_build(&command, buy_id, purchase),
 			"prepare purchase command");
@@ -286,7 +282,7 @@ int main()
 				       "SELECT COUNT(*) FROM divine_trade_state WHERE account_key=" +
 					       std::to_string(account.id)) == "0",
 			"rejected purchase left financial effects");
-		require(audit_count() == "0", "rejected purchase left cargo audit facts");
+		require(scalar(db, audit_sql) == "0", "rejected purchase audit");
 		auto result = critical_command_repository_apply(db, command);
 		require(result.outcome == critical_apply_outcome::applied,
 			"purchase did not commit after fault removal");
@@ -299,9 +295,8 @@ int main()
 				wallet() == "1:3:3:15:8" &&
 				quantity() == std::to_string(slot_type) + ":10",
 			"purchase retry lost/duplicated money or cargo");
-		const std::string expected_purchase_count = scenario ? "1" : "0";
-		require(audit_count() == expected_purchase_count,
-			"purchase retry lost or duplicated cargo audit facts");
+		const std::string buy_count = scenario ? "1" : "0";
+		require(scalar(db, audit_sql) == buy_count, "purchase audit retry count");
 		auto conflict = purchase;
 		conflict.wallet_after.amount[0]++;
 		critical_command changed;
@@ -385,7 +380,7 @@ int main()
 		fail();
 		require(wallet() == "1:3:3:15:8" && quantity() == std::to_string(slot_type) + ":10",
 			"rejected sale left partial financial effects");
-		require(audit_count() == expected_purchase_count, "rejected sale left cargo audit facts");
+		require(scalar(db, audit_sql) == buy_count, "rejected sale audit count");
 		require(critical_command_repository_apply(db, command).outcome ==
 					critical_apply_outcome::applied &&
 				critical_command_repository_apply(db, command).outcome ==
@@ -393,19 +388,17 @@ int main()
 				wallet() == (zero_sale ? "1:3:3:15:9" : "1:6:5:16:9") &&
 				quantity() == "0:-1",
 			"sale lost/duplicated money or restored cargo");
-		const std::string expected_sale_count = scenario ? "2" : "0";
-		require(audit_count() == expected_sale_count,
-			"sale retry lost or duplicated cargo audit facts");
+		const std::string sell_count = scenario ? "2" : "0";
+		require(scalar(db, audit_sql) == sell_count, "sale audit retry count");
 		if (scenario)
 		{
 			const auto expected = "2:51:" + std::to_string(sale.payment) + ":1000";
-			std::string sql =
-				"SELECT CONCAT(racewar,':',level,':',amount_copper,':',cost_basis_copper) "
-				"FROM cargo_trade WHERE action=2 AND pid=";
+			std::string sql = "SELECT CONCAT(racewar,':',level,':',";
+			sql += "amount_copper,':',cost_basis_copper) ";
+			sql += "FROM cargo_trade WHERE action=2 AND pid=";
 			sql += std::to_string(pid);
 			const auto observed = scalar(db, sql);
-			require(observed == expected,
-				"settled sale audit did not preserve the admitted actor or amount");
+			require(observed == expected, "sale audit actor and amount");
 		}
 		require(scalar(db, "SELECT COUNT(*) FROM ship_cargo_market_mods WHERE type='" +
 					   market_type + "' AND port_id=4 AND cargo_type=2") ==
