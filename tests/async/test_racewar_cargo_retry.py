@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Exercise real cargo audit queue admission and commit receipt handling."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+source = (ROOT / "src/ships/ship_cargo.c").read_text()
+start = source.index("namespace\n{\nstruct cargo_audit_pending")
+harness = r'''
+#include <atomic>
+#include <cassert>
+#include <cstdarg>
+#include <cstdint>
+#include <cstdio>
+#include <ctime>
+#include <deque>
+#include <memory>
+#include <new>
+#include <string>
+#include <vector>
+#define NUM_PORTS 20
+#define LOG_SHIP "ship"
+static time_t clock_now = 3600;
+#define time(arg) clock_now
+struct sql_write_receipt {
+    std::atomic<bool> finished{false};
+    bool ok = false;
+    unsigned int error_code = 0;
+};
+static bool admit = false;
+static bool booting = false;
+static unsigned attempts = 0;
+static std::vector<std::string> accepted;
+static std::vector<std::shared_ptr<sql_write_receipt>> receipts;
+static std::vector<std::string> logs;
+static bool sql_async_booting() { return booting; }
+static void logit(const char *, const char *fmt, ...) {
+    logs.emplace_back(fmt);
+}
+static std::string sql_format(const char *, ...) __attribute__((format(printf, 1, 2)));
+static std::string sql_format(const char *fmt, ...) {
+    char text[1024];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(text, sizeof(text), fmt, args);
+    va_end(args);
+    return text;
+}
+static bool sql_queue_statements(std::vector<std::string> statements,
+                                 std::shared_ptr<sql_write_receipt> receipt) {
+    ++attempts;
+    if (!admit) return false;
+    accepted.push_back(statements.at(0));
+    receipts.push_back(receipt);
+    return true;
+}
+''' + source[start:] + r'''
+int main() {
+    record_cargo_trade(42, 3, true, false, 1, 2, 5, 800, 100);
+    assert(cargo_audit_queue.size() == 1);
+    flush_racewar_cargo(false);
+    assert(attempts == 1 && accepted.empty());
+    flush_racewar_cargo(false);
+    assert(attempts == 1);
+    clock_now = 3660;
+    admit = true;
+    flush_racewar_cargo(false);
+    assert(accepted.size() == 1 && cargo_audit_queue.size() == 1);
+    assert(accepted[0].find("FROM_UNIXTIME(3600),42") != std::string::npos);
+    flush_racewar_cargo(false);
+    assert(attempts == 2);
+    receipts[0]->error_code = 2013;
+    receipts[0]->finished.store(true);
+    flush_racewar_cargo(false);
+    assert(cargo_audit_queue.empty() && attempts == 2);
+    assert(logs.back().find("write_unconfirmed") != std::string::npos);
+    record_cargo_trade(42, 3, true, false, 1, 2, 5, 800, 100);
+    flush_racewar_cargo(true);
+    receipts[1]->ok = true;
+    receipts[1]->finished.store(true);
+    flush_racewar_cargo(false);
+    assert(cargo_audit_queue.empty() && accepted.size() == 2);
+    for (size_t i = 0; i < 65; ++i)
+        record_cargo_trade(42, 3, true, false, 1, 2, 1, 1, 1);
+    flush_racewar_cargo(false);
+    assert(accepted.size() == 66);
+    flush_racewar_cargo(false);
+    assert(accepted.size() == 67);
+    puts("cargo admission retention and uncertain completion passed");
+}
+'''
+with tempfile.TemporaryDirectory() as directory:
+    cpp = Path(directory) / "cargo.cpp"
+    binary = Path(directory) / "cargo"
+    cpp.write_text(harness)
+    subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-Wformat=2",
+                    str(cpp), "-o", str(binary)], check=True)
+    subprocess.run([str(binary)], check=True)
