@@ -1339,6 +1339,7 @@ bool flush_racewar_cargo(bool drain)
 				logit(LOG_SHIP,
 				      "racewar_cargo: outcome=write_unconfirmed occurred_at=%lld error=%u",
 				      stamp, error);
+				racewar_collector_gap("cargo_write_unconfirmed");
 			}
 			// An unknown commit must not be submitted again.
 			entry = cargo_audit_queue.erase(entry);
@@ -1349,13 +1350,15 @@ bool flush_racewar_cargo(bool drain)
 		try
 		{
 			auto receipt = std::make_shared<sql_write_receipt>();
-			const bool admitted = sql_queue_statements({ entry->sql }, receipt);
+			const bool admitted = sql_queue_statements(
+				{ racewar_collector_segment_sql(), entry->sql }, receipt);
 			if (!admitted)
 			{
 				if (sql_async_booting())
 				{
 					logit(LOG_SHIP,
 					      "racewar_cargo: outcome=boot_write_unconfirmed");
+					racewar_collector_gap("cargo_boot_write");
 					entry = cargo_audit_queue.erase(entry);
 					continue;
 				}
@@ -1391,6 +1394,7 @@ void record_cargo_trade(int pid, int racewar, int level, time_t occurred_at, int
 	if (cargo_audit_queue.size() >= CARGO_AUDIT_LIMIT)
 	{
 		logit(LOG_SHIP, "racewar_cargo: outcome=capacity_gap occurred_at=%lld", stamp);
+		racewar_collector_gap("cargo_capacity");
 		return;
 	}
 	// Every fact is fixed now, so retries cannot pick up a later faction or level.
@@ -1411,5 +1415,15 @@ void record_cargo_trade(int pid, int racewar, int level, time_t occurred_at, int
 	catch (const std::bad_alloc &)
 	{
 		logit(LOG_SHIP, "racewar_cargo: outcome=allocation_gap occurred_at=%lld", stamp);
+		racewar_collector_gap("cargo_allocation");
 	}
+}
+
+time_t racewar_cargo_oldest_pending(void)
+{
+	time_t oldest = 0;
+	for (const auto &entry : cargo_audit_queue)
+		if (!oldest || entry.occurred_at < oldest)
+			oldest = entry.occurred_at;
+	return oldest;
 }

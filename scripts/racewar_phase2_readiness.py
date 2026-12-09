@@ -13,12 +13,13 @@ import json
 import sys
 import time
 
-from racewar_score_job import (HOUR, DAY, WINDOW, LAG, account_hour_rows,
-                               between, cargo, land_pvp, naval_pvp, observation_start, run_sql, season)
+from racewar_score_job import (HOUR, DAY, WINDOW, LAG, account_hour_rows, between, cargo,
+                               consistent_snapshot, domain_health, land_pvp, naval_pvp,
+                               observation_start, run_sql, season)
 from racewar_stone_values import read_snapshot, zone_summary
 from racewar_scoring import Score, State, advance, target
 
-POLICY = 4  # shadow only; never the persisted hourly scorer's policy revision
+POLICY = 5  # shadow only; never the persisted hourly scorer's policy revision
 WEIGHTS = {"nominal_stone_epics": 75, "active_account_hours": 25}
 SIDES = (1, 2)
 
@@ -178,13 +179,47 @@ def replay_step(state, *, season_epoch, hour, stones, activity, full_window, ver
                    score=result["score"], full_window=full_window)
 
 
+def window_evidence(start, end):
+    """The candidate's inputs and their verification for one window."""
+    stones = zone_summary(row[1:] for row in read_snapshot(start, end) if row[0] == "zone")
+    activity = account_evidence(account_hour_rows(start, end), start, end)
+    health = domain_health(start, end)
+    # Stone touches and epic awards commit transactionally; account-hours also need the
+    # XP and cargo collector, and a known identity for every row (ambiguous_rows == 0).
+    verified = health["zones"] == health["epics"] == health["population"] == "verified"
+    return stones, activity, health, verified
+
+
+def replay(epoch, first_hour, hours, begun):
+    """Ordered read-only replay of the candidate over consecutive whole hours."""
+    state = State(season=epoch + 1, revision=POLICY, hour=first_hour // HOUR - 1)
+    series = []
+    for hour_start in range(first_hour, first_hour + hours * HOUR, HOUR):
+        end = hour_start + HOUR
+        start = end - WINDOW
+        full = start >= begun
+        stones, activity, health, verified = window_evidence(max(start, begun), end)
+        state = replay_step(state, season_epoch=epoch, hour=hour_start // HOUR, stones=stones,
+                            activity=activity, full_window=full, verified=verified)
+        series.append({"hour_start": hour_start, "verified": verified, "full_window": full,
+                       "collector_health": health["population"], "tier": state.tier,
+                       "candidate": state.candidate, "streak": state.streak,
+                       "available": state.available})
+    return series
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--start", type=int, required=True)
     parser.add_argument("--end", type=int, required=True)
     parser.add_argument("--telemetry-environment", type=int)
     parser.add_argument("--telemetry-season", type=int)
+    parser.add_argument("--now", type=int, default=None, help="UNIX time the window must settle by (tests)")
+    parser.add_argument("--replay-hours", type=int, default=0,
+                        help="also replay the candidate over the last N hours of the window")
     args = parser.parse_args()
+    if not 0 <= args.replay_hours <= 7 * 24:
+        parser.error("--replay-hours must be between 0 and 168")
     # Season, scope and every evidence query come from one consistent snapshot,
     # so a commit landing mid-report cannot reach some measures and not others.
     with consistent_snapshot():
@@ -192,7 +227,7 @@ def main():
         start, end = args.start, args.end
         # Retention permits up to 30 observed days; policy only accepts seven.
         if (current is None or begun is None or start % HOUR or end % HOUR
-                or not max(current[1], begun) <= start < end <= int(time.time()) - LAG
+                or not max(current[1], begun) <= start < end <= (args.now or int(time.time())) - LAG
                 or end - start > 30 * DAY):
             parser.error("select a settled whole-hour observation window in the active season (max 30 days)")
         scope = (args.telemetry_environment, args.telemetry_season)
@@ -200,19 +235,19 @@ def main():
             parser.error("supply both positive telemetry scope IDs or neither")
         # Score uses at most the latest seven days, retention uses the requested history.
         score_start = max(start, end - WINDOW)
-        stone_rows = read_snapshot(score_start, end)
-        stones = zone_summary(row[1:] for row in stone_rows if row[0] == "zone")
-        activity = account_evidence(account_hour_rows(start, end), start, end)
-        score_activity = activity if start == score_start else account_evidence(
-            account_hour_rows(score_start, end), score_start, end)
+        stones, score_activity, health, verified = window_evidence(score_start, end)
+        activity = score_activity if start == score_start else account_evidence(
+            account_hour_rows(start, end), start, end)
         checks = coverage_checks(score_start, end, None if scope == (None, None) else scope)
         diagnostics = {}
         for name, measure in (("cargo", cargo), ("land_pvp", land_pvp), ("naval_pvp", naval_pvp)):
             domain = measure(score_start, end, False)
             diagnostics[name] = {"good": str(domain.good), "evil": str(domain.evil),
-                                 "samples": domain.samples, "source_health": "unknown"}
+                                 "samples": domain.samples, "source_health": health[name]}
+        series = replay(current[0], end - args.replay_hours * HOUR, args.replay_hours,
+                        max(current[1], begun)) if args.replay_hours else []
     result = shadow_score(stones, score_activity, full_window=end - score_start == WINDOW,
-                          verified=False)
+                          verified=verified)
     del result["score"]
     print(json.dumps({"season_epoch": current[0], "window_start": start, "window_end": end,
                       "score_window_start": score_start,
@@ -224,6 +259,7 @@ def main():
                                           "writer_setting_verified": False},
                       "retention_and_activity": activity, "coverage_checks": checks,
                       "candidate": result, "combat_and_economy": diagnostics,
+                      "source_health": health, "replay": series,
                       "observation_only": True,
                       "snapshot": "one REPEATABLE READ consistent snapshot",
                       "assistance_enabled": False}, sort_keys=True, indent=2))

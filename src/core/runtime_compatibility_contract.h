@@ -22,7 +22,7 @@ constexpr const char *RUNTIME_BASELINE_ID = "duris-schema-2026-08-27-session11";
 constexpr const char *RUNTIME_BASELINE_FINGERPRINT =
 	"db13d7a42bf82bcbd32bac8d83224913c755fefd000ade6d4e798b1bd4f494dd";
 constexpr unsigned RUNTIME_BASELINE_TABLE_COUNT = 170;
-constexpr unsigned RUNTIME_CURRENT_TABLE_COUNT = 205;
+constexpr unsigned RUNTIME_CURRENT_TABLE_COUNT = 207;
 constexpr const char *RUNTIME_TABLE_SQL_LIST =
 	"'account_banks','account_bound_reward_pwipe_state','account_bound_reward_summons',"
 	"'account_bound_rewards','account_characters','account_erasure_evidence',"
@@ -61,22 +61,23 @@ constexpr const char *RUNTIME_TABLE_SQL_LIST =
 	"'player_pet_items','player_pets','player_recipes','player_shapechanges','player_skills',"
 	"'player_spellbooks','player_timers','player_undead_slots','player_witnesses','poll_options',"
 	"'poll_votes','polls','prepstatement_duris_sql','private_chest_log','private_chests','progress',"
-	"'quest_trophy','races','racewar_score','racewar_stat_mods','saved_item_affects',"
-	"'saved_item_extra_descr','saved_item_recovery_handoff','saved_items','season_reset_state',"
-	"'server_reboots','session_audit_outcome','ship_armor','ship_cargo_market_mods',"
-	"'ship_cargo_prices','ship_crew','ship_sink_event','ship_slots','ships','shop_trophy',"
-	"'shopkeeper_affects','shopkeeper_item_affects','shopkeeper_item_extra_descr','shopkeeper_items',"
-	"'shopkeepers','siege_item_affects','siege_item_extra_descr','siege_items','statistics',"
-	"'telemetry_cohort_day','telemetry_cohort_member','telemetry_config','telemetry_interval',"
-	"'telemetry_player_day','telemetry_quarantine','telemetry_reward_projection',"
-	"'telemetry_reward_projection_state','telemetry_rollup_session','telemetry_rollup_state',"
-	"'telemetry_session','timers','towns','world_quest_accomplished','xp_gain_hour',"
-	"'zone_story_quest_state','zone_story_quest_state_part','zone_touch_outcome',"
-	"'zone_touch_outcome_participant','zone_touches','zone_trophy','zones'";
+	"'quest_trophy','races','racewar_collector_run','racewar_score','racewar_stat_mods',"
+	"'saved_item_affects','saved_item_extra_descr','saved_item_recovery_handoff','saved_items',"
+	"'season_reset_state','server_reboots','session_audit_outcome','ship_armor',"
+	"'ship_cargo_market_mods','ship_cargo_prices','ship_crew','ship_sink_event','ship_slots',"
+	"'ships','shop_trophy','shopkeeper_affects','shopkeeper_item_affects',"
+	"'shopkeeper_item_extra_descr','shopkeeper_items','shopkeepers','siege_item_affects',"
+	"'siege_item_extra_descr','siege_items','statistics','telemetry_cohort_day',"
+	"'telemetry_cohort_member','telemetry_config','telemetry_interval','telemetry_player_day',"
+	"'telemetry_quarantine','telemetry_reward_projection','telemetry_reward_projection_state',"
+	"'telemetry_rollup_session','telemetry_rollup_state','telemetry_session','timers','towns',"
+	"'world_quest_accomplished','xp_batch_receipt','xp_gain_hour','zone_story_quest_state',"
+	"'zone_story_quest_state_part','zone_touch_outcome','zone_touch_outcome_participant',"
+	"'zone_touches','zone_trophy','zones'";
 constexpr const char *RUNTIME_MYSQL8_METADATA_FINGERPRINT =
-	"abdfe5cb699bba15c3b6561f847264eb865737a90451862bc3be162aece1431a";
+	"adfcbf6644306b20da108cea698bf330c46394634f0d44ddb844653d5c4264eb";
 constexpr const char *RUNTIME_MARIADB10_11_METADATA_FINGERPRINT =
-	"dcba64e0a32ab77d2754f7178090b5d0078528939f63bf57af2890a626a9c63b";
+	"471c3175e22c2b54d528925bf95260cdcd7acafceafae2c727f77aff1ce225b3";
 /* Includes the six telemetry stores introduced by migration 0014, the two
  * rollup stores introduced by migration 0017, the five Collector authority
  * stores introduced by migration 0018, corpse catalog authority introduced by
@@ -117,14 +118,14 @@ constexpr const char *RUNTIME_MARIADB10_11_METADATA_FINGERPRINT =
  * Migration 0062 remembers why a character last left the game.
  * Migration 0063 keeps outcome factions and adds the racewar analytics tables.
  * Fingerprints are measured on MySQL 8 and MariaDB 10.11. */
-constexpr const char *RUNTIME_MIGRATION_HEAD_ID = "0063_racewar_analytics_facts";
-constexpr unsigned RUNTIME_MIGRATION_HEAD_SEQUENCE = 64;
+constexpr const char *RUNTIME_MIGRATION_HEAD_ID = "0064_racewar_durable_observation";
+constexpr unsigned RUNTIME_MIGRATION_HEAD_SEQUENCE = 65;
 constexpr const char *RUNTIME_MIGRATION_APPLY_CHECKSUM =
-	"9a3427d054e2de890331c5c68ef714e2d84f670906090b8e1a3c36ce46de93fe";
+	"a45d2a9d8f0da57852f76da1a5292576babb174d084877374a8104abf870e739";
 constexpr const char *RUNTIME_MIGRATION_VERIFY_CHECKSUM =
-	"08f03f174b2e5739fab3952db8ea8e56c5876f81f11ee8b011c242c4e73de578";
+	"dc87312ea96a0730515e192e9f0ba29e38f31b38887e25446dc832e48d039b42";
 constexpr const char *RUNTIME_MIGRATION_HISTORY_CHECKSUM =
-	"6b582dbcfc524c0e7ab7f91fe5b778be38ceb158dc63dab24defbf7fb09ca336";
+	"6299e764df69c732165ffcaeb33cc44c682a4d91488c07b8f79cca0ac541994d";
 constexpr const char *LOOKUP_DATASET_NAME = "race_class";
 constexpr unsigned LOOKUP_DATASET_VERSION = 1;
 constexpr const char *RUNTIME_DB_CHARACTER_SET = "utf8mb4";

@@ -1574,7 +1574,15 @@ int adjust_lvl_from_frags_period(P_char, int mod);
 int frag_lvl_adjustment(P_char, int mod);
 int tick_location_lvl_adjustment(P_char);
 int gain_exp(P_char, P_char, int, int);
-void flush_racewar_xp(bool include_current_hour);
+// Racewar XP and collection coverage (world/limits.c). flush_racewar_xp returns true
+// when no XP fact is left without a confirmed commit.
+bool flush_racewar_xp(bool include_current_hour);
+void racewar_collector_boot(void);
+void racewar_collector_pulse(void);
+void racewar_collector_gap(const char *source);
+void racewar_collector_finish(void);
+std::string racewar_collector_segment_sql(void);
+time_t racewar_cargo_oldest_pending(void);
 int gain_exp_world_quest(P_char, int, int);
 int death_exp_loss_level_threshold(void);
 void lose_level(P_char);

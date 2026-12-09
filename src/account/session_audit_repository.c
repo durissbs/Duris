@@ -58,12 +58,19 @@ bool session_audit_repository_execute(MYSQL *connection, const critical_command 
 						    "')";
 	const std::string staff = result->account_name.empty() ? "NULL" :
 								 (result->is_staff ? "1" : "0");
+	// The account's creation time names this incarnation: one deleted and recreated
+	// under the same name is a different account.
+	const std::string created =
+		result->account_name.empty() ?
+			"NULL" :
+			"(SELECT a.created_at FROM accounts a WHERE a.account_name=CONVERT(" +
+				account + " USING utf8mb4) COLLATE utf8mb4_unicode_ci)";
 	const std::string sql =
 		"INSERT INTO session_audit_outcome(operation_id,pid,event_type,occurred_at,account_name,"
-		"is_staff,racewar,level) SELECT UNHEX('" +
+		"is_staff,account_created_at,racewar,level) SELECT UNHEX('" +
 		operation + "')," + std::to_string(result->pid) + "," +
 		std::to_string(static_cast<unsigned int>(result->event)) + ",FROM_UNIXTIME(" +
-		std::to_string(result->occurred_at) + ")," + account + "," + staff +
+		std::to_string(result->occurred_at) + ")," + account + "," + staff + "," + created +
 		// The faction and level saved for the character when the event commits.
 		",COALESCE(MAX(racewar),0),COALESCE(MAX(level),0) FROM player_data WHERE pid=" +
 		std::to_string(result->pid);

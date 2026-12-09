@@ -110,7 +110,9 @@ bool sql_persistence_reconcile_world_recovery_items(const world_recovery_authori
 bool world_recovery_rehydrate_npc_items(P_char const *, size_t) { std::abort(); }
 bool item_creation_grant_batches_pending() { return false; }
 void flush_pending_ship_saves() {}
-void flush_racewar_xp(bool) {}
+bool flush_racewar_xp(bool) { return true; }
+static int collector_finishes = 0;
+void racewar_collector_finish() { ++collector_finishes; }
 static int cargo_flushes = 0;
 bool flush_racewar_cargo(bool drain)
 {
@@ -316,6 +318,7 @@ extern "C" int unlink(const char *path) noexcept {
 // the production save, publication, counting and recovery functions are intact.
 extern "C" int fixture_execl(const char *path, const char *, ...) noexcept
 {
+    assert(collector_finishes == 1 && "a confirmed collection segment ends before exec");
     assert(strcmp(getenv("COPYOVER_TEST_CASE"), "binary-directory-race") &&
            "an unsafe candidate directory must refuse before exec");
     assert(strcmp(getenv("COPYOVER_TEST_CASE"),"publish-race") && strcmp(getenv("COPYOVER_TEST_CASE"),"claim-race") && "a competing publication must refuse before exec");
@@ -467,7 +470,7 @@ int main(int argc, char **argv)
             return 0;
         }
         if (!strcmp(getenv("COPYOVER_TEST_CASE"), "cargo-uncommitted")) {
-            assert(!copyover_save(plain, tls, -1) && cargo_flushes == 2);
+            assert(!copyover_save(plain, tls, -1) && cargo_flushes == 2 && collector_finishes == 0);
             assert(access(COPYOVER_FILE, F_OK) < 0 && errno == ENOENT);
             extract_obj(corpse, FALSE); item_ownership_runtime_reset();
             puts("[PASS] an unconfirmed cargo audit cancels copyover before publication");

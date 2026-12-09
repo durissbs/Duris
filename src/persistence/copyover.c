@@ -1511,7 +1511,8 @@ bool copyover_save(int mother_desc, int mother_desc_ssl, int ws_desc)
 		notify_copyover_failure("\r\n*** Copyover FAILED - server remains live. ***\r\n");
 		return false;
 	}
-	// Divine completions published by the drains above can add cargo facts.
+	// Completions published by the drains above can add cargo and XP facts.
+	flush_racewar_xp(true);
 	flush_racewar_cargo(true);
 
 	// Require every connected player's terminal revision before publication.
@@ -1585,15 +1586,17 @@ bool copyover_save(int mother_desc, int mother_desc_ssl, int ws_desc)
 		notify_copyover_failure("Copyover cancelled: a ship save needs retry.");
 		return false;
 	}
-	// Settled trades must not exec away with their audit rows still in memory.
-	if (!flush_racewar_cargo(true))
+	// Settled trades and XP must not exec away while still only in memory.
+	const bool xp_settled = flush_racewar_xp(true);
+	if (!flush_racewar_cargo(true) || !xp_settled)
 	{
 		critical_command_coordinator_resume();
 		player_save_pipeline_resume();
-		logit(LOG_STATUS, "copyover: uncommitted cargo audit; aborting copyover");
+		logit(LOG_STATUS, "copyover: uncommitted racewar facts; aborting copyover");
 		notify_copyover_failure("\r\n*** Copyover FAILED - server remains live. ***\r\n");
 		return false;
 	}
+	racewar_collector_finish();
 	/* Terminal player saves can dirty a locker after the initial locker drain,
 	 * and critical movement ACKs can publish a locker transfer during the
 	 * critical drain. Seal that final generation before serializing copyover. */

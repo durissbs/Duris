@@ -61,23 +61,36 @@ class MeasureTests(unittest.TestCase):
                           ("1", "10", "41", "41", "2")):
             self.assertFalse(job.account_hour_credit(rows + [ambiguous], True).complete)
 
-    def test_read_only_export_preserves_exact_values_and_unknown_health(self):
+    def test_read_only_export_preserves_exact_values_and_reports_health(self):
         from racewar_scoring import Domain
         measures = {name: lambda start, end, full: Domain(Fraction(1, 3), 2, 10, True)
                     for name in job.DOMAINS}
         with patch.object(job, "season", return_value=(5, 0)), \
                 patch.object(job, "observation_start", return_value=0), \
+                patch.object(job, "collector_health", return_value="gap"), \
                 patch.object(job, "MEASURES", measures):
             row = job.export_window(0, H, H + job.LAG)
             self.assertFalse(row["full_window"])
             self.assertEqual(row["season_epoch"], 5)
             self.assertEqual(row["domains"]["zones"]["good"], "1/3")
-            self.assertEqual(row["domains"]["zones"]["source_health"], "unknown")
+            # Transactional facts are verified with their evidence; collected facts carry
+            # the collector's health; ship sinkings have no witness.
+            self.assertEqual((row["domains"]["zones"]["source_health"],
+                              row["domains"]["zones"]["health_evidence"]),
+                             ("verified", "critical transaction"))
+            self.assertEqual(row["domains"]["cargo"]["source_health"], "gap")
+            self.assertEqual(row["domains"]["population"]["health_evidence"], "")
+            self.assertEqual(row["domains"]["naval_pvp"]["source_health"], "unknown")
             with self.assertRaises(ValueError):
                 job.export_window(0, H, H)
             with self.assertRaises(ValueError):
                 job.export_window(1, H, H + job.LAG)
 
+    def test_collector_health_states(self):
+        for rows, expected in (([["0", "0"]], "unknown"), ([["7200", "0"]], "unknown"),
+                               ([["3600", "0"]], "verified"), ([["3600", "1"]], "gap")):
+            with patch.object(job, "run_sql", return_value=rows):
+                self.assertEqual(job.collector_health(3600, 7200), expected)
 
 def mysql(statement: str) -> str:
     command = ["mysql", "--protocol=tcp", "-h", os.environ["DB_HOST"], "-P", os.environ["DB_PORT"],
@@ -92,7 +105,11 @@ def seed(now: int) -> None:
     sql = ["SET FOREIGN_KEY_CHECKS=0", "SET time_zone='+00:00'",
            f"INSERT INTO session_audit_outcome(operation_id,pid,event_type,occurred_at,account_name,"
            f"is_staff,racewar,level) VALUES(UNHEX(MD5('first')),9000,1,FROM_UNIXTIME({now - 8 * 86400}),"
-           "'first',0,1,10)"]
+           "'first',0,1,10)",
+           # One collection segment, running since before the window, has confirmed every
+           # XP and cargo fact up to now.
+           "INSERT INTO racewar_collector_run(run_id,started_at,confirmed_through) VALUES("
+           f"UNHEX(MD5('segment')),FROM_UNIXTIME({now - 9 * 86400}),FROM_UNIXTIME({now}))"]
     # Land PvP: 9 good kills of distinct evil victims, 3 evil kills.
     for i, side in enumerate([1] * 9 + [2] * 3):
         op = f"UNHEX(MD5('kill{i}'))"
@@ -144,8 +161,8 @@ def seed(now: int) -> None:
     for pid in (*range(1000, 1012), *range(2000, 2012), *range(3000, 3010),
                 *range(6000, 6010), *range(7000, 7010), *range(8000, 8010)):
         sql.append(f"INSERT INTO session_audit_outcome(operation_id,pid,event_type,occurred_at,account_name,"
-                   f"is_staff,racewar,level) VALUES(UNHEX(MD5('login{pid}')),{pid},1,"
-                   f"FROM_UNIXTIME({t // H * H - 1}),'fixture{pid}',0,1,40)")
+                   f"is_staff,account_created_at,racewar,level) VALUES(UNHEX(MD5('login{pid}')),{pid},1,"
+                   f"FROM_UNIXTIME({t // H * H - 1}),'fixture{pid}',0,FROM_UNIXTIME(1600000000),1,40)")
     mysql("; ".join(sql))
 
 
@@ -165,22 +182,31 @@ def mysql_journey() -> None:
     now = 1_800_000_000 // H * H + 20 * 60
     seed(now)
     assert "scored 1 hour" in run_job(now), "first run scores only the last complete hour"
-    # Active account-hours: every fact is in one hour, so each active character counts once:
-    # good 9+3 combat, 7 zones, 8 cargo, 6 XP, 6 epics = 39; evil 12+3+2+4+4 = 25.
-    # 15*.75 + 25*.7 + 25*.6 + 20*39/64 + 8*.6 + 7*.8 = 66.3375 for good: tier 3 for evil.
-    good, coverage, wanted, tier, streak, available, domains = mysql(
-        "SELECT good_score,coverage,target_tier,tier,streak,available,domains FROM racewar_score").split("\t")
-    assert (good, coverage, wanted, tier, streak, available) == ("NULL", "0", "NULL", "0", "0", "0"), good
+    # Verified sources: combat, zones and epics commit transactionally; population and
+    # cargo are confirmed by the collection segment; ship sinkings have no witness.
+    # 100 * (15*.75 + 25*.7 + 25*.6 + 20*39/64 + 7*.8) / 92 = 66.888587 for good.
+    good, coverage, wanted, tier, candidate, streak, available, domains = mysql(
+        "SELECT good_score,coverage,target_tier,tier,candidate,streak,available,domains "
+        "FROM racewar_score").split("\t")
+    assert (good, coverage, wanted, tier, candidate, streak, available) == (
+        "66.888587", "92", "-3", "0", "-1", "1", "1"), good
     detail = json.loads(domains)
-    assert detail["cargo"] == {"good": 8000.0, "evil": 2000.0, "samples": 10, "valid": False, "source_health": "unknown", "sample_eligible": True}
-    assert detail["epics"] == {"good": 600.0, "evil": 400.0, "samples": 10, "valid": False, "source_health": "unknown", "sample_eligible": True}
-    assert detail["population"] == {"good": 39.0, "evil": 25.0, "samples": 64, "valid": False, "source_health": "unknown", "sample_eligible": True}
+    assert detail["cargo"] == {"good": 8000.0, "evil": 2000.0, "samples": 10, "valid": True,
+                               "source_health": "verified", "sample_eligible": True}
+    assert detail["population"]["good"] == 39.0 and detail["population"]["valid"]
+    assert detail["naval_pvp"]["source_health"] == "unknown" and not detail["naval_pvp"]["valid"]
     assert detail["artifacts"] == {"good": 2, "evil": 1, "scored": False}
+    # Later windows end after the segment's confirmed time: a gap withholds the score
+    # and resets the consecutive-hour streak.
     assert "scored 3 hour" in run_job(now + 3 * H), "catch-up scores each missed hour"
-    assert mysql("SELECT MAX(streak), MIN(tier), COUNT(*) FROM racewar_score") == "0\t0\t4"
+    later = mysql("SELECT good_score,coverage,streak,available,"
+                  "JSON_UNQUOTE(JSON_EXTRACT(domains,'$.population.source_health')) "
+                  "FROM racewar_score ORDER BY hour_start LIMIT 3 OFFSET 1").splitlines()
+    assert later == ["NULL\t65\t0\t0\tgap"] * 3, later
     assert "scored 0 hour" in run_job(now + 3 * H), "a repeated run scores nothing"
     print("racewar score job MariaDB journey passed")
     stone_report_journey(now)
+    durable_observation_journey(now)
 
 
 def stone_report_journey(now):
@@ -248,6 +274,75 @@ def stone_report_journey(now):
         report = zone_summary(row[1:] for row in rows if row[0] == "zone")
         assert report["unmatched_awards"] == 1 and report["observed_nominal_evil_pct"] is None, report
     print("paired stone report MariaDB journey passed")
+
+
+def durable_observation_journey(now):
+    env = {job.ENV + name: os.environ["DB_" + name] for name in ("HOST", "PORT", "USER")}
+    env.update({job.ENV + "DATABASE": os.environ["DB_NAME"],
+                job.ENV + "PASSWORD": os.environ["DB_PASSWD"]})
+    with patch.dict(os.environ, env):
+        # Collection began inside this window: unknown, never verified by absence.
+        assert job.collector_health(now - 10 * 86400, now) == "unknown"
+        assert job.collector_health(now - 86400, now) == "verified"
+        assert job.collector_health(now - 86400, now + H) == "gap"
+        # A segment that ended cleanly covers the time up to its end; one a crashed
+        # process left open (closed at the next boot) is a gap after its confirmed time.
+        mysql("INSERT INTO racewar_collector_run(run_id,started_at,confirmed_through,ended_at) VALUES"
+              f"(UNHEX(MD5('clean')),FROM_UNIXTIME({now + H}),FROM_UNIXTIME({now + 2 * H}),"
+              f"FROM_UNIXTIME({now + 2 * H})),"
+              f"(UNHEX(MD5('crashed')),FROM_UNIXTIME({now + 5 * H}),FROM_UNIXTIME({now + 5 * H + 60}),"
+              f"FROM_UNIXTIME({now + 8 * H}))")
+        mysql(f"UPDATE racewar_collector_run SET ended_at=FROM_UNIXTIME({now}) "
+              "WHERE run_id=UNHEX(MD5('segment'))")
+        assert job.collector_health(now + H, now + 3 * H) == "verified"  # clean, then downtime
+        assert job.collector_health(now + 4 * H, now + 6 * H) == "gap"
+
+        # Exactly once: a retried XP batch is refused by its receipt, in one transaction.
+        batch = ("SET time_zone='+00:00'; START TRANSACTION; "
+                 "INSERT INTO xp_batch_receipt(batch_id,run_id,entries) "
+                 "VALUES(UNHEX(MD5('batch')),UNHEX(MD5('segment')),1); "
+                 "INSERT INTO xp_gain_hour(hour_start,pid,racewar,gains,requested_xp,applied_xp) "
+                 "VALUES(FROM_UNIXTIME(3600),9100,1,1,10,9) ON DUPLICATE KEY UPDATE "
+                 "gains=gains+VALUES(gains),requested_xp=requested_xp+VALUES(requested_xp),"
+                 "applied_xp=applied_xp+VALUES(applied_xp); COMMIT")
+        mysql(batch)
+        try:
+            mysql(batch)
+            raise AssertionError("a retried batch must be refused")
+        except subprocess.CalledProcessError as error:
+            assert "Duplicate entry" in error.stderr, error.stderr
+        assert mysql("SELECT gains,requested_xp FROM xp_gain_hour WHERE pid=9100") == "1\t10"
+
+        # Account incarnation: the same name recreated is a different account, and an
+        # audit without the creation time is unknown.
+        hour = now + 20 * H
+        stamp = f"FROM_UNIXTIME({hour + 60})"
+        rows = []
+        for pid, created in ((9200, 1600000000), (9201, 1700000000), (9202, None)):
+            created_sql = "NULL" if created is None else f"FROM_UNIXTIME({created})"
+            rows.append(f"(UNHEX(MD5('inc{pid}')),{pid},1,FROM_UNIXTIME({hour - 60}),'reused',0,"
+                        f"{created_sql},1,40)")
+        mysql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO session_audit_outcome(operation_id,pid,event_type,"
+              "occurred_at,account_name,is_staff,account_created_at,racewar,level) VALUES " + ",".join(rows))
+        mysql("INSERT INTO cargo_trade(occurred_at,pid,racewar,level,ship_id,action,goods,commodity,port,"
+              f"crates,amount_copper) VALUES({stamp},9200,1,40,1,2,1,0,1,1,1),({stamp},9201,1,40,1,2,1,0,1,1,1),"
+              f"({stamp},9202,1,40,1,2,1,0,1,1,1)")
+        accounts = {row[2] for row in job.account_hour_rows(hour, hour + H)}
+        name = "reused".encode().hex().upper()
+        assert accounts == {"?", name + "@1600000000", name + "@1700000000"}, accounts
+
+        # The staff readiness report runs end to end in one snapshot with a replay.
+        report = subprocess.run(
+            [sys.executable, str(ROOT / "scripts/racewar_phase2_readiness.py"),
+             "--start", str(now // H * H - 2 * H), "--end", str(now // H * H), "--replay-hours", "2",
+             "--now", str(now)],
+            env=dict(os.environ, **env), check=False, capture_output=True, text=True)
+        assert report.returncode == 0, report.stderr
+        result = json.loads(report.stdout)
+        assert result["snapshot"] == "one REPEATABLE READ consistent snapshot"
+        assert result["source_health"]["population"] == "verified"
+        assert [step["collector_health"] for step in result["replay"]] == ["verified", "verified"]
+    print("durable collection, exactly-once XP, account incarnation and readiness journey passed")
 
 
 if __name__ == "__main__":

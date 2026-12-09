@@ -40,19 +40,17 @@ fixture, not a verified score after the source-policy changes.
 
 ## Remaining merge/activation gates
 
-- XP queue admission failures now retain bounded hourly tallies; admitted
-  batches and unflushed process memory still need durable idempotent batch
-  receipts and recovery/coverage watermarks. Cargo queue rejection is logged,
-  and ordinary and Divine receipts use actual credited proceeds including
-  bonuses. Divine callback capture is still not transactional with settlement;
-  ordinary capture is best effort. No historical cost-basis or proceeds
-  values have been reconstructed. Do not attest cargo or XP coverage based
-  solely on successful scorer runs.
+- XP batches are exactly once by receipt and retained until confirmed;
+  collection segments record XP and cargo coverage and every loss as a gap
+  (migration 0064, below). Ordinary and Divine receipts use actual credited
+  proceeds including bonuses. No historical cost-basis or proceeds values
+  have been reconstructed. Coverage comes from the segments, never from
+  successful scorer runs or matching totals.
 - The camp audit now follows a successful locker departure, but the SQL audit
   is not a complete idempotent logical-session lifecycle. Use complete
   session telemetry only when independently verified; do not infer duration
-  or retention from unmatched login/logout records. Stable account IDs and
-  copyover-safe session closure need a durable schema and journey tests.
+  or retention from unmatched login/logout records. Activity is attributed
+  to account incarnations (name and creation time, migration 0064).
 - Actual earned epic deltas include legitimate gameplay modifiers and PvP
   awards. They are useful progression observations, not a faction-neutral
   capability measure. Before assistance can use the score, capture the
@@ -158,21 +156,44 @@ operation; no mismatch flag is emitted. Telemetry gaps use overlapping bounds
 and XP observations are grouped by observation status. Matching totals are not
 proof. Window boundaries and producer scope can differ.
 
-To close the durability gate, introduce an additive MariaDB receipt schema
-through the repository's immutable migration runner. Give each XP batch a
-stable producer/batch identifier and immutable hour attribution; apply
-its fact deltas and receipt atomically, retain pending batches until
-confirmed, replay ambiguous commits by ID, and record process-lifetime
-coverage gaps. For Divine shipping, persist exact per-slot proceeds and
-cost basis in the settlement transaction with an operation/slot key;
-ordinary shipping needs a durable settlement boundary for wallet, cargo,
-and analytics rather than a best-effort callback. Do not fabricate legacy
-basis or reconstruct absent facts from today's player ownership. Integrate
-the existing session lifecycle's stable identities with account-level
-activity and source-health evidence, respecting data lifecycle controls.
-Require process-kill, queue rejection, ambiguous commit, reconnect,
-copyover, duplicate and mixed-faction fixtures before enabling assistance.
-The current diagnostic PR does not implement those durable writes.
+Migration 0064 implements the durability gate:
+
+- **XP, exactly once.** Each XP batch gets a fixed ID. Its `xp_batch_receipt`
+  row commits in the same transaction as its totals. A batch stays in memory
+  until its commit is confirmed and is retried under the same ID; a retry of a
+  batch that did commit is refused by the receipt (duplicate key) and counts
+  nothing. Copyover is cancelled, with the server left running, while any XP or
+  cargo fact lacks a confirmed outcome.
+- **Collection segments.** `racewar_collector_run` records each uninterrupted
+  segment of collection. Its `confirmed_through` advances each minute to the
+  oldest XP or cargo fact still in memory, and every fact transaction also
+  records its segment, so a committed fact always has one. A lost fact (queue
+  capacity, an unconfirmed cargo write) taints the segment; the next pulse ends
+  it without advancing its confirmed time and opens the next one in the same
+  transaction. A clean copyover or shutdown ends it with everything confirmed.
+  Boot ends any segment a crashed process left open, at the new boot time.
+- **Source health.** A window's XP and cargo coverage is `verified` only when
+  every segment overlapping it confirmed all its facts through the window's end
+  (or its own clean end), `gap` otherwise, and `unknown` before collection began.
+  Combat, zone and epic facts commit in the same critical transaction as their
+  gameplay and are verified by construction; ship sinkings have no witness and
+  stay unknown. The hourly scorer (policy revision 4), the export and the
+  readiness report all use this, and only verified domains count toward a score.
+  A server that never reached the database at all is indistinguishable from
+  downtime; it can record no gameplay either, since logins need the database.
+- **Account incarnation.** Each login audit records the account's creation time
+  in its own transaction. Activity is attributed to (account name, creation
+  time), so a deleted and recreated account is a different player. Audits
+  written before 0064, or erased, have no creation time and are unknown, never
+  guessed; windows that depend on them do not qualify.
+- **Replay.** `racewar_phase2_readiness.py --replay-hours N` replays the
+  shadow candidate (policy 5) hour by hour over the last N hours, reading every
+  window from the same snapshot, with each window's own source health and the
+  consecutive-hour tier hysteresis.
+
+Ordinary shipping still records its analytics row after settlement rather
+than in the settlement transaction; a lost row is a recorded gap, not a silent
+loss. Historical cost basis and proceeds are not reconstructed.
 
 ## Consolidated Phase 2 deployment gate
 
@@ -182,21 +203,22 @@ has evidence on the same release commit.
 
 - [ ] Verify the deployed binary supports zone receipt v5 and turn on
   `racewar.stoneValues.writeV5=1` under the documented rollback boundary.
-- [ ] Complete transactional cargo and XP observation: v4 Divine cargo
+- [ ] Complete transactional cargo and XP observation (code complete in
+  this branch, including migration 0064; verify in production): v4 Divine cargo
   commands include per-slot audit amounts and actor faction/level at admission;
   these rows commit alongside the settlement, with the existing inbox
   operation identity preventing duplicate replay. Old commands and outbox
   result version 3 remain readable. After the compatible reader is deployed,
   activate `racewar.cargo.writeV4=1`. Do not downgrade to an older command
-  reader once v4 commands are admitted. Ordinary cargo still needs a durable
-  settlement boundary; hourly XP aggregation still needs durable batch
-  identity and recovery. The retry queue and minute flush reduce but do
-  not eliminate loss.
-- [ ] Capture stable account incarnation IDs and logical session closure
-  across reconnect, copyover, deletion/recreation and account rename. The
-  outcome-based cohort report is provisional until this linkage is durable.
-- [ ] Derive collector coverage from durable watermarks and explicit gaps.
-  Never certify a source simply from a successful timer or matching totals.
+  reader once v4 commands are admitted. XP batches are exactly once by
+  receipt; ordinary cargo and any lost fact are covered by collection
+  segments, so a loss is a recorded gap.
+- [ ] Account incarnation (code complete, migration 0064): login audits
+  carry the account's creation time; verify new audits fill it in production.
+  Accounts cannot be renamed in game. Logical session duration is not used.
+- [ ] Collector coverage from durable segments and explicit gaps (code
+  complete, migration 0064): confirm production windows report `verified`
+  after deployment and `gap` across a deliberate fault.
 - [ ] Replay and validate normalized progression, separate economic/combat
   signals and tier hysteresis against verified production windows. The
   proposed 75/25 progression policy is not a final approved live policy.
@@ -210,7 +232,9 @@ database engines through the existing compatibility contract, not guessed
 or bypassed. Keep unfinished implementation on this branch. No production
 migration, reboot or assistance activation is authorized by this draft.
 
-Revision 3 of the hourly observer now preserves raw measures but withholds available scores and target tiers until collector coverage is independently established. Existing historic rows are not rewritten. The normalized candidate uses shadow policy 4. Automatic source qualification remains a release blocker.
+Revision 4 of the hourly observer counts a domain only when its sources are
+verified (see above); revision 3 rows withheld every score and are not
+rewritten. The normalized candidate uses shadow policy 5.
 
 Ordinary and legacy (v3) Divine cargo rows now carry the actor's faction,
 level and event time captured when the trade happens, so a delayed retry
@@ -220,5 +244,5 @@ outbox drains and is cancelled, with the server left running, while any
 queued row lacks a confirmed outcome. Shutdown cannot wait: rows published
 after its final writer drain are logged as `unconfirmed_at_drain` gaps. The
 readiness report reads season, scope and every evidence query from one
-REPEATABLE READ snapshot. A process crash still loses queued cargo and XP
-rows; durable batch identity remains a gate above.
+REPEATABLE READ snapshot. A process crash still loses facts that were only in
+memory; the collection segment it leaves open marks that time as a gap.

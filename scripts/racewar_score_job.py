@@ -57,7 +57,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from racewar_scoring import DOMAINS, Domain, State, advance, calculate, target  # noqa: E402
 
 ENV = "RACEWAR_SCORE_DB_"
-POLICY_REVISION = 3
+POLICY_REVISION = 4
 HOUR = 3600
 DAY = 24 * HOUR
 WINDOW = 7 * DAY
@@ -194,6 +194,13 @@ def epics(start: int, end: int, complete: bool) -> Domain:
                  sum(players for _amount, players in earned.values()), complete)
 
 
+# An account incarnation: its name and creation time as the login audit committed them.
+# A deleted and recreated account is a different incarnation; an audit without the
+# creation time (recorded before migration 0064, or erased) is unknown, never guessed.
+ACCOUNT_INCARNATION = ("IF(s.account_name IS NULL OR s.account_name='' OR s.account_created_at IS NULL,'?',"
+                       "CONCAT(HEX(LOWER(s.account_name)),'@',UNIX_TIMESTAMP(s.account_created_at)))")
+
+
 def account_hour_rows(start: int, end: int):
     """Return observed outcome/account-hour attribution; never expose rows publicly."""
     hour = "FLOOR(UNIX_TIMESTAMP({})/3600)"
@@ -216,7 +223,7 @@ def account_hour_rows(start: int, end: int):
     # Facts here are already grouped by hour (including XP batches). If ownership
     # changed during that hour, the original actor cannot be resolved safely.
     def account_at(boundary):
-        return ("(SELECT COALESCE(NULLIF(HEX(LOWER(s.account_name)),''),'?') FROM session_audit_outcome s "
+        return (f"(SELECT {ACCOUNT_INCARNATION} FROM session_audit_outcome s "
                 "WHERE s.pid=u.pid AND s.event_type=1 "
                 f"AND s.occurred_at < FROM_UNIXTIME({boundary}) "
                 "ORDER BY s.occurred_at DESC, s.operation_id DESC LIMIT 1)")
@@ -224,7 +231,7 @@ def account_hour_rows(start: int, end: int):
     return run_sql(
         f"SELECT u.racewar, u.h, {account_at('(u.h+1)*3600')}, "
         f"{account_at('u.h*3600')}, "
-        "(SELECT COUNT(DISTINCT COALESCE(NULLIF(HEX(LOWER(s.account_name)),''),'?')) "
+        f"(SELECT COUNT(DISTINCT {ACCOUNT_INCARNATION}) "
         "FROM session_audit_outcome s WHERE s.pid=u.pid AND s.event_type=1 "
         "AND s.occurred_at >= FROM_UNIXTIME(u.h*3600) "
         "AND s.occurred_at < FROM_UNIXTIME((u.h+1)*3600)) "
@@ -270,6 +277,40 @@ def cargo(start: int, end: int, complete: bool) -> Domain:
     receipts = {int(side): (int(amount), int(count)) for side, amount, count in rows}
     return share(receipts.get(1, (0, 0))[0], receipts.get(2, (0, 0))[0],
                  sum(count for _amount, count in receipts.values()), complete)
+
+
+def collector_health(start: int, end: int) -> str:
+    """XP and cargo coverage from collection segments (migration 0064).
+
+    verified: every segment overlapping the window confirmed all its facts through the
+    window's end (or its own clean end). gap: one did not, such as a crash, a lost fact
+    or a fact still in memory. unknown: collection began after the window started.
+    """
+    rows = run_sql(
+        "SELECT COALESCE(UNIX_TIMESTAMP(MIN(started_at)),0),"
+        "COALESCE(SUM(started_at < FROM_UNIXTIME({end}) AND "
+        "(ended_at IS NULL OR ended_at > FROM_UNIXTIME({start})) AND "
+        "confirmed_through < LEAST(FROM_UNIXTIME({end}),COALESCE(ended_at,FROM_UNIXTIME({end})))),0) "
+        "FROM racewar_collector_run".format(start=start, end=end))
+    began, unconfirmed = int(float(rows[0][0])), int(rows[0][1])
+    if not began or began > start:
+        return "unknown"
+    return "gap" if unconfirmed else "verified"
+
+
+# Where each domain's facts come from, and so what proves their coverage. Combat, zone
+# and epic facts commit in the same critical transaction as the gameplay they record;
+# ship sinkings are written beside the sinking with no coverage evidence.
+TRANSACTIONAL, COLLECTED, UNWITNESSED = "critical transaction", "collector segments", ""
+DOMAIN_EVIDENCE = {"land_pvp": TRANSACTIONAL, "zones": TRANSACTIONAL, "epics": TRANSACTIONAL,
+                   "population": COLLECTED, "naval_pvp": UNWITNESSED, "cargo": COLLECTED}
+
+
+def domain_health(start: int, end: int) -> dict[str, str]:
+    collected = collector_health(start, end)
+    return {name: "verified" if evidence == TRANSACTIONAL else
+            collected if evidence == COLLECTED else "unknown"
+            for name, evidence in DOMAIN_EVIDENCE.items()}
 
 
 MEASURES = {"land_pvp": land_pvp, "zones": zones, "epics": epics, "population": population,
@@ -321,17 +362,20 @@ def score_hour(epoch: int, state: State, hour_start: int, begun: int,
     start = end - WINDOW
     full = start >= begun
     domains = {name: measure(start, end, full) for name, measure in MEASURES.items()}
-    # Duration alone cannot certify collector coverage. Preserve raw observations,
-    # but no policy may advance on unverified sources.
-    score = calculate({name: Domain(d.good, d.evil, d.samples, False)
+    # Duration alone cannot certify coverage: a domain counts only with verified sources.
+    health = domain_health(start, end)
+    score = calculate({name: Domain(d.good, d.evil, d.samples,
+                                    d.complete and health[name] == "verified")
                        for name, d in domains.items()})
     state = advance(state, season=epoch + 1, revision=POLICY_REVISION, hour=hour_start // HOUR,
                     score=score, full_window=full)
     wanted = target(score) if full else None
-    detail = {name: {"good": float(d.good), "evil": float(d.evil), "samples": d.samples,
-                     "valid": False, "source_health": "unknown",
-                     "sample_eligible": d.complete and d.samples >= 10 and d.good + d.evil > 0}
-              for name, d in domains.items()}
+    detail = {}
+    for name, d in domains.items():
+        eligible = d.complete and d.samples >= 10 and d.good + d.evil > 0
+        detail[name] = {"good": float(d.good), "evil": float(d.evil), "samples": d.samples,
+                        "valid": eligible and health[name] == "verified",
+                        "source_health": health[name], "sample_eligible": eligible}
     detail["artifacts"] = {**held, "scored": False}
     good = "NULL" if score.good is None else f"{float(score.good):.6f}"
     row = (f"({epoch},FROM_UNIXTIME({hour_start}),{POLICY_REVISION},{score.coverage},{good},"
@@ -384,6 +428,7 @@ def export_window(start: int, end: int, now: int) -> dict:
     if not max(begun, season_start) <= start < end <= now - LAG or end - start > WINDOW:
         raise ValueError("window outside the active, settled observation period")
     domains = {name: measure(start, end, True) for name, measure in MEASURES.items()}
+    health = domain_health(start, end)
     if season() != current:
         raise ValueError("season changed during export")
     return {
@@ -396,7 +441,8 @@ def export_window(start: int, end: int, now: int) -> dict:
         "domains": {
             name: {"good": str(d.good), "evil": str(d.evil), "samples": d.samples,
                    "valid": d.complete and d.samples >= 10 and d.good + d.evil > 0,
-                   "source_health": "unknown", "health_evidence": ""}
+                   "source_health": health[name],
+                   "health_evidence": DOMAIN_EVIDENCE[name] if health[name] == "verified" else ""}
             for name, d in domains.items()
         },
     }

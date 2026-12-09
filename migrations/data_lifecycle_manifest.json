@@ -7231,6 +7231,64 @@
       "dependencies": []
     },
     {
+      "id": "database:racewar_collector_run",
+      "kind": "database_table",
+      "locator": "racewar_collector_run",
+      "data_category": "observational_telemetry",
+      "data_subject_key": "producer_lifetime_and_environment_season",
+      "technical_purpose": "Racewar analytics Phase 2 collector coverage segments (server process, no player data); staff-only source-health evidence with no gameplay effect; retention awaits policy",
+      "controller_decision": {
+        "status": "pending",
+        "reference": "PENDING-CONTROLLER-DECISION"
+      },
+      "export_rule": {
+        "disposition": "pending",
+        "subject_route": "operation_domain",
+        "decision": {
+          "status": "pending",
+          "reference": "PENDING-SHARED-DISCLOSURE-DECISION"
+        },
+        "excluded_fields": [],
+        "shared_fields": []
+      },
+      "season_action": "retain",
+      "active_retention": "pending_controller_decision",
+      "archive_retention": "pending_controller_decision",
+      "terminal_action": "retain",
+      "exception": "none",
+      "protected_record": false,
+      "dependencies": []
+    },
+    {
+      "id": "database:xp_batch_receipt",
+      "kind": "database_table",
+      "locator": "xp_batch_receipt",
+      "data_category": "observational_telemetry",
+      "data_subject_key": "producer_id_and_record_sequence",
+      "technical_purpose": "Racewar analytics Phase 2 exactly-once XP batch receipts; staff-only collection evidence with no gameplay effect; retention and subject processing await policy",
+      "controller_decision": {
+        "status": "pending",
+        "reference": "PENDING-CONTROLLER-DECISION"
+      },
+      "export_rule": {
+        "disposition": "pending",
+        "subject_route": "operation_domain",
+        "decision": {
+          "status": "pending",
+          "reference": "PENDING-SHARED-DISCLOSURE-DECISION"
+        },
+        "excluded_fields": [],
+        "shared_fields": []
+      },
+      "season_action": "retain",
+      "active_retention": "pending_controller_decision",
+      "archive_retention": "pending_controller_decision",
+      "terminal_action": "retain",
+      "exception": "none",
+      "protected_record": false,
+      "dependencies": []
+    },
+    {
       "id": "database:racewar_score",
       "kind": "database_table",
       "locator": "racewar_score",

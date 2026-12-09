@@ -50,6 +50,10 @@
 #include "net/ws_handlers.h"
 
 #include <algorithm>
+#include <cerrno>
+#include <deque>
+#include <memory>
+#include <sys/random.h>
 #include <cmath>
 #include <limits>
 #include <map>
@@ -1318,8 +1322,14 @@ static int experience_integer(double amount)
 
 // Racewar analytics: XP each mortal earned in the current UTC hour (not death losses or
 // resurrection restores), keyed by PID and faction, before (requested) and after
-// (applied) the game's modifiers. Observation only; partial batches are submitted
-// each minute, at hour boundaries and at shutdown or copyover.
+// (applied) the game's modifiers. Observation only. Partial batches are cut each minute,
+// at hour boundaries and at shutdown or copyover. Each batch has a fixed ID whose receipt
+// commits with its totals, so a batch is retried until confirmed and never counted twice.
+//
+// Collection segments (racewar_collector_run) say which times have every XP and cargo
+// fact confirmed: confirmed_through advances with the oldest fact still in memory, a lost
+// fact closes the segment and starts another, a clean copyover or shutdown closes it with
+// everything confirmed, and boot closes any segment a crashed process left open.
 namespace
 {
 struct xp_hour_tally
@@ -1327,65 +1337,280 @@ struct xp_hour_tally
 	uint32_t gains = 0;
 	int64_t requested = 0;
 	int64_t applied = 0;
+	time_t first_at = 0;
+};
+struct xp_batch
+{
+	std::vector<std::string> statements;
+	time_t first_at = 0;
+	std::shared_ptr<sql_write_receipt> receipt;
 };
 // Keep the original UTC hour on every entry, including rejected submissions.
 std::map<std::tuple<time_t, int, int>, xp_hour_tally> xp_hour_tallies;
+std::deque<xp_batch> xp_batches;
 constexpr size_t XP_TALLY_LIMIT = 16384;
 constexpr size_t XP_BATCH_LIMIT = 256;
+constexpr size_t XP_PENDING_BATCHES = 64;
+constexpr unsigned int XP_DUPLICATE_BATCH = 1062; // ER_DUP_ENTRY: already committed
 time_t xp_retry_at = 0;
 time_t xp_partial_minute = -1;
-time_t xp_gap_hour = -1;
+
+struct collector_segment
+{
+	std::string id; // 32 hex digits
+	time_t started_at = 0;
+};
+collector_segment segment;
+bool segment_tainted = false; // a fact was lost: the next pulse ends this segment
+std::deque<std::pair<std::vector<std::string>, std::shared_ptr<sql_write_receipt>>>
+	segment_rotations;
+time_t heartbeat_minute = -1;
+
+std::string random_hex_id()
+{
+	unsigned char bytes[16];
+	size_t offset = 0;
+	while (offset < sizeof(bytes))
+	{
+		const ssize_t got = getrandom(bytes + offset, sizeof(bytes) - offset, 0);
+		if (got > 0)
+			offset += static_cast<size_t>(got);
+		else if (got < 0 && errno != EINTR)
+			return {};
+	}
+	std::string hex;
+	for (unsigned char byte : bytes)
+		hex += sql_format("%02x", byte);
+	return hex;
+}
+
+const collector_segment &current_segment()
+{
+	if (segment.id.empty())
+	{
+		segment.id = random_hex_id();
+		segment.started_at = time(nullptr);
+	}
+	return segment;
+}
+
+// Runs inside every fact transaction: a committed fact implies its segment's row.
+std::string segment_row_sql()
+{
+	const auto &current = current_segment();
+	const auto start = static_cast<long long>(current.started_at);
+	return sql_format("INSERT INTO racewar_collector_run(run_id,started_at,confirmed_through) "
+			  "VALUES(UNHEX('%s'),FROM_UNIXTIME(%lld),FROM_UNIXTIME(%lld)) "
+			  "ON DUPLICATE KEY UPDATE run_id=run_id",
+			  current.id.c_str(), start, start);
+}
+
+// End a tainted segment without advancing its confirmed time and open the next one in
+// the same transaction, so the database never shows neither open.
+void rotate_segment(time_t now)
+{
+	const collector_segment ended = current_segment();
+	segment = {};
+	segment_tainted = false;
+	auto open = segment_row_sql();
+	const auto start = static_cast<long long>(ended.started_at);
+	segment_rotations.emplace_back(
+		std::vector<std::string>{
+			std::move(open),
+			sql_format(
+				"INSERT INTO racewar_collector_run(run_id,started_at,"
+				"confirmed_through,ended_at) VALUES(UNHEX('%s'),"
+				"FROM_UNIXTIME(%lld),FROM_UNIXTIME(%lld),FROM_UNIXTIME(%lld)) "
+				"ON DUPLICATE KEY UPDATE ended_at=COALESCE(ended_at,VALUES(ended_at))",
+				ended.id.c_str(), start, start, static_cast<long long>(now)) },
+		nullptr);
+}
+
+time_t xp_oldest_pending()
+{
+	time_t oldest = 0;
+	for (const auto &[key, tally] : xp_hour_tallies)
+		if (!oldest || tally.first_at < oldest)
+			oldest = tally.first_at;
+	for (const auto &batch : xp_batches)
+		if (!oldest || batch.first_at < oldest)
+			oldest = batch.first_at;
+	return oldest;
+}
+
+// Cut the next batch from the tallies: the oldest hour first, at most XP_BATCH_LIMIT rows.
+bool cut_xp_batch(time_t now, bool include_current_hour)
+{
+	const time_t hour = now / 3600 * 3600;
+	auto first = xp_hour_tallies.begin();
+	if (first == xp_hour_tallies.end())
+		return false;
+	const bool partial = std::get<0>(first->first) == hour;
+	if (!include_current_hour && partial && now / 60 == xp_partial_minute)
+		return false;
+	if (!include_current_hour && std::get<0>(first->first) > hour)
+		return false;
+	const std::string batch_id = random_hex_id();
+	if (batch_id.empty())
+		return false;
+	std::string sql = "INSERT INTO xp_gain_hour(hour_start,pid,racewar,gains,requested_xp,"
+			  "applied_xp) VALUES";
+	const char *separator = "";
+	xp_batch batch;
+	auto last = first;
+	unsigned entries = 0;
+	for (; last != xp_hour_tallies.end() && entries < XP_BATCH_LIMIT; ++last, ++entries)
+	{
+		const auto &[key, tally] = *last;
+		const auto &[stamp, pid, racewar] = key;
+		if (!include_current_hour && (stamp > hour || (!partial && stamp == hour)))
+			break;
+		constexpr char format[] = "%s(FROM_UNIXTIME(%lld),%d,%d,%u,%lld,%lld)";
+		const auto timestamp = static_cast<long long>(stamp);
+		const auto requested = static_cast<long long>(tally.requested);
+		const auto applied = static_cast<long long>(tally.applied);
+		sql += sql_format(format, separator, timestamp, pid, racewar, tally.gains,
+				  requested, applied);
+		separator = ",";
+		if (!batch.first_at || tally.first_at < batch.first_at)
+			batch.first_at = tally.first_at;
+	}
+	sql += " ON DUPLICATE KEY UPDATE gains=gains+VALUES(gains),"
+	       "requested_xp=requested_xp+VALUES(requested_xp),applied_xp=applied_xp+VALUES(applied_xp)";
+	batch.statements = { segment_row_sql(),
+			     sql_format("INSERT INTO xp_batch_receipt(batch_id,run_id,entries) "
+					"VALUES(UNHEX('%s'),UNHEX('%s'),%u)",
+					batch_id.c_str(), current_segment().id.c_str(), entries),
+			     std::move(sql) };
+	if (partial && (last == xp_hour_tallies.end() || std::get<0>(last->first) > hour))
+		xp_partial_minute = now / 60;
+	xp_hour_tallies.erase(first, last);
+	xp_batches.push_back(std::move(batch));
+	return true;
+}
 } // namespace
 
-void flush_racewar_xp(bool include_current_hour)
+std::string racewar_collector_segment_sql(void)
+{
+	return segment_row_sql();
+}
+
+void racewar_collector_gap(const char *source)
+{
+	if (!segment_tainted)
+		logit(LOG_FILE, "racewar_collector: outcome=gap source=%s", source);
+	segment_tainted = true;
+}
+
+// Each pulse: end a tainted segment and retry unconfirmed rotations. Each minute: advance
+// confirmed_through to the oldest XP or cargo fact still in memory. A heartbeat is not
+// retained; the next one replaces it.
+void racewar_collector_pulse(void)
 {
 	const time_t now = time(nullptr);
-	const time_t hour = now / 3600 * 3600;
-	if (xp_hour_tallies.empty() || (!include_current_hour && now < xp_retry_at))
-		return;
-	do
+	if (segment_tainted)
+		rotate_segment(now);
+	for (auto rotation = segment_rotations.begin(); rotation != segment_rotations.end();)
 	{
-		auto first = xp_hour_tallies.begin();
-		const bool partial = std::get<0>(first->first) == hour;
-		if (!include_current_hour && partial && now / 60 == xp_partial_minute)
-			return;
-		if (!include_current_hour && std::get<0>(first->first) > hour)
-			return;
-		std::string sql =
-			"INSERT INTO xp_gain_hour(hour_start,pid,racewar,gains,requested_xp,"
-			"applied_xp) VALUES";
-		const char *separator = "";
-		auto last = first;
-		for (size_t count = 0; last != xp_hour_tallies.end() && count < XP_BATCH_LIMIT;
-		     ++last, ++count)
+		auto &[statements, receipt] = *rotation;
+		if (receipt && receipt->finished.load(std::memory_order_acquire) && receipt->ok)
 		{
-			const auto &[key, tally] = *last;
-			const auto &[stamp, pid, racewar] = key;
-			if (!include_current_hour && (stamp > hour || (!partial && stamp == hour)))
+			rotation = segment_rotations.erase(rotation);
+			continue;
+		}
+		if (!receipt || receipt->finished.load(std::memory_order_acquire))
+		{
+			receipt = std::make_shared<sql_write_receipt>();
+			if (!sql_queue_statements(statements, receipt))
+				receipt.reset();
+		}
+		++rotation;
+	}
+	if (now / 60 == heartbeat_minute)
+		return;
+	heartbeat_minute = now / 60;
+	time_t confirmed = now;
+	for (const time_t pending : { xp_oldest_pending(), racewar_cargo_oldest_pending() })
+		if (pending && pending < confirmed)
+			confirmed = pending;
+	const auto &current = current_segment();
+	sql_queue("INSERT INTO racewar_collector_run(run_id,started_at,confirmed_through) "
+		  "VALUES(UNHEX('%s'),FROM_UNIXTIME(%lld),FROM_UNIXTIME(%lld)) ON DUPLICATE KEY "
+		  "UPDATE confirmed_through=GREATEST(confirmed_through,VALUES(confirmed_through))",
+		  current.id.c_str(), static_cast<long long>(current.started_at),
+		  static_cast<long long>(confirmed));
+}
+
+// Boot (writes apply before returning): a segment still open belongs to a process that
+// stopped without proving custody; it ends now with its last confirmed time. Then this
+// process's first segment is recorded.
+void racewar_collector_boot(void)
+{
+	if (!sql_queue("UPDATE racewar_collector_run SET ended_at=NOW(6) WHERE ended_at IS NULL") ||
+	    !sql_queue("%s", segment_row_sql().c_str()))
+		logit(LOG_FILE, "racewar_collector: outcome=boot_record_failed");
+}
+
+// Copyover or shutdown, once every XP and cargo fact has a confirmed outcome: end the
+// segment with everything confirmed. Written directly: the writer has already drained.
+void racewar_collector_finish(void)
+{
+	if (segment.id.empty() || segment_tainted || !segment_rotations.empty())
+		return; // a lost fact or an unrecorded rotation: boot ends the segment as a gap
+	const auto stamp = static_cast<long long>(time(nullptr));
+	const std::string sql = sql_format(
+		"INSERT INTO racewar_collector_run(run_id,started_at,confirmed_through,ended_at) "
+		"VALUES(UNHEX('%s'),FROM_UNIXTIME(%lld),FROM_UNIXTIME(%lld),FROM_UNIXTIME(%lld)) "
+		"ON DUPLICATE KEY UPDATE confirmed_through=VALUES(confirmed_through),"
+		"ended_at=VALUES(ended_at)",
+		segment.id.c_str(), static_cast<long long>(segment.started_at), stamp, stamp);
+	if (!DB || mysql_real_query(DB, sql.data(), sql.size()) != 0)
+	{
+		logit(LOG_FILE, "racewar_collector: outcome=finish_failed");
+		return;
+	}
+	segment = {}; // a cancelled copyover continues in a new segment
+}
+
+bool flush_racewar_xp(bool include_current_hour)
+{
+	const time_t now = time(nullptr);
+	for (auto batch = xp_batches.begin(); batch != xp_batches.end();)
+	{
+		if (batch->receipt && batch->receipt->finished.load(std::memory_order_acquire))
+		{
+			if (batch->receipt->ok || batch->receipt->error_code == XP_DUPLICATE_BATCH)
+			{
+				batch = xp_batches.erase(batch);
+				continue;
+			}
+			logit(LOG_FILE, "racewar_xp: outcome=retry error=%u",
+			      batch->receipt->error_code);
+			batch->receipt.reset(); // the same ID is retried; a commit is refused
+		}
+		++batch;
+	}
+	while (xp_batches.size() < XP_PENDING_BATCHES && cut_xp_batch(now, include_current_hour))
+		;
+	if (include_current_hour || now >= xp_retry_at)
+		for (auto &batch : xp_batches)
+		{
+			if (batch.receipt)
+				continue;
+			auto receipt = std::make_shared<sql_write_receipt>();
+			if (!sql_queue_statements(batch.statements, receipt))
+			{
+				xp_retry_at = now + 1;
+				logit(LOG_FILE, "racewar_xp: outcome=queue_rejected_retained");
 				break;
-			constexpr char format[] = "%s(FROM_UNIXTIME(%lld),%d,%d,%u,%lld,%lld)";
-			const auto timestamp = static_cast<long long>(stamp);
-			const auto requested = static_cast<long long>(tally.requested);
-			const auto applied = static_cast<long long>(tally.applied);
-			sql += sql_format(format, separator, timestamp, pid, racewar, tally.gains,
-					  requested, applied);
-			separator = ",";
+			}
+			batch.receipt = std::move(receipt);
 		}
-		sql += " ON DUPLICATE KEY UPDATE gains=gains+VALUES(gains),"
-		       "requested_xp=requested_xp+VALUES(requested_xp),applied_xp=applied_xp+VALUES(applied_xp)";
-		if (!sql_queue("%s", sql.c_str()))
-		{
-			xp_retry_at = now + 1;
-			logit(LOG_FILE, "racewar_xp: outcome=queue_rejected oldest_hour=%lld",
-			      static_cast<long long>(std::get<0>(first->first)));
-			return;
-		}
-		// Admission is not a durable commit. Do not retry ambiguous commits here.
-		if (partial && (last == xp_hour_tallies.end() || std::get<0>(last->first) > hour))
-			xp_partial_minute = now / 60;
-		xp_hour_tallies.erase(first, last);
-		xp_retry_at = 0;
-	} while (include_current_hour && !xp_hour_tallies.empty());
+	const bool settled = xp_hour_tallies.empty() && xp_batches.empty();
+	if (include_current_hour && !settled)
+		logit(LOG_FILE, "racewar_xp: outcome=unconfirmed_at_drain batches=%zu tallies=%zu",
+		      xp_batches.size(), xp_hour_tallies.size());
+	return settled;
 }
 
 static void tally_racewar_xp(P_char ch, int64_t requested, int64_t applied)
@@ -1402,15 +1627,11 @@ static void tally_racewar_xp(P_char ch, int64_t requested, int64_t applied)
 	{
 		if (xp_hour_tallies.size() >= XP_TALLY_LIMIT)
 		{
-			if (xp_gap_hour != hour)
-			{
-				logit(LOG_FILE, "racewar_xp: outcome=capacity_gap hour=%lld",
-				      static_cast<long long>(hour));
-				xp_gap_hour = hour;
-			}
+			racewar_collector_gap("xp_capacity");
 			return;
 		}
 		found = xp_hour_tallies.try_emplace(key).first;
+		found->second.first_at = now;
 	}
 	auto &tally = found->second;
 	++tally.gains;

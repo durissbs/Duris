@@ -35,6 +35,9 @@ static std::vector<std::string> accepted;
 static std::vector<std::shared_ptr<sql_write_receipt>> receipts;
 static std::vector<std::string> logs;
 static bool sql_async_booting() { return booting; }
+static unsigned gaps = 0;
+static std::string racewar_collector_segment_sql() { return "SEGMENT"; }
+static void racewar_collector_gap(const char *) { ++gaps; }
 static void logit(const char *, const char *fmt, ...) {
     logs.emplace_back(fmt);
 }
@@ -51,7 +54,8 @@ static bool sql_queue_statements(std::vector<std::string> statements,
                                  std::shared_ptr<sql_write_receipt> receipt) {
     ++attempts;
     if (!admit) return false;
-    accepted.push_back(statements.at(0));
+    assert(statements.size() == 2 && statements[0] == "SEGMENT"); // the segment row commits with the fact
+    accepted.push_back(statements.at(1));
     receipts.push_back(receipt);
     return true;
 }
@@ -59,7 +63,7 @@ static bool sql_queue_statements(std::vector<std::string> statements,
 int main() {
     // Faction and level are fixed at the event; a delayed retry cannot rewrite them.
     record_cargo_trade(42, 1, 30, 3600, 3, true, false, 1, 2, 5, 800, 100);
-    assert(cargo_audit_queue.size() == 1);
+    assert(cargo_audit_queue.size() == 1 && racewar_cargo_oldest_pending() == 3600);
     flush_racewar_cargo(false);
     assert(attempts == 1 && accepted.empty());
     flush_racewar_cargo(false);
@@ -78,8 +82,8 @@ int main() {
     receipts[0]->error_code = 2013;
     receipts[0]->finished.store(true);
     flush_racewar_cargo(false);
-    assert(cargo_audit_queue.empty() && attempts == 3);
-    assert(logs.back().find("write_unconfirmed") != std::string::npos);
+    assert(cargo_audit_queue.empty() && attempts == 3 && racewar_cargo_oldest_pending() == 0);
+    assert(logs.back().find("write_unconfirmed") != std::string::npos && gaps == 1);
     // Admitted but not yet committed is still not custody.
     record_cargo_trade(42, 2, 12, 3660, 3, true, false, 1, 2, 5, 800, 100);
     assert(!flush_racewar_cargo(true));
