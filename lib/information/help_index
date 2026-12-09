@@ -30073,3 +30073,15 @@ Construct Upgrade Construct Town
 Guildhalls are built and upgraded with 'construct'; read 'help construct'.
 There is no town to construct. A guild with a main guildhall can instead
 become a kingdom that holds land around it: read 'help kingdom'.
+#
+Epic List Epic Point List Epics Point List
+Read 'help epics' for epic points (type 'score' for your balance),
+'help epic skill list' for the epic skills and 'help epic cost list' for
+what they cost to train.
+#
+Mixpoison List
+Type 'mixpoison list' to see the poisons you can mix. Read 'help mixpoison'.
+#
+Inquisitor Skills
+Inquisitor is an Avenger specialization. Read 'help inquisitor' and
+'help avenger skills'.
