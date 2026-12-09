@@ -175,6 +175,13 @@ size_t critical_command_coordinator_pulse(critical_completion *results, size_t c
 	}
 	return count;
 }
+static int cargo_drains = 0;
+bool flush_racewar_cargo(bool drain)
+{
+	assert(drain);
+	++cargo_drains;
+	return true;
+}
 void mark_player_dirty_components(int, player_component_mask_t) {}
 void collector_catalog_cache_invalidate() {}
 bool collector_transaction_item_busy(uint64_t)
@@ -618,6 +625,7 @@ int main(int argc, char **argv)
 	if (mode == "reaped")
 		signal(SIGCHLD, reap_fixture);
 	// FINAL_COMPLETION_PUBLICATION
+	assert(cargo_drains == 1); // late cargo facts are drained or reported
 	locker_recovery_begin();
 	if (mode == "reaped")
 		usleep(100000);
