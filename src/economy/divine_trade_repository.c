@@ -1,5 +1,6 @@
 #include "economy/divine_trade_repository.h"
 #include "player/player_snapshot_repository.h"
+#include "ships/ships.h"
 
 #include <cerrno>
 #include <charconv>
@@ -318,6 +319,35 @@ bool divine_trade_sql_execute(MYSQL *connection, const critical_command &command
 		     "UPDATE divine_trade_state SET revision=" + std::to_string(p.generation + 1) +
 			     " WHERE account_key=0 AND boon_id=0"))
 		return false;
+	// The inbox claim, settlement, and audit rows share one SQL transaction.
+	// A committed retry resolves through the inbox without inserting rows again.
+	if (command.payload_version >= DIVINE_TRADE_AUDIT_VERSION)
+	{
+		const bool sale = p.action == divine_trade_action::sale;
+		for (size_t i = 0; i < p.slots_after.size(); ++i)
+		{
+			const auto &before = p.slots_before[i];
+			const auto &after = p.slots_after[i];
+			const auto &slot = sale ? before : after;
+			int crates = before.values[0];
+			if (!sale)
+				crates = after.values[0] -
+					 (before.slot_type == after.slot_type ? before.values[0] : 0);
+			const int goods = slot.slot_type == SLOT_CARGO ? 1 : 2;
+			const int basis = sale ? before.values[1] : 0;
+			const std::string sql =
+				"INSERT INTO cargo_trade(occurred_at,pid,racewar,level,ship_id,action,goods,"
+				"commodity,port,crates,amount_copper,cost_basis_copper) VALUES(FROM_UNIXTIME(" +
+				std::to_string(p.admitted_at) + ")," + std::to_string(p.pid) + "," +
+				std::to_string(p.audit_racewar) + "," + std::to_string(p.audit_level) + "," +
+				std::to_string(p.ship_id) + "," + std::to_string(sale ? 2 : 1) + "," +
+				std::to_string(goods) + "," + std::to_string(slot.item_index) + "," +
+				std::to_string(p.market_after.front().port) + "," + std::to_string(crates) + "," +
+				std::to_string(p.audit_amounts[i]) + "," + std::to_string(basis) + ")";
+			if (!execute(connection, sql))
+				return false;
+		}
+	}
 	*mutated = true;
 	return true;
 }

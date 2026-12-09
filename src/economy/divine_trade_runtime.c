@@ -270,6 +270,11 @@ try
 	if (!currency_wallet_after_value(before, payload.payment, &expected) ||
 	    expected.amount != payload.wallet_after.amount)
 		return false;
+	if (!payload.audit_amounts.empty())
+	{
+		payload.audit_racewar = GET_RACEWAR(ch);
+		payload.audit_level = GET_LEVEL(ch);
+	}
 	critical_command command;
 	if (!divine_trade_command_build(&command, operation, payload))
 		return false;
@@ -453,6 +458,8 @@ catch (const std::bad_alloc &)
 static void record_divine_cargo_trade(const trade_operation &trade)
 {
 	const auto &p = trade.after;
+	if (trade.command.payload_version >= DIVINE_TRADE_AUDIT_VERSION)
+		return; // The transaction already recorded the audit.
 	if (p.market_after.empty() || p.slots_before.size() != p.slots_after.size())
 		return;
 	const bool sale = p.action == divine_trade_action::sale;
@@ -805,6 +812,8 @@ try
 	payload.market_after.push_back(cargo_trade_prepare_cell(
 		goods == divine_trade_goods::cargo ? BOUGHT_CARGO : BOUGHT_CONTRA, port, port,
 		quantity));
+	if (get_property("racewar.cargo.writeV4", 0))
+		payload.audit_amounts = { -payload.payment };
 	if (!divine_trade_runtime_submit(ch, ship, operation, std::move(payload)))
 		send_to_char("The merchants cannot settle this trade right now.\r\n", ch);
 	return true;
@@ -1065,6 +1074,8 @@ try
 		payload.cargo_effect.flags = AFFTYPE_NOSHOW | AFFTYPE_PERM | AFFTYPE_NODISPEL;
 	}
 	critical_operation_id operation;
+	if (get_property("racewar.cargo.writeV4", 0))
+		payload.audit_amounts = sale_proceeds;
 	if (!critical_operation_id_generate(&operation) ||
 	    !divine_trade_runtime_submit(ch, ship, operation, std::move(payload)))
 		send_to_char("The merchants cannot settle this trade right now.\r\n", ch);

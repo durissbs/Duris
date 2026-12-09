@@ -8,6 +8,7 @@
 #include "flatfile/flatfile_ship_repository.h"
 
 constexpr uint16_t DIVINE_TRADE_PAYLOAD_VERSION = 3;
+constexpr uint16_t DIVINE_TRADE_AUDIT_VERSION = 4;
 constexpr uint16_t DIVINE_TRADE_OUTBOX_DESTINATION = 12;
 constexpr uint64_t DIVINE_TRADE_MARKET_KEY = 0x445452414445;
 
@@ -50,6 +51,10 @@ struct divine_trade_payload
 	std::vector<flatfile_ship_slot_record> slots_before;
 	bool has_cargo_effect = false;
 	player_affect_snapshot cargo_effect{};
+	// V4 audit snapshot: one exact amount per changed slot. Empty for legacy commands.
+	std::vector<int64_t> audit_amounts;
+	uint8_t audit_racewar = 0;
+	uint16_t audit_level = 0;
 };
 
 bool divine_trade_command_build(critical_command *command, critical_operation_id operation,

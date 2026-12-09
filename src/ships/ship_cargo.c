@@ -1354,7 +1354,8 @@ void flush_racewar_cargo(bool drain)
 			{
 				if (sql_async_booting())
 				{
-					logit(LOG_SHIP, "racewar_cargo: outcome=boot_write_unconfirmed");
+					logit(LOG_SHIP,
+					      "racewar_cargo: outcome=boot_write_unconfirmed");
 					entry = cargo_audit_queue.erase(entry);
 					continue;
 				}
