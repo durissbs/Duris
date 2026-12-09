@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Compile and run the native assistance arithmetic without a database."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+with tempfile.TemporaryDirectory(prefix="racewar-assistance-") as directory:
+    source = Path(directory) / "policy.cpp"
+    binary = Path(directory) / "policy"
+    source.write_text(r'''
+#include "world/racewar_assistance_policy.h"
+#include <cassert>
+#include <climits>
+using namespace racewar_assistance;
+int main()
+{
+    constexpr auto r = defaults(4);
+    using A = actor;
+    static_assert(r.damage == 50 && r.protection == 30 && r.epics == 20);
+    static_assert(defaults(1).epics == 0 && defaults(2).epics == 5 && defaults(3).epics == 10);
+    static_assert(r.cargo == 25 && r.repair == 30);
+    assert(damage(100, A::mortal, A::natural_npc, 1, 0, 1, 4, r) == 150);
+    assert(damage(100, A::natural_npc, A::mortal, 0, 1, 1, 4, r) == 70);
+    assert(damage(100, A::mortal, A::mortal, 1, 2, 1, 4, r) == 100);
+    assert(damage(100, A::controlled_npc, A::mortal, 2, 1, 1, 4, r) == 100);
+    assert(damage(100, A::mortal, A::controlled_npc, 1, 2, 1, 4, r) == 100);
+    assert(damage(100, A::unknown, A::mortal, 0, 1, 1, 4, r) == 100);
+    assert(damage(100, A::mortal, A::natural_npc, 2, 0, 1, 4, r) == 100);
+    assert(scale(INT_MAX, 50) == INT_MAX && scale(1, -30) == 1);
+    assert(epic_bonus(100, 90, 20, 100) == 10);
+    assert(epic_bonus(100, 0, 50, 100) == 20);
+    assert(discount(100, 25) == 75 && discount(1, 30) == 1);
+}
+''')
+    subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror",
+                    "-I", str(ROOT / "src"), str(source), "-o", str(binary)], check=True)
+    subprocess.run([str(binary)], check=True)
+print("PASS: bounded assistance policy")
