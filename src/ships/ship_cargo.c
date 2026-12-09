@@ -90,6 +90,8 @@
 #include "sql/sql_async.h"
 #include "sql/sql_player.h"
 #include "world/timers.h"
+#include <deque>
+#include <new>
 
 float ship_cargo_market_mod[NUM_PORTS][NUM_PORTS];
 float ship_cargo_market_mod_delayed[NUM_PORTS][NUM_PORTS];
@@ -1303,23 +1305,115 @@ bool cargo_trade_publish(uint64_t expected_generation,
 	return true;
 }
 
+namespace
+{
+struct cargo_audit_pending
+{
+	std::string sql;
+	time_t occurred_at;
+	std::shared_ptr<sql_write_receipt> receipt;
+};
+std::deque<cargo_audit_pending> cargo_audit_queue;
+constexpr size_t CARGO_AUDIT_LIMIT = 4096;
+constexpr size_t CARGO_AUDIT_BATCH = 64;
+time_t cargo_audit_retry_at = 0;
+} // namespace
+
+void flush_racewar_cargo(bool drain)
+{
+	const time_t now = time(nullptr);
+	size_t submitted = 0;
+	for (auto entry = cargo_audit_queue.begin(); entry != cargo_audit_queue.end();)
+	{
+		if (entry->receipt)
+		{
+			if (!entry->receipt->finished.load(std::memory_order_acquire))
+			{
+				++entry;
+				continue;
+			}
+			if (!entry->receipt->ok)
+			{
+				const auto stamp = static_cast<long long>(entry->occurred_at);
+				const auto error = entry->receipt->error_code;
+				logit(LOG_SHIP,
+				      "racewar_cargo: outcome=write_unconfirmed occurred_at=%lld error=%u",
+				      stamp, error);
+			}
+			// An unknown commit must not be submitted again.
+			entry = cargo_audit_queue.erase(entry);
+			continue;
+		}
+		if (!drain && (submitted >= CARGO_AUDIT_BATCH || now < cargo_audit_retry_at))
+			break;
+		try
+		{
+			auto receipt = std::make_shared<sql_write_receipt>();
+			const bool admitted = sql_queue_statements({ entry->sql }, receipt);
+			if (!admitted)
+			{
+				if (sql_async_booting())
+				{
+					logit(LOG_SHIP, "racewar_cargo: outcome=boot_write_unconfirmed");
+					entry = cargo_audit_queue.erase(entry);
+					continue;
+				}
+				cargo_audit_retry_at = now + 1;
+				logit(LOG_SHIP, "racewar_cargo: outcome=queue_rejected_retained");
+				break;
+			}
+			entry->receipt = std::move(receipt);
+			++submitted;
+			++entry;
+		}
+		catch (const std::bad_alloc &)
+		{
+			cargo_audit_retry_at = now + 1;
+			logit(LOG_SHIP, "racewar_cargo: outcome=allocation_retry");
+			break;
+		}
+	}
+	if (drain)
+		for (const auto &entry : cargo_audit_queue)
+			if (!entry.receipt)
+			{
+				logit(LOG_SHIP, "racewar_cargo: outcome=unadmitted_at_drain");
+				break;
+			}
+}
+
 void record_cargo_trade(int pid, int ship_id, bool sale, bool contraband, int commodity, int port,
 			int crates, int64_t amount, int64_t cost_basis)
 {
 	if (pid <= 0 || commodity < 0 || commodity >= NUM_PORTS || port < 0 || port >= NUM_PORTS ||
 	    crates <= 0)
 		return;
-	// Faction and level come from the character's saved row when the write applies.
+	const time_t now = time(nullptr);
+	const auto stamp = static_cast<long long>(now);
+	if (cargo_audit_queue.size() >= CARGO_AUDIT_LIMIT)
+	{
+		logit(LOG_SHIP, "racewar_cargo: outcome=capacity_gap occurred_at=%lld", stamp);
+		return;
+	}
+	// Preserve the observation time across admission retries. Faction and level
+	// still come from the saved row; immutable actor capture is later work.
 	constexpr char query[] =
-		"INSERT INTO cargo_trade(pid,racewar,level,ship_id,action,goods,commodity,"
-		"port,crates,amount_copper,cost_basis_copper) SELECT %d,"
+		"INSERT INTO cargo_trade(occurred_at,pid,racewar,level,ship_id,action,goods,commodity,"
+		"port,crates,amount_copper,cost_basis_copper) SELECT FROM_UNIXTIME(%lld),%d,"
 		"COALESCE(MAX(racewar),0),COALESCE(MAX(level),0),%d,%d,%d,%d,%d,%d,%lld,%lld "
 		"FROM player_data WHERE pid=%d";
 	const int action = sale ? 2 : 1;
 	const int goods = contraband ? 2 : 1;
 	const auto proceeds = static_cast<long long>(amount);
 	const auto basis = static_cast<long long>(cost_basis);
-	if (!sql_queue(query, pid, ship_id, action, goods, commodity, port, crates, proceeds, basis,
-		       pid))
-		logit(LOG_SHIP, "racewar_cargo: outcome=queue_rejected");
+	try
+	{
+		auto sql = sql_format(query, stamp, pid, ship_id, action, goods, commodity, port,
+				      crates, proceeds, basis, pid);
+		cargo_audit_queue.push_back({ std::move(sql), now, {} });
+	}
+	catch (const std::bad_alloc &)
+	{
+		logit(LOG_SHIP, "racewar_cargo: outcome=allocation_gap occurred_at=%lld", stamp);
+	}
 }

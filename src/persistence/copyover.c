@@ -1463,6 +1463,7 @@ bool copyover_save(int mother_desc, int mother_desc_ssl, int ws_desc)
 
 	// Prove each persistence prerequisite while the live process owns the sockets.
 	flush_racewar_xp(true);
+	flush_racewar_cargo(true);
 	flush_pending_ship_saves();
 	if (!drain_pending_ship_saves())
 	{

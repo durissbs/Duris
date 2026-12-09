@@ -2451,6 +2451,8 @@ static void run_recurring_persistence_phase(game_loop_pulse_context &ctx)
 		record_job("flush_pending_ship_saves");
 		flush_racewar_xp(false);
 		record_job("flush_racewar_xp");
+		flush_racewar_cargo(false);
+		record_job("flush_racewar_cargo");
 		retry_unplaced_ships();
 		record_job("retry_unplaced_ships");
 		locker_async_pulse();
@@ -3126,6 +3128,7 @@ resume_game_loop:
 	if (!_pwipe)
 	{
 		flush_racewar_xp(true);
+		flush_racewar_cargo(true);
 		flush_pending_ship_saves();
 		locker_async_drain(shutdown_writer_remaining_msec(2000));
 

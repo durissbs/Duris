@@ -65,10 +65,24 @@ int main() {
     assert(accepted[0].find("FROM_UNIXTIME(3600),42,1,1,100,80") != std::string::npos);
     assert(accepted[0].find("7200") == std::string::npos);
     flush_racewar_xp(false);
-    assert(accepted.size() == 1);
-    flush_racewar_xp(true);
     assert(accepted.size() == 2 && xp_hour_tallies.empty());
     assert(accepted[1].find("FROM_UNIXTIME(7200),42,1,1,200,150") != std::string::npos);
+    tally_racewar_xp(&p, 30, 20);
+    flush_racewar_xp(false);
+    assert(accepted.size() == 2 && xp_hour_tallies.size() == 1);
+    clock_now = 7260;
+    admit = false;
+    flush_racewar_xp(false);
+    assert(xp_hour_tallies.size() == 1);
+    ++clock_now;
+    admit = true;
+    flush_racewar_xp(false);
+    assert(accepted.size() == 3 && xp_hour_tallies.empty());
+    assert(accepted[2].find("FROM_UNIXTIME(7200),42,1,1,30,20") != std::string::npos);
+    tally_racewar_xp(&p, 50, 40);
+    flush_racewar_xp(true);
+    assert(accepted.size() == 4 && xp_hour_tallies.empty());
+    assert(accepted[3].find("FROM_UNIXTIME(7200),42,1,1,50,40") != std::string::npos);
     for (int pid = 1; pid <= 257; ++pid) {
         p.pid = pid;
         tally_racewar_xp(&p, 1, 1);
