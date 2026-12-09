@@ -719,6 +719,7 @@ void flush_pending_ship_saves(void);
 // effort and observation only; the trade itself is already settled.
 void record_cargo_trade(int pid, int ship_id, bool sale, bool contraband, int commodity, int port,
 			int crates, int64_t amount, int64_t cost_basis);
+void flush_racewar_cargo(bool drain);
 bool drain_pending_ship_saves(void);
 
 struct ShipData *new_ship(int m_class, bool npc = false);
