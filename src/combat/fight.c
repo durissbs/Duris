@@ -2863,8 +2863,10 @@ void die(P_char ch, P_char killer)
 		return;
 
 	if (IS_PC(ch))
-		(void)telemetry_runtime_game_encounter_leave(ch,
-							     telemetry_encounter_outcome::death);
+	{
+		const auto outcome = telemetry_encounter_outcome::death;
+		(void)telemetry_runtime_game_encounter_leave(ch, outcome);
+	}
 
 
 	P_char eth_ch = get_linked_char(ch, LNK_ETHEREAL);
