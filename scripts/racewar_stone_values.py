@@ -59,7 +59,8 @@ def zone_summary(rows):
                                   "committed_good": 0, "committed_evil": 0})
     counts = {"touches": len(touches), "known_touches": 0, "unknown_configuration": 0,
               "unknown_attribution": 0, "unmatched_awards": 0,
-              "staff_only": 0, "other_faction_only": 0, "other_faction_unpaired": 0}
+              "staff_only": 0, "other_faction_only": 0, "other_faction_unpaired": 0,
+              "paired_other_only": 0}
     for entries in touches.values():
         zone, group, size, header, metadata = entries[0][:5]
         zone, group, size = int(zone), int(group), int(size)
@@ -106,6 +107,7 @@ def zone_summary(rows):
         base, intended = values
         credit = Fraction(base * intended, len(eligible_players))
         counts["known_touches"] += 1
+        counts["paired_other_only"] += int(other_only)
         detail["paired_touches"] += 1
         for side, award in eligible_players:
             totals[side] += credit

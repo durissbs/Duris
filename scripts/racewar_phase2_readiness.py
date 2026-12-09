@@ -14,7 +14,7 @@ import sys
 import time
 
 from racewar_score_job import (HOUR, DAY, WINDOW, LAG, account_hour_rows,
-                               between, eligible, observation_start, run_sql, season)
+                               between, cargo, land_pvp, naval_pvp, observation_start, run_sql, season)
 from racewar_stone_values import read_snapshot, zone_summary
 from racewar_scoring import Score, State, advance, target
 
@@ -134,7 +134,7 @@ def shadow_score(stones, activity, *, full_window, verified):
     if min(*nominal, *accounts) < 0:
         raise ValueError("negative measure")
     ready = (full_window and verified and stones["all_observed_eligible_touches_have_metadata"]
-             and stones["known_touches"] >= 10 and activity["unique_accounts"] >= 10
+             and stones["known_touches"] - stones.get("paired_other_only", 0) >= 10 and activity["unique_accounts"] >= 10
              and activity["ambiguous_rows"] == 0 and sum(nominal) > 0 and sum(accounts) > 0)
     arithmetic = (75 * nominal[0] / sum(nominal) + 25 * accounts[0] / sum(accounts)
                   if sum(nominal) and sum(accounts) else None)
@@ -176,6 +176,11 @@ def main():
     score_activity = activity if start == score_start else account_evidence(
         account_hour_rows(score_start, end), score_start, end)
     checks = coverage_checks(score_start, end, None if scope == (None, None) else scope)
+    diagnostics = {}
+    for name, measure in (("cargo", cargo), ("land_pvp", land_pvp), ("naval_pvp", naval_pvp)):
+        domain = measure(score_start, end, False)
+        diagnostics[name] = {"good": str(domain.good), "evil": str(domain.evil),
+                             "samples": domain.samples, "source_health": "unknown"}
     if season() != current:
         parser.error("season changed during report")
     result = shadow_score(stones, score_activity, full_window=end - score_start == WINDOW,
@@ -190,7 +195,7 @@ def main():
                                           "observed_paired_receipts": stones["known_touches"] > 0,
                                           "writer_setting_verified": False},
                       "retention_and_activity": activity, "coverage_checks": checks,
-                      "candidate": result, "combat_and_economy": "separate diagnostic measures",
+                      "candidate": result, "combat_and_economy": diagnostics,
                       "observation_only": True,
                       "snapshot": "separate queries; not a single consistent snapshot",
                       "assistance_enabled": False}, sort_keys=True, indent=2))

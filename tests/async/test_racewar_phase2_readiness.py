@@ -49,6 +49,9 @@ class ReadinessTests(unittest.TestCase):
         self.assertEqual(shadow_score(stones, accounts, full_window=True, verified=True)["good_pct"], 25)
         for full, verified in [(False, True), (True, False)]:
             self.assertIsNone(shadow_score(stones, accounts, full_window=full, verified=verified)["target_tier"])
+        stones["paired_other_only"] = 3
+        self.assertFalse(shadow_score(stones, accounts, full_window=True, verified=True)["qualified"])
+        stones["paired_other_only"] = 0
         accounts["ambiguous_rows"] = 1
         self.assertFalse(shadow_score(stones, accounts, full_window=True, verified=True)["qualified"])
 
