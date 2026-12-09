@@ -35,6 +35,10 @@ ONLINE_SAVE_INTENT_VERIFY = "b9680f834549eb7bd7e21dda7e83f8606d9af867eee2317216b
 ONLINE_RACEWAR_ANALYTICS_ID = "0063_racewar_analytics_facts"
 ONLINE_RACEWAR_ANALYTICS_APPLY = "9a3427d054e2de890331c5c68ef714e2d84f670906090b8e1a3c36ce46de93fe"
 ONLINE_RACEWAR_ANALYTICS_VERIFY = "08f03f174b2e5739fab3952db8ea8e56c5876f81f11ee8b011c242c4e73de578"
+ONLINE_RACEWAR_OBSERVATION_ID = "0064_racewar_durable_observation"
+ONLINE_RACEWAR_OBSERVATION_APPLY = "a45d2a9d8f0da57852f76da1a5292576babb174d084877374a8104abf870e739"
+ONLINE_RACEWAR_OBSERVATION_VERIFY = "dc87312ea96a0730515e192e9f0ba29e38f31b38887e25446dc832e48d039b42"
+ONLINE_RACEWAR_OBSERVATION_TABLES = ("session_audit_outcome",)
 ONLINE_RACEWAR_ANALYTICS_TABLES = ("combat_outcome_participant", "zone_touch_outcome",
                                    "zone_touch_outcome_participant", "session_audit_outcome",
                                    "epic_ledger")
@@ -438,7 +442,8 @@ class MysqlExecutor:
                  online_item_fields: bool = False,
                  online_zone_story_parts: bool = False,
                  online_save_intent: bool = False,
-                 online_racewar_analytics: bool = False):
+                 online_racewar_analytics: bool = False,
+                 online_racewar_observation: bool = False):
         environment = os.environ.get("ENVIRONMENT", "").casefold()
         host = os.environ.get("DB_HOST", "")
         database = os.environ.get("DB_NAME", "")
@@ -452,6 +457,7 @@ class MysqlExecutor:
         self.online_chest_frag = online_chest_frag
         self.online_item_fields = online_item_fields
         self.online_racewar_analytics = online_racewar_analytics
+        self.online_racewar_observation = online_racewar_observation
         self.lock_process = None
         self.lock_errors = None
         self.lock_connection_id = 0
@@ -486,7 +492,8 @@ class MysqlExecutor:
                 online_artifact_rejections, online_divine_boon, online_outbox_expectations,
                 online_divine_trade, online_pwipe_roster, online_world_quest,
                 online_chest_frag, online_quest_reward_count, online_item_fields,
-                online_zone_story_parts, online_save_intent, online_racewar_analytics)) > 1:
+                online_zone_story_parts, online_save_intent, online_racewar_analytics,
+                online_racewar_observation)) > 1:
             raise MigrationContractError("select only one reviewed online migration")
         for enabled, count, pair in (
                 (online_player_updates, 43, ONLINE_PLAYER_UPDATES),
@@ -507,8 +514,12 @@ class MysqlExecutor:
         if (online_level_cap_sides or online_combat_outcome_allies or online_nexus_phase1 or
                 online_artifact_rejections or online_outbox_expectations or online_pwipe_roster or
                 online_world_quest or online_quest_reward_count or online_zone_story_parts or
-                online_save_intent or online_racewar_analytics):
-            if online_racewar_analytics:
+                online_save_intent or online_racewar_analytics or online_racewar_observation):
+            if online_racewar_observation:
+                reviewed = (ONLINE_RACEWAR_OBSERVATION_ID, ONLINE_RACEWAR_OBSERVATION_APPLY,
+                            ONLINE_RACEWAR_OBSERVATION_VERIFY)
+                count, self.online_table = 65, ONLINE_RACEWAR_OBSERVATION_TABLES[0]
+            elif online_racewar_analytics:
                 reviewed = (ONLINE_RACEWAR_ANALYTICS_ID, ONLINE_RACEWAR_ANALYTICS_APPLY,
                             ONLINE_RACEWAR_ANALYTICS_VERIFY)
                 count, self.online_table = 64, ONLINE_RACEWAR_ANALYTICS_TABLES[0]
@@ -760,6 +771,8 @@ class MysqlExecutor:
                           else ("level_cap",))
             if self.online_racewar_analytics:
                 tables = ONLINE_RACEWAR_ANALYTICS_TABLES
+            if self.online_racewar_observation:
+                tables = ONLINE_RACEWAR_OBSERVATION_TABLES
             if self.online_item_fields:
                 suffix = "item_affects" if migration.sequence == 60 else "items"
                 tables = tuple(f"{prefix}_{suffix}" for prefix in
@@ -774,9 +787,10 @@ class MysqlExecutor:
             if checksum(payload) != reviewed.apply_checksum:
                 raise MigrationContractError("online migration apply checksum changed")
             algorithm = b"INSTANT"
-            if self.online_racewar_analytics:
-                # Existing writers name their columns and leave each NOT NULL
-                # DEFAULT 0 tail column at its default; the new tables are new.
+            if self.online_racewar_analytics or self.online_racewar_observation:
+                # Existing writers name their columns and leave each added tail
+                # column at its default (0063: NOT NULL DEFAULT 0, 0064: NULL);
+                # the new tables are new.
                 for table in tables:
                     payload, found = re.subn(rb"'ALTER TABLE (" + table.encode() + rb"\s)",
                                              rb"'ALTER ONLINE TABLE \1", payload)
@@ -964,6 +978,9 @@ def main() -> int:
     online.add_argument("--online-racewar-analytics", action="store_true",
                         help="apply only reviewed 0063 on MariaDB 11.8 using online INSTANT DDL; "
                              "requires production confirmation and backup")
+    online.add_argument("--online-racewar-observation", action="store_true",
+                        help="apply only reviewed 0064 on MariaDB 11.8 using online INSTANT DDL; "
+                             "requires production confirmation and backup")
     parser.add_argument("command", choices=("inspect", "adopt", "run"))
     parser.add_argument("--kind", choices=("fresh_bootstrap", "verified_legacy_adoption"))
     arguments = parser.parse_args()
@@ -977,7 +994,7 @@ def main() -> int:
                 arguments.online_world_quest or arguments.online_chest_frag or
                 arguments.online_quest_reward_count or arguments.online_item_fields or
                 arguments.online_zone_story_parts or arguments.online_save_intent or
-                arguments.online_racewar_analytics) and \
+                arguments.online_racewar_analytics or arguments.online_racewar_observation) and \
                 arguments.command != "run":
             raise MigrationContractError("online migration option requires run")
         if arguments.command == "inspect":
@@ -1003,7 +1020,8 @@ def main() -> int:
                                  arguments.online_world_quest, arguments.online_chest_frag,
                                  arguments.online_quest_reward_count, arguments.online_item_fields,
                                  arguments.online_zone_story_parts, arguments.online_save_intent,
-                                 arguments.online_racewar_analytics)
+                                 arguments.online_racewar_analytics,
+                                 arguments.online_racewar_observation)
         if arguments.command == "adopt":
             if arguments.kind is None:
                 raise MigrationContractError("adopt requires --kind")

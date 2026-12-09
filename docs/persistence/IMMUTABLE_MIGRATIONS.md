@@ -10,9 +10,16 @@ same name is a different incarnation, and older audits stay NULL (identity unkno
 creates `xp_batch_receipt`, whose row commits with each XP batch so a retried batch is
 refused rather than counted twice, and `racewar_collector_run`, the collection segments
 the scorer reads to decide whether XP and cargo facts are complete for a window. All
-additions are guarded and re-run safely; existing rows are not rewritten. Apply it with
-the normal runner while the game is stopped, before starting the new server; no online
-mode is provided for it.
+additions are guarded and re-run safely; existing rows are not rewritten.
+
+`run --online-racewar-observation` accepts only the sealed 65-step manifest ending at
+this migration, with every earlier step applied, on MariaDB 11.8 with
+`session_audit_outcome` in InnoDB. The running server names its columns, so its login
+audits leave `account_created_at` NULL (identity unknown) until the new server starts,
+and it never touches the two new tables. The runner strengthens the sealed ALTER to
+`ALTER ONLINE TABLE`, requires INSTANT DDL, and bounds metadata and row-lock waits to
+one second, with the same production safeguards as the 0063 option below. Apply it
+during the restart countdown, just before installing the new server.
 
 ## Racewar analytics facts (0063)
 
