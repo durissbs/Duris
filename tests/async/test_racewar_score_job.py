@@ -239,7 +239,11 @@ def stone_report_journey(now):
         assert report["paired_committed_good"] == 150 and report["paired_committed_evil"] == 400, report
         aggregate = actual_epics(row[1:] for row in rows if row[0] == "epic")
         assert aggregate["committed_earned_excluding_bottles"] == {"good": 150, "evil": 490}, aggregate
-        mysql(f"UPDATE epic_ledger SET delta=71 WHERE operation_id={child}")
+        # Inside one snapshot, a commit from another session stays invisible.
+        with job.consistent_snapshot():
+            before = read_snapshot(start, start + H)
+            mysql(f"UPDATE epic_ledger SET delta=71 WHERE operation_id={child}")
+            assert read_snapshot(start, start + H) == before
         rows = read_snapshot(start, start + H)
         report = zone_summary(row[1:] for row in rows if row[0] == "zone")
         assert report["unmatched_awards"] == 1 and report["observed_nominal_evil_pct"] is None, report

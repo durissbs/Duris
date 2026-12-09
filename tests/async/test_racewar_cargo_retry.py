@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise real cargo audit queue admission and commit receipt handling."""
+"""Exercise real cargo audit queue admission, commit receipts and drain custody."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -57,37 +57,43 @@ static bool sql_queue_statements(std::vector<std::string> statements,
 }
 ''' + source[start:] + r'''
 int main() {
-    record_cargo_trade(42, 3, true, false, 1, 2, 5, 800, 100);
+    // Faction and level are fixed at the event; a delayed retry cannot rewrite them.
+    record_cargo_trade(42, 1, 30, 3600, 3, true, false, 1, 2, 5, 800, 100);
     assert(cargo_audit_queue.size() == 1);
     flush_racewar_cargo(false);
     assert(attempts == 1 && accepted.empty());
     flush_racewar_cargo(false);
     assert(attempts == 1);
+    // A rejected drain keeps the row and reports that custody is not proven.
+    assert(!flush_racewar_cargo(true) && cargo_audit_queue.size() == 1);
+    assert(logs.back().find("unconfirmed_at_drain") != std::string::npos);
     clock_now = 3660;
     admit = true;
     flush_racewar_cargo(false);
     assert(accepted.size() == 1 && cargo_audit_queue.size() == 1);
-    assert(accepted[0].find("FROM_UNIXTIME(3600),42") != std::string::npos);
+    assert(accepted[0].find("VALUES(FROM_UNIXTIME(3600),42,1,30,3,2,1,1,2,5,800,100)") !=
+           std::string::npos);
     flush_racewar_cargo(false);
-    assert(attempts == 2);
+    assert(attempts == 3);
     receipts[0]->error_code = 2013;
     receipts[0]->finished.store(true);
     flush_racewar_cargo(false);
-    assert(cargo_audit_queue.empty() && attempts == 2);
+    assert(cargo_audit_queue.empty() && attempts == 3);
     assert(logs.back().find("write_unconfirmed") != std::string::npos);
-    record_cargo_trade(42, 3, true, false, 1, 2, 5, 800, 100);
-    flush_racewar_cargo(true);
+    // Admitted but not yet committed is still not custody.
+    record_cargo_trade(42, 2, 12, 3660, 3, true, false, 1, 2, 5, 800, 100);
+    assert(!flush_racewar_cargo(true));
     receipts[1]->ok = true;
     receipts[1]->finished.store(true);
-    flush_racewar_cargo(false);
+    assert(flush_racewar_cargo(true));
     assert(cargo_audit_queue.empty() && accepted.size() == 2);
     for (size_t i = 0; i < 65; ++i)
-        record_cargo_trade(42, 3, true, false, 1, 2, 1, 1, 1);
+        record_cargo_trade(42, 1, 30, 3660, 3, true, false, 1, 2, 1, 1, 1);
     flush_racewar_cargo(false);
     assert(accepted.size() == 66);
     flush_racewar_cargo(false);
     assert(accepted.size() == 67);
-    puts("cargo admission retention and uncertain completion passed");
+    puts("cargo admission retention, captured actor facts, uncertain completion and drain custody passed");
 }
 '''
 with tempfile.TemporaryDirectory() as directory:

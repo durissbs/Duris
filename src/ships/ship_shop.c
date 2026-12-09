@@ -1001,8 +1001,8 @@ int sell_cargo_slot(P_char ch, P_ship ship, int slot, int rroom, int already_pai
 	const int64_t cost_basis = ship->slot[slot].val1;
 	if (!divine_trade_runtime_loss(ship, slot, crates))
 		return 0;
-	record_cargo_trade(GET_PID(ch), ship->db_id, true, false, type, rroom, crates, proceeds,
-			   cost_basis);
+	record_cargo_trade(GET_PID(ch), GET_RACEWAR(ch), GET_LEVEL(ch), time(nullptr), ship->db_id,
+			   true, false, type, rroom, crates, proceeds, cost_basis);
 	ship->slot[slot].clear();
 
 	if (IS_WARSHIP(ship))
@@ -1193,8 +1193,8 @@ int sell_contra_slot(P_char ch, P_ship ship, int slot, int rroom, int already_pa
 	const int64_t cost_basis = ship->slot[slot].val1;
 	if (!divine_trade_runtime_loss(ship, slot, crates))
 		return 0;
-	record_cargo_trade(GET_PID(ch), ship->db_id, true, true, type, rroom, crates, proceeds,
-			   cost_basis);
+	record_cargo_trade(GET_PID(ch), GET_RACEWAR(ch), GET_LEVEL(ch), time(nullptr), ship->db_id,
+			   true, true, type, rroom, crates, proceeds, cost_basis);
 	ship->slot[slot].clear();
 
 	if (IS_WARSHIP(ship))
@@ -2167,8 +2167,9 @@ static void ship_crate_purchase_committed(P_char ch, bool committed,
 		slot.val1 = purchase.cost;
 	}
 	const bool cargo = purchase.type == SLOT_CARGO;
-	record_cargo_trade(GET_PID(ch), ship->db_id, false, !cargo, purchase.port, purchase.port,
-			   purchase.quantity, purchase.cost, 0);
+	record_cargo_trade(GET_PID(ch), GET_RACEWAR(ch), GET_LEVEL(ch), time(nullptr), ship->db_id,
+			   false, !cargo, purchase.port, purchase.port, purchase.quantity,
+			   purchase.cost, 0);
 	const char *commodity = cargo ? cargo_type_name(purchase.port) :
 					contra_type_name(purchase.port);
 	sprintf(buf, "%s: %s bought &+W%d&n %s&n at %s&n [%d] for %s",

@@ -74,6 +74,8 @@ struct affected_type {int modifier=0;} achievement;
 char buf[4096];
 #define GET_NAME(ch) "Trader"
 #define GET_PID(ch) 42
+#define GET_RACEWAR(ch) 1
+#define GET_LEVEL(ch) 30
 #define IS_WARSHIP(ship) false
 #define ADD_MONEY(ch,amount) ((ch)->money+=(amount))
 bool has_eq_diplomat(P_ship) {return false;}
@@ -111,8 +113,8 @@ bool divine_trade_runtime_loss(P_ship ship,int slot,int quantity) {
 }
 struct recorded_sale {bool sale,contraband; int crates; int64_t amount,cost_basis;};
 std::vector<recorded_sale> recorded;
-void record_cargo_trade(int pid,int ship_id,bool sale,bool contraband,int,int,int crates,int64_t amount,int64_t cost_basis)
-{assert(pid==42 && ship_id==3); recorded.push_back({sale,contraband,crates,amount,cost_basis});}
+void record_cargo_trade(int pid,int racewar,int level,time_t,int ship_id,bool sale,bool contraband,int,int,int crates,int64_t amount,int64_t cost_basis)
+{assert(pid==42 && racewar==1 && level==30 && ship_id==3); recorded.push_back({sale,contraband,crates,amount,cost_basis});}
 // REAL_FUNCTIONS
 int main() {
  MYSQL db;

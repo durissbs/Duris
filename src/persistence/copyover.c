@@ -1463,7 +1463,6 @@ bool copyover_save(int mother_desc, int mother_desc_ssl, int ws_desc)
 
 	// Prove each persistence prerequisite while the live process owns the sockets.
 	flush_racewar_xp(true);
-	flush_racewar_cargo(true);
 	flush_pending_ship_saves();
 	if (!drain_pending_ship_saves())
 	{
@@ -1512,6 +1511,8 @@ bool copyover_save(int mother_desc, int mother_desc_ssl, int ws_desc)
 		notify_copyover_failure("\r\n*** Copyover FAILED - server remains live. ***\r\n");
 		return false;
 	}
+	// Divine completions published by the drains above can add cargo facts.
+	flush_racewar_cargo(true);
 
 	// Require every connected player's terminal revision before publication.
 	for (d = descriptor_list; d; d = d_next)
@@ -1582,6 +1583,15 @@ bool copyover_save(int mother_desc, int mother_desc_ssl, int ws_desc)
 		player_save_pipeline_resume();
 		logit(LOG_STATUS, "copyover: uncommitted ship receipt; aborting copyover");
 		notify_copyover_failure("Copyover cancelled: a ship save needs retry.");
+		return false;
+	}
+	// Settled trades must not exec away with their audit rows still in memory.
+	if (!flush_racewar_cargo(true))
+	{
+		critical_command_coordinator_resume();
+		player_save_pipeline_resume();
+		logit(LOG_STATUS, "copyover: uncommitted cargo audit; aborting copyover");
+		notify_copyover_failure("\r\n*** Copyover FAILED - server remains live. ***\r\n");
 		return false;
 	}
 	/* Terminal player saves can dirty a locker after the initial locker drain,

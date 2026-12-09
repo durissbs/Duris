@@ -1297,6 +1297,9 @@ int run_the_game(int port, int sslport)
 		while (const size_t count =
 			       critical_command_coordinator_pulse(shutdown_completions, 64))
 			critical_gameplay_handle_completions(shutdown_completions, count);
+		// Shutdown cannot wait for cargo facts published this late; the
+		// drain logs every uncommitted row as an explicit gap.
+		flush_racewar_cargo(true);
 		locker_recovery_begin();
 		locker_recovery_finish(shutdown_writer_deadline_usec);
 		artifact_guild_transaction_report_unsaved();

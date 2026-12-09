@@ -1319,7 +1319,7 @@ constexpr size_t CARGO_AUDIT_BATCH = 64;
 time_t cargo_audit_retry_at = 0;
 } // namespace
 
-void flush_racewar_cargo(bool drain)
+bool flush_racewar_cargo(bool drain)
 {
 	const time_t now = time(nullptr);
 	size_t submitted = 0;
@@ -1374,44 +1374,39 @@ void flush_racewar_cargo(bool drain)
 			break;
 		}
 	}
-	if (drain)
-		for (const auto &entry : cargo_audit_queue)
-			if (!entry.receipt)
-			{
-				logit(LOG_SHIP, "racewar_cargo: outcome=unadmitted_at_drain");
-				break;
-			}
+	if (drain && !cargo_audit_queue.empty())
+		logit(LOG_SHIP, "racewar_cargo: outcome=unconfirmed_at_drain count=%zu",
+		      cargo_audit_queue.size());
+	return cargo_audit_queue.empty();
 }
 
-void record_cargo_trade(int pid, int ship_id, bool sale, bool contraband, int commodity, int port,
-			int crates, int64_t amount, int64_t cost_basis)
+void record_cargo_trade(int pid, int racewar, int level, time_t occurred_at, int ship_id, bool sale,
+			bool contraband, int commodity, int port, int crates, int64_t amount,
+			int64_t cost_basis)
 {
 	if (pid <= 0 || commodity < 0 || commodity >= NUM_PORTS || port < 0 || port >= NUM_PORTS ||
 	    crates <= 0)
 		return;
-	const time_t now = time(nullptr);
-	const auto stamp = static_cast<long long>(now);
+	const auto stamp = static_cast<long long>(occurred_at);
 	if (cargo_audit_queue.size() >= CARGO_AUDIT_LIMIT)
 	{
 		logit(LOG_SHIP, "racewar_cargo: outcome=capacity_gap occurred_at=%lld", stamp);
 		return;
 	}
-	// Preserve the observation time across admission retries. Faction and level
-	// still come from the saved row; immutable actor capture is later work.
+	// Every fact is fixed now, so retries cannot pick up a later faction or level.
 	constexpr char query[] =
 		"INSERT INTO cargo_trade(occurred_at,pid,racewar,level,ship_id,action,goods,commodity,"
-		"port,crates,amount_copper,cost_basis_copper) SELECT FROM_UNIXTIME(%lld),%d,"
-		"COALESCE(MAX(racewar),0),COALESCE(MAX(level),0),%d,%d,%d,%d,%d,%d,%lld,%lld "
-		"FROM player_data WHERE pid=%d";
+		"port,crates,amount_copper,cost_basis_copper) "
+		"VALUES(FROM_UNIXTIME(%lld),%d,%d,%d,%d,%d,%d,%d,%d,%d,%lld,%lld)";
 	const int action = sale ? 2 : 1;
 	const int goods = contraband ? 2 : 1;
 	const auto proceeds = static_cast<long long>(amount);
 	const auto basis = static_cast<long long>(cost_basis);
 	try
 	{
-		auto sql = sql_format(query, stamp, pid, ship_id, action, goods, commodity, port,
-				      crates, proceeds, basis, pid);
-		cargo_audit_queue.push_back({ std::move(sql), now, {} });
+		auto sql = sql_format(query, stamp, pid, racewar, level, ship_id, action, goods,
+				      commodity, port, crates, proceeds, basis);
+		cargo_audit_queue.push_back({ std::move(sql), occurred_at, {} });
 	}
 	catch (const std::bad_alloc &)
 	{

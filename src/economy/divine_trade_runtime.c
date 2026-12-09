@@ -76,6 +76,7 @@ struct trade_operation
 	std::string audit;
 	std::string receipt;
 	std::vector<int64_t> sale_proceeds;
+	int actor_racewar = 0, actor_level = 0; // captured at admission for the legacy audit
 	critical_command command;
 	bool needs_reconcile = false, verified = false;
 	std::shared_ptr<trade_recovery> recovery;
@@ -292,6 +293,8 @@ try
 	next->id = operation;
 	next->ship = ship->runtime_ref;
 	next->after = std::move(payload);
+	next->actor_racewar = GET_RACEWAR(ch);
+	next->actor_level = GET_LEVEL(ch);
 	const auto &prepared = next->after;
 	const auto &market = prepared.market_after.front();
 	const bool cargo = market.goods == divine_trade_goods::cargo;
@@ -490,11 +493,13 @@ static void record_divine_cargo_trade(const trade_operation &trade)
 			const int loaded =
 				after.values[0] -
 				(before.slot_type == after.slot_type ? before.values[0] : 0);
-			record_cargo_trade(p.pid, p.ship_id, false, contraband, after.item_index,
-					   port, loaded, -p.payment, 0);
+			record_cargo_trade(p.pid, trade.actor_racewar, trade.actor_level,
+					   p.admitted_at, p.ship_id, false, contraband,
+					   after.item_index, port, loaded, -p.payment, 0);
 			continue;
 		}
-		record_cargo_trade(p.pid, p.ship_id, true, contraband, before.item_index, port,
+		record_cargo_trade(p.pid, trade.actor_racewar, trade.actor_level, p.admitted_at,
+				   p.ship_id, true, contraband, before.item_index, port,
 				   std::max(0, before.values[0]), trade.sale_proceeds[index],
 				   before.values[1]);
 	}
@@ -944,6 +949,13 @@ try
 	payload.wallet_revision = ch->only.pc->wallet_revision;
 	payload.admitted_at = now;
 	double ordinary = 0, extra = 0;
+	// Per-slot receipts and the final payment share this rule, so the audit
+	// amounts always sum to the payment (a zero sale earns no Nexus minimum).
+	const auto ordinary_net = [&] {
+		return ordinary > 0 ?
+			       check_nexus_bonus_precise(ch, ordinary, NEXUS_BONUS_CARGO, false) :
+			       0;
+	};
 	std::string receipt;
 	int64_t receipt_total = 0;
 	std::vector<int64_t> sale_proceeds;
@@ -995,10 +1007,7 @@ try
 				     seadog_sale_multiplier() :
 				     1.0);
 		extra += static_cast<double>(consumed.qualifying_quantity) * unit * .25 * penalty;
-		double net = 0;
-		if (ordinary > 0)
-			net = check_nexus_bonus_precise(ch, ordinary, NEXUS_BONUS_CARGO, false);
-		const double cumulative = std::floor(net + extra);
+		const double cumulative = std::floor(ordinary_net() + extra);
 		if (!std::isfinite(cumulative) || cumulative < 0 || cumulative > INT32_MAX)
 			return true;
 		const int64_t proceeds = static_cast<int64_t>(cumulative) - receipt_total;
@@ -1030,9 +1039,7 @@ try
 						{ -1, -1, -1, -1, -1 } });
 		cargo_count += live.val0;
 	}
-	const double normal =
-		ordinary > 0 ? check_nexus_bonus_precise(ch, ordinary, NEXUS_BONUS_CARGO, false) :
-			       0;
+	const double normal = ordinary_net();
 	const double credit = std::floor(normal + extra);
 	if (!std::isfinite(credit) || credit < 0 || credit > INT32_MAX)
 	{

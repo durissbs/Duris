@@ -43,6 +43,7 @@ racewar_score; see docs/operations/ADAPTIVE_RACEWAR_ANALYTICS.md.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import subprocess
@@ -71,8 +72,7 @@ EARNED_EPICS = "1,2,3,4,5,6,7,8,10,11,22,23"
 MAJOR_ARTIFACT, ON_PLAYER = 1, 3  # artifacts.type, artifacts.locType
 
 
-def run_sql(sql: str) -> list[list[str]]:
-    """Run statements through the mysql client; return the last result's rows."""
+def mysql_command(*arguments: str) -> tuple[list[str], dict[str, str]]:
     missing = [ENV + name for name in ("DATABASE", "USER", "PASSWORD") if not os.environ.get(ENV + name)]
     if missing:
         raise SystemExit("missing environment: " + ", ".join(missing))
@@ -81,11 +81,46 @@ def run_sql(sql: str) -> list[list[str]]:
         "--host=" + os.environ.get(ENV + "HOST", "localhost"),
         "--port=" + os.environ.get(ENV + "PORT", "3306"),
         "--user=" + os.environ[ENV + "USER"],
-        os.environ[ENV + "DATABASE"],
-        "-e", "SET time_zone='+00:00'; " + sql,
+        os.environ[ENV + "DATABASE"], *arguments,
     ]
-    result = subprocess.run(command, env=dict(os.environ, MYSQL_PWD=os.environ[ENV + "PASSWORD"]),
-                            capture_output=True, text=True, check=False)
+    return command, dict(os.environ, MYSQL_PWD=os.environ[ENV + "PASSWORD"])
+
+
+_snapshot = None  # the open client session while consistent_snapshot() is active
+
+
+@contextlib.contextmanager
+def consistent_snapshot():
+    """Answer every run_sql() inside this block from one read-only InnoDB snapshot."""
+    global _snapshot
+    command, env = mysql_command("--unbuffered")
+    client = subprocess.Popen(command, env=env, text=True, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    _snapshot = client
+    try:
+        run_sql("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ; "
+                "START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
+        yield
+    finally:
+        _snapshot = None
+        client.stdin.close()
+        client.wait()
+
+
+def run_sql(sql: str) -> list[list[str]]:
+    """Run statements through the mysql client; return the last result's rows."""
+    if _snapshot is not None:
+        marker = "racewar_end_of_result"
+        _snapshot.stdin.write(f"SET time_zone='+00:00'; {sql};\nSELECT '{marker}';\n")
+        _snapshot.stdin.flush()
+        rows = []
+        for line in _snapshot.stdout:
+            if line.rstrip("\n") == marker:
+                return rows
+            rows.append(line.rstrip("\n").split("\t"))
+        raise SystemExit("query failed: " + _snapshot.stderr.read().strip())
+    command, env = mysql_command("-e", "SET time_zone='+00:00'; " + sql)
+    result = subprocess.run(command, env=env, capture_output=True, text=True, check=False)
     if result.returncode != 0:
         raise SystemExit("query failed: " + result.stderr.strip())
     return [line.split("\t") for line in result.stdout.splitlines()]

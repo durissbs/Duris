@@ -185,31 +185,32 @@ def main():
     parser.add_argument("--telemetry-environment", type=int)
     parser.add_argument("--telemetry-season", type=int)
     args = parser.parse_args()
-    current, begun = season(), observation_start()
-    start, end = args.start, args.end
-    # Retention permits up to 30 observed days; policy only accepts seven.
-    if (current is None or begun is None or start % HOUR or end % HOUR
-            or not max(current[1], begun) <= start < end <= int(time.time()) - LAG
-            or end - start > 30 * DAY):
-        parser.error("select a settled whole-hour observation window in the active season (max 30 days)")
-    scope = (args.telemetry_environment, args.telemetry_season)
-    if scope != (None, None) and any(value is None or value <= 0 for value in scope):
-        parser.error("supply both positive telemetry scope IDs or neither")
-    # Score uses at most the latest seven days, retention uses the requested history.
-    score_start = max(start, end - WINDOW)
-    stone_rows = read_snapshot(score_start, end)
-    stones = zone_summary(row[1:] for row in stone_rows if row[0] == "zone")
-    activity = account_evidence(account_hour_rows(start, end), start, end)
-    score_activity = activity if start == score_start else account_evidence(
-        account_hour_rows(score_start, end), score_start, end)
-    checks = coverage_checks(score_start, end, None if scope == (None, None) else scope)
-    diagnostics = {}
-    for name, measure in (("cargo", cargo), ("land_pvp", land_pvp), ("naval_pvp", naval_pvp)):
-        domain = measure(score_start, end, False)
-        diagnostics[name] = {"good": str(domain.good), "evil": str(domain.evil),
-                             "samples": domain.samples, "source_health": "unknown"}
-    if season() != current:
-        parser.error("season changed during report")
+    # Season, scope and every evidence query come from one consistent snapshot,
+    # so a commit landing mid-report cannot reach some measures and not others.
+    with consistent_snapshot():
+        current, begun = season(), observation_start()
+        start, end = args.start, args.end
+        # Retention permits up to 30 observed days; policy only accepts seven.
+        if (current is None or begun is None or start % HOUR or end % HOUR
+                or not max(current[1], begun) <= start < end <= int(time.time()) - LAG
+                or end - start > 30 * DAY):
+            parser.error("select a settled whole-hour observation window in the active season (max 30 days)")
+        scope = (args.telemetry_environment, args.telemetry_season)
+        if scope != (None, None) and any(value is None or value <= 0 for value in scope):
+            parser.error("supply both positive telemetry scope IDs or neither")
+        # Score uses at most the latest seven days, retention uses the requested history.
+        score_start = max(start, end - WINDOW)
+        stone_rows = read_snapshot(score_start, end)
+        stones = zone_summary(row[1:] for row in stone_rows if row[0] == "zone")
+        activity = account_evidence(account_hour_rows(start, end), start, end)
+        score_activity = activity if start == score_start else account_evidence(
+            account_hour_rows(score_start, end), score_start, end)
+        checks = coverage_checks(score_start, end, None if scope == (None, None) else scope)
+        diagnostics = {}
+        for name, measure in (("cargo", cargo), ("land_pvp", land_pvp), ("naval_pvp", naval_pvp)):
+            domain = measure(score_start, end, False)
+            diagnostics[name] = {"good": str(domain.good), "evil": str(domain.evil),
+                                 "samples": domain.samples, "source_health": "unknown"}
     result = shadow_score(stones, score_activity, full_window=end - score_start == WINDOW,
                           verified=False)
     del result["score"]
@@ -224,7 +225,7 @@ def main():
                       "retention_and_activity": activity, "coverage_checks": checks,
                       "candidate": result, "combat_and_economy": diagnostics,
                       "observation_only": True,
-                      "snapshot": "separate queries; not a single consistent snapshot",
+                      "snapshot": "one REPEATABLE READ consistent snapshot",
                       "assistance_enabled": False}, sort_keys=True, indent=2))
 
 

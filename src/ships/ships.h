@@ -715,11 +715,15 @@ int read_ships();
 unsigned long long ship_save_signature(const P_ship ship);
 void queue_ship_save(P_ship ship, const char *reason);
 void flush_pending_ship_saves(void);
-// Racewar analytics: queue one row for a completed cargo or contraband trade. Best
-// effort and observation only; the trade itself is already settled.
-void record_cargo_trade(int pid, int ship_id, bool sale, bool contraband, int commodity, int port,
-			int crates, int64_t amount, int64_t cost_basis);
-void flush_racewar_cargo(bool drain);
+// Racewar analytics: queue one row for a completed cargo or contraband trade. The
+// actor's faction and level are captured with the event (0 = unknown). Observation
+// only; the trade itself is already settled.
+void record_cargo_trade(int pid, int racewar, int level, time_t occurred_at, int ship_id, bool sale,
+			bool contraband, int commodity, int port, int crates, int64_t amount,
+			int64_t cost_basis);
+// Submits queued rows. With drain, submits all of them and returns true only
+// when every queued row has a confirmed outcome (nothing is left in memory).
+bool flush_racewar_cargo(bool drain);
 bool drain_pending_ship_saves(void);
 
 struct ShipData *new_ship(int m_class, bool npc = false);

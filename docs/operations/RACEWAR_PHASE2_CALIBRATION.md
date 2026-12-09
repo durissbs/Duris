@@ -25,8 +25,8 @@ a partial deployment hour cannot be reconstructed exactly from hourly XP.
 The exporter recomputes the facts with the current source policy, not the
 rounded historical score row. It does not update the database. Replays of
 different seasons or policy revisions must be run separately. Preserve the
-export file: the individual fact queries are not a single database snapshot
-and late facts can change a future replay.
+export file: the exporter's individual fact queries are not a single database
+snapshot (the readiness report's are) and late facts can change a future replay.
 
 Every exported domain starts with source_health=unknown. A staff reviewer
 may set source_health=verified and supply nonempty health_evidence only after
@@ -211,3 +211,14 @@ or bypassed. Keep unfinished implementation on this branch. No production
 migration, reboot or assistance activation is authorized by this draft.
 
 Revision 3 of the hourly observer now preserves raw measures but withholds available scores and target tiers until collector coverage is independently established. Existing historic rows are not rewritten. The normalized candidate uses shadow policy 4. Automatic source qualification remains a release blocker.
+
+Ordinary and legacy (v3) Divine cargo rows now carry the actor's faction,
+level and event time captured when the trade happens, so a delayed retry
+cannot attribute it to a later faction, level or deleted player (0 means
+unknown). Copyover drains the cargo queue after the critical command and
+outbox drains and is cancelled, with the server left running, while any
+queued row lacks a confirmed outcome. Shutdown cannot wait: rows published
+after its final writer drain are logged as `unconfirmed_at_drain` gaps. The
+readiness report reads season, scope and every evidence query from one
+REPEATABLE READ snapshot. A process crash still loses queued cargo and XP
+rows; durable batch identity remains a gate above.
