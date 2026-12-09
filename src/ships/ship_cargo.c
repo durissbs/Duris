@@ -1421,7 +1421,7 @@ void record_cargo_trade(int pid, int racewar, int level, time_t occurred_at, int
 
 time_t racewar_cargo_oldest_pending(void)
 {
-	time_t oldest = 0;
+	time_t oldest = divine_trade_runtime_pending_since();
 	for (const auto &entry : cargo_audit_queue)
 		if (!oldest || entry.occurred_at < oldest)
 			oldest = entry.occurred_at;

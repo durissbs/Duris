@@ -37,6 +37,8 @@ static std::vector<std::string> logs;
 static bool sql_async_booting() { return booting; }
 static unsigned gaps = 0;
 static std::string racewar_collector_segment_sql() { return "SEGMENT"; }
+static time_t divine_pending = 0;
+static time_t divine_trade_runtime_pending_since() { return divine_pending; }
 static void racewar_collector_gap(const char *) { ++gaps; }
 static void logit(const char *, const char *fmt, ...) {
     logs.emplace_back(fmt);
@@ -83,6 +85,9 @@ int main() {
     receipts[0]->finished.store(true);
     flush_racewar_cargo(false);
     assert(cargo_audit_queue.empty() && attempts == 3 && racewar_cargo_oldest_pending() == 0);
+    divine_pending = 3500; // a Divine trade's row arrives only with its completion
+    assert(racewar_cargo_oldest_pending() == 3500);
+    divine_pending = 0;
     assert(logs.back().find("write_unconfirmed") != std::string::npos && gaps == 1);
     // Admitted but not yet committed is still not custody.
     record_cargo_trade(42, 2, 12, 3660, 3, true, false, 1, 2, 5, 800, 100);

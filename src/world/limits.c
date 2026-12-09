@@ -1352,6 +1352,10 @@ constexpr size_t XP_TALLY_LIMIT = 16384;
 constexpr size_t XP_BATCH_LIMIT = 256;
 constexpr size_t XP_PENDING_BATCHES = 64;
 constexpr unsigned int XP_DUPLICATE_BATCH = 1062; // ER_DUP_ENTRY: already committed
+// Client errors where the server may have committed before the connection was lost.
+#define XP_CONNECTION_LOST(error)                                                    \
+	((error) == 2002 || (error) == 2003 || (error) == 2006 || (error) == 2013 || \
+	 (error) == 2055)
 time_t xp_retry_at = 0;
 time_t xp_partial_minute = -1;
 
@@ -1365,6 +1369,7 @@ bool segment_tainted = false; // a fact was lost: the next pulse ends this segme
 std::deque<std::pair<std::vector<std::string>, std::shared_ptr<sql_write_receipt>>>
 	segment_rotations;
 time_t heartbeat_minute = -1;
+time_t finished_at = 0; // when the last segment ended cleanly
 
 std::string random_hex_id()
 {
@@ -1406,7 +1411,8 @@ std::string segment_row_sql()
 }
 
 // End a tainted segment without advancing its confirmed time and open the next one in
-// the same transaction, so the database never shows neither open.
+// the same transaction, so the database never shows neither open. The ended segment
+// runs one second past the new one's start, so a fact lost in that second is a gap.
 void rotate_segment(time_t now)
 {
 	const collector_segment ended = current_segment();
@@ -1422,7 +1428,7 @@ void rotate_segment(time_t now)
 				"confirmed_through,ended_at) VALUES(UNHEX('%s'),"
 				"FROM_UNIXTIME(%lld),FROM_UNIXTIME(%lld),FROM_UNIXTIME(%lld)) "
 				"ON DUPLICATE KEY UPDATE ended_at=COALESCE(ended_at,VALUES(ended_at))",
-				ended.id.c_str(), start, start, static_cast<long long>(now)) },
+				ended.id.c_str(), start, start, static_cast<long long>(now) + 1) },
 		nullptr);
 }
 
@@ -1518,7 +1524,9 @@ void racewar_collector_pulse(void)
 			rotation = segment_rotations.erase(rotation);
 			continue;
 		}
-		if (!receipt || receipt->finished.load(std::memory_order_acquire))
+		// A new rotation goes now; a failed one is retried once a minute.
+		if (!receipt || (receipt->finished.load(std::memory_order_acquire) &&
+				 now / 60 != heartbeat_minute))
 		{
 			receipt = std::make_shared<sql_write_receipt>();
 			if (!sql_queue_statements(statements, receipt))
@@ -1555,8 +1563,9 @@ void racewar_collector_boot(void)
 // segment with everything confirmed. Written directly: the writer has already drained.
 void racewar_collector_finish(void)
 {
-	if (segment.id.empty() || segment_tainted || !segment_rotations.empty())
-		return; // a lost fact or an unrecorded rotation: boot ends the segment as a gap
+	if (segment.id.empty() || segment_tainted || !segment_rotations.empty() ||
+	    racewar_cargo_oldest_pending())
+		return; // a lost, unrecorded or pending fact: boot ends the segment as a gap
 	const auto stamp = static_cast<long long>(time(nullptr));
 	const std::string sql = sql_format(
 		"INSERT INTO racewar_collector_run(run_id,started_at,confirmed_through,ended_at) "
@@ -1569,7 +1578,22 @@ void racewar_collector_finish(void)
 		logit(LOG_FILE, "racewar_collector: outcome=finish_failed");
 		return;
 	}
-	segment = {}; // a cancelled copyover continues in a new segment
+	finished_at = time(nullptr);
+	segment = {};
+}
+
+// A copyover that fails after racewar_collector_finish keeps playing: record the next
+// segment from the finish time now, so nothing gained before its first write is uncovered.
+void racewar_collector_resume(void)
+{
+	if (!segment.id.empty() || !finished_at)
+		return;
+	segment.id = random_hex_id();
+	segment.started_at = finished_at;
+	finished_at = 0;
+	const std::string sql = segment_row_sql();
+	if (!DB || mysql_real_query(DB, sql.data(), sql.size()) != 0)
+		racewar_collector_gap("resume_unrecorded");
 }
 
 bool flush_racewar_xp(bool include_current_hour)
@@ -1584,9 +1608,19 @@ bool flush_racewar_xp(bool include_current_hour)
 				batch = xp_batches.erase(batch);
 				continue;
 			}
-			logit(LOG_FILE, "racewar_xp: outcome=retry error=%u",
-			      batch->receipt->error_code);
-			batch->receipt.reset(); // the same ID is retried; a commit is refused
+			const unsigned int error = batch->receipt->error_code;
+			if (!XP_CONNECTION_LOST(error))
+			{ // the transaction rolled back and retrying cannot help: a recorded gap
+				logit(LOG_FILE, "racewar_xp: outcome=write_failed error=%u", error);
+				racewar_collector_gap("xp_write");
+				batch = xp_batches.erase(batch);
+				continue;
+			}
+			// The commit may or may not have happened: retry the same ID, which a
+			// committed batch refuses.
+			logit(LOG_FILE, "racewar_xp: outcome=retry error=%u", error);
+			batch->receipt.reset();
+			xp_retry_at = now + 5;
 		}
 		++batch;
 	}

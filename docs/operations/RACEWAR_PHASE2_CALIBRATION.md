@@ -172,6 +172,11 @@ Migration 0064 implements the durability gate:
   it without advancing its confirmed time and opens the next one in the same
   transaction. A clean copyover or shutdown ends it with everything confirmed.
   Boot ends any segment a crashed process left open, at the new boot time.
+  A Divine trade awaiting completion holds `confirmed_through` at its
+  admission time and prevents a clean end. An XP batch whose write rolled back
+  is a recorded gap; one whose connection was lost is retried under its ID. A
+  copyover that fails after the clean end records the next segment at once.
+  The scorer reads source health before the facts it vouches for.
 - **Source health.** A window's XP and cargo coverage is `verified` only when
   every segment overlapping it confirmed all its facts through the window's end
   (or its own clean end), `gap` otherwise, and `unknown` before collection began.

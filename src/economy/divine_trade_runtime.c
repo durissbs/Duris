@@ -228,6 +228,11 @@ bool divine_trade_runtime_save_busy(const ShipData *ship)
 	return pending && pending->after.ship_id == id;
 }
 
+time_t divine_trade_runtime_pending_since(void)
+{
+	return pending ? pending->after.admitted_at : 0;
+}
+
 bool divine_trade_runtime_busy(const ShipData *ship)
 {
 	return (ship && !IS_NPC_SHIP(ship) && IS_SET(ship->flags, CUSTOMS_PENDING)) ||

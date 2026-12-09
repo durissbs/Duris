@@ -8,6 +8,9 @@ struct ShipData;
 bool divine_trade_runtime_boot(uint64_t boon_id);
 const divine_trade_book &divine_trade_runtime_book(uint64_t account, uint64_t boon_id);
 bool divine_trade_runtime_busy(const ShipData *ship = nullptr);
+// Admission time of the trade awaiting completion (0 if none): its cargo audit row
+// is recorded only when the completion is handled, dated to this time.
+time_t divine_trade_runtime_pending_since(void);
 // Persist deferred inspection intent while still fencing financial work/deletion.
 bool divine_trade_runtime_save_busy(const ShipData *ship);
 

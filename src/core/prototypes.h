@@ -1581,6 +1581,7 @@ void racewar_collector_boot(void);
 void racewar_collector_pulse(void);
 void racewar_collector_gap(const char *source);
 void racewar_collector_finish(void);
+void racewar_collector_resume(void);
 std::string racewar_collector_segment_sql(void);
 time_t racewar_cargo_oldest_pending(void);
 int gain_exp_world_quest(P_char, int, int);

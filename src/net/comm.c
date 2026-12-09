@@ -3073,6 +3073,7 @@ resume_game_loop:
 		// Copyover goes once the writer has drained; otherwise it is called off.
 		if (!copyover_save(s, S, WS))
 		{
+			racewar_collector_resume();
 			persistence_alert(AVATAR, "player_save", "copyover", "none", "none",
 					  "copyover_failed", "copyover_cancelled=1");
 			shutdownflag = 0;

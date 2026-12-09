@@ -86,6 +86,26 @@ class MeasureTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 job.export_window(1, H, H + job.LAG)
 
+    def test_health_is_read_before_the_facts(self):
+        # A fact committing between the two reads must not be vouched for unseen.
+        from racewar_scoring import Domain, State
+        calls = []
+        def health(start, end):
+            calls.append("health")
+            return {name: "verified" for name in job.DOMAINS}
+        def measure(start, end, full):
+            calls.append("fact")
+            return Domain(1, 1, 10, True)
+        with patch.object(job, "domain_health", side_effect=health), \
+                patch.object(job, "MEASURES", {name: measure for name in job.DOMAINS}), \
+                patch.object(job, "season", return_value=(5, 0)), \
+                patch.object(job, "observation_start", return_value=0):
+            job.score_hour(5, State(season=6, revision=job.POLICY_REVISION, hour=-1), 0, 0, {})
+            self.assertEqual(calls[0], "health")
+            calls.clear()
+            job.export_window(0, H, H + job.LAG)
+            self.assertEqual(calls[0], "health")
+
     def test_collector_health_states(self):
         for rows, expected in (([["0", "0"]], "unknown"), ([["7200", "0"]], "unknown"),
                                ([["3600", "0"]], "verified"), ([["3600", "1"]], "gap")):

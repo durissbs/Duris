@@ -361,9 +361,11 @@ def score_hour(epoch: int, state: State, hour_start: int, begun: int,
     end = hour_start + HOUR
     start = end - WINDOW
     full = start >= begun
+    # Health first: a segment confirms a time only after its facts have committed, so
+    # facts read afterwards include everything the health vouches for.
+    health = domain_health(start, end)
     domains = {name: measure(start, end, full) for name, measure in MEASURES.items()}
     # Duration alone cannot certify coverage: a domain counts only with verified sources.
-    health = domain_health(start, end)
     score = calculate({name: Domain(d.good, d.evil, d.samples,
                                     d.complete and health[name] == "verified")
                        for name, d in domains.items()})
@@ -427,8 +429,8 @@ def export_window(start: int, end: int, now: int) -> dict:
         raise ValueError("export bounds must be whole UTC hours (XP is hourly)")
     if not max(begun, season_start) <= start < end <= now - LAG or end - start > WINDOW:
         raise ValueError("window outside the active, settled observation period")
+    health = domain_health(start, end)  # before the facts, as in score_hour
     domains = {name: measure(start, end, True) for name, measure in MEASURES.items()}
-    health = domain_health(start, end)
     if season() != current:
         raise ValueError("season changed during export")
     return {

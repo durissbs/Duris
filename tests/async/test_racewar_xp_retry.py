@@ -119,6 +119,8 @@ int main() {
     finish(0, false, 2013);
     finish(1, true);
     clock_now += 2;
+    assert(!flush_racewar_xp(false) && accepted.size() == 2); // backing off
+    clock_now += 5;
     assert(!flush_racewar_xp(false) && accepted.size() == 3 && accepted[2] == batch);
     finish(2, false, 1062);
     assert(flush_racewar_xp(true) && xp_batches.empty() && accepted.size() == 3);
@@ -129,6 +131,29 @@ int main() {
     assert(!flush_racewar_xp(true) && accepted.size() == 4);
     finish(3, true);
     assert(flush_racewar_xp(true));
+    // An error that rolled back cannot succeed on retry: the batch is a recorded gap.
+    tally_racewar_xp(&p, 7, 7);
+    assert(!flush_racewar_xp(true) && accepted.size() == 5);
+    finish(4, false, 1114);
+    assert(flush_racewar_xp(false) && segment_tainted && accepted.size() == 5);
+    segment_tainted = false; // (rotation is exercised below)
+    // A lost connection may hide a commit: the same ID waits five seconds, then retries.
+    tally_racewar_xp(&p, 8, 8);
+    assert(!flush_racewar_xp(true) && accepted.size() == 6);
+    finish(5, false, 2013);
+    flush_racewar_xp(false);
+    assert(accepted.size() == 6);
+    clock_now += 5;
+    flush_racewar_xp(false);
+    assert(accepted.size() == 7 && accepted[6] == accepted[5]);
+    finish(6, true);
+    assert(flush_racewar_xp(true));
+
+    // A fact still pending (such as a Divine trade awaiting completion) blocks a clean end.
+    cargo_oldest = clock_now - 30;
+    racewar_collector_finish();
+    assert(direct.empty());
+    cargo_oldest = 0;
 
     // Copyover/shutdown after confirmation ends the segment with everything confirmed.
     clock_now = 7300;
@@ -136,6 +161,15 @@ int main() {
     assert(direct.size() == 1 && has(direct[0], first_segment.c_str()) &&
            has(direct[0], "FROM_UNIXTIME(7300),FROM_UNIXTIME(7300)) ON DUPLICATE"));
     assert(segment.id.empty());
+    // A copyover that fails after finishing records the next segment from the finish
+    // time at once; a lazily created segment would leave the time before it uncovered.
+    clock_now = 7310;
+    racewar_collector_resume();
+    assert(direct.size() == 2 && segment.started_at == 7300 &&
+           has(direct[1], "FROM_UNIXTIME(7300),FROM_UNIXTIME(7300)) ON DUPLICATE KEY UPDATE run_id"));
+    racewar_collector_resume();
+    assert(direct.size() == 2); // only once per finish
+    clock_now = 7300;
 
     // A lost fact taints the segment: the next pulse ends it without advancing its
     // confirmed time and opens the next one in the same transaction.
@@ -153,16 +187,16 @@ int main() {
     tally_racewar_xp(&p, 1, 1);
     assert(logs.size() == logged); // one log per tainted segment
     racewar_collector_finish();
-    assert(direct.size() == 1); // never a clean end over a lost fact
+    assert(direct.size() == 2); // never a clean end over a lost fact
     clock_now = 7400;
     const size_t before = accepted.size();
     racewar_collector_pulse();
     assert(!segment_tainted && segment.id != tainted && accepted.size() == before + 1);
     const auto &rotation = accepted.back();
     assert(rotation.size() == 2 && has(rotation[0], segment.id.c_str()) &&
-           has(rotation[1], tainted.c_str()) && has(rotation[1], "FROM_UNIXTIME(7400)) ON DUPLICATE KEY UPDATE ended_at=COALESCE"));
+           has(rotation[1], tainted.c_str()) && has(rotation[1], "FROM_UNIXTIME(7401)) ON DUPLICATE KEY UPDATE ended_at=COALESCE"));
     racewar_collector_finish();
-    assert(direct.size() == 1); // the rotation is not yet confirmed
+    assert(direct.size() == 2); // the rotation is not yet confirmed
     finish(receipts.size() - 1, false, 2013);
     racewar_collector_pulse();
     assert(accepted.back() == accepted[before]); // retried as one transaction
