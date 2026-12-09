@@ -58,6 +58,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from racewar_scoring import DOMAINS, Domain, State, advance, calculate, target  # noqa: E402
 
+# The optional Phase 3 scorer imports this module; share the live SQL snapshot
+# when this file was launched as a script rather than imported as a module.
+if __name__ == "__main__":
+    sys.modules["racewar_score_job"] = sys.modules[__name__]
+
 ENV = "RACEWAR_SCORE_DB_"
 POLICY_REVISION = 5
 HOUR = 3600
@@ -154,9 +159,10 @@ def run_sql(sql: str) -> list[list[str]]:
                 return rows
             rows.append(line.rstrip("\n").split("\t"))
         raise SystemExit("snapshot query failed or timed out")
-    command, env = mysql_command("-e", "SET time_zone='+00:00'; " + sql)
+    command, env = mysql_command()
     try:
         result = subprocess.run(command, env=env, capture_output=True, text=True, check=False,
+                                input="SET time_zone='+00:00'; " + sql + ";\n",
                                 timeout=QUERY_TIMEOUT)
     except subprocess.TimeoutExpired as error:
         raise SystemExit("query timed out") from error
@@ -401,7 +407,7 @@ def last_state(epoch: int) -> State | None:
 
 
 def score_hour(epoch: int, state: State, hour_start: int, begun: int,
-               held: dict[str, int]) -> tuple[State, str]:
+               held: dict[str, int], *, assistance=None) -> tuple[State, str]:
     end = hour_start + HOUR
     start = end - WINDOW
     full = start >= begun
@@ -423,6 +429,8 @@ def score_hour(epoch: int, state: State, hour_start: int, begun: int,
                         "valid": eligible and health[name] == "verified",
                         "source_health": health[name], "sample_eligible": eligible}
     detail["artifacts"] = {**held, "scored": False}
+    if assistance is not None:
+        detail["phase3"] = assistance
     good = "NULL" if score.good is None else f"{float(score.good):.6f}"
     row = (f"({epoch},FROM_UNIXTIME({hour_start}),{POLICY_REVISION},{score.coverage},{good},"
            f"{'NULL' if wanted is None else wanted},{state.tier},{state.candidate},{state.streak},"
@@ -499,6 +507,9 @@ def main() -> None:
     parser.add_argument("--now", type=int, default=None, help="UNIX time to score up to (tests)")
     parser.add_argument("--export-start", type=int, help="read-only replay start, UTC Unix seconds")
     parser.add_argument("--export-end", type=int, help="read-only replay end, UTC Unix seconds")
+    parser.add_argument("--phase3", action="store_true", help="publish Phase 3 recommendation alongside observation")
+    parser.add_argument("--phase3-bootstrap", action="store_true",
+                        help="one-time authorized initialization from verified history")
     arguments = parser.parse_args()
     now = arguments.now if arguments.now is not None else int(time.time())
     if arguments.export_start is not None or arguments.export_end is not None:
@@ -510,7 +521,14 @@ def main() -> None:
         except ValueError as error:
             parser.error(str(error))
         return
-    run(now)
+    phase3 = arguments.phase3 or os.environ.get("RACEWAR_SCORE_PHASE3") == "1"
+    if arguments.phase3_bootstrap and not phase3:
+        parser.error("--phase3-bootstrap requires Phase 3 publication")
+    if phase3:
+        from racewar_phase3_publish import publish
+        publish(now, bootstrap=arguments.phase3_bootstrap)
+    else:
+        run(now)
 
 
 if __name__ == "__main__":

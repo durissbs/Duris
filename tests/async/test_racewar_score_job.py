@@ -106,6 +106,17 @@ class MeasureTests(unittest.TestCase):
             job.export_window(0, H, H + job.LAG)
             self.assertEqual(calls[0], "health")
 
+    def test_snapshot_deadline_and_large_stderr(self):
+        # A real child blocks after filling stderr; the snapshot must abort and
+        # reap it rather than deadlock while waiting for the result marker.
+        program = "import sys,time; sys.stderr.write('x'*200000); sys.stderr.flush(); time.sleep(30)"
+        with patch.object(job, "mysql_command", return_value=([sys.executable, "-c", program], dict(os.environ))), \
+                patch.object(job, "SNAPSHOT_TIMEOUT", 0.2):
+            with self.assertRaises(SystemExit):
+                with job.consistent_snapshot():
+                    self.fail("hung client returned a result")
+        self.assertIsNone(job._snapshot)
+
     def test_collector_health_states(self):
         for rows, expected in (([["0", "0"]], "unknown"), ([["7200", "0"]], "unknown"),
                                ([["3600", "0"]], "verified"), ([["3600", "1"]], "gap")):

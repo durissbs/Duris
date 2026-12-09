@@ -41,10 +41,11 @@ economic eligibility stays false until production validation and safe settlement
 
 - [x] Pure controller and native arithmetic for the revised rate table.
 - [x] Read-only verified Phase 2 evidence replay and separate cargo gate preview.
-- [ ] MariaDB atomic hourly state, season and restart handling, bounded
-  staff override and audit, one-time bootstrap authorization, stale refresh.
-- [ ] Verified Phase 2 evidence integration with scheduled scorer and public
-  racewar active benefits, without real-time scores.
+- [x] Immutable MariaDB hourly controller publication, season/lease checks,
+  restart recovery and one-time explicit bootstrap using the existing score journal.
+- [ ] Staff override and audit, stale runtime refresh, production publication tests.
+- [x] Opt-in Phase 3 publication integrated into the existing hourly scorer.
+- [ ] Public racewar active benefits, without real-time scores.
 - [ ] Land combat classification (players, controlled/charmed NPCs, pets,
   reflections, redirects, procs, traps, environmental damage); unknown
   ownership neutral; apply once; no direct PvP changes.
@@ -60,7 +61,11 @@ economic eligibility stays false until production validation and safe settlement
 - [ ] End-to-end native/gameplay/MariaDB tests, adversarial review, green CI
   on exact head, and production Phase 2 evidence validation.
 
-The initial policy commit has no runtime callers and cannot grant assistance.
+The controller journal is opt-in through RACEWAR_SCORE_PHASE3=1 in the existing
+staff scorer environment, or --phase3. Explicit first-publication bootstrap uses
+--phase3-bootstrap; it is consumed by the first durable decision. Existing
+hourly records are not rewritten. The game does not consume the recommendation
+yet; publication alone cannot grant benefits.
 
 Staff preview (read-only credentials; no publication or activation):
 
