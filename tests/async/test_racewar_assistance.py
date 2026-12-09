@@ -26,6 +26,15 @@ class AssistanceTests(unittest.TestCase):
             state = step(state, hour, population=40)
         self.assertEqual(state.state.tier, 2)
 
+    def test_severe_population_accelerates(self):
+        state = initial(2)
+        for hour in range(48):
+            state = step(state, hour)
+        self.assertEqual(state.state.tier, 3)
+        self.assertEqual(state.state.last_transition, 47)
+        state = step(state, 48)
+        self.assertEqual(state.state.tier, 3)
+
     def test_bootstrap_and_expiry(self):
         state = initial(2)
         for hour in range(48):

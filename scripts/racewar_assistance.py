@@ -45,12 +45,12 @@ def evaluate(controller, *, hour, score, full_window, population_verified,
     stable = 0 if not wanted else 1
     if wanted and consecutive and controller.stable_target == wanted:
         stable = min(SUSTAINED_HOURS, controller.stable_hours + 1)
-    can_raise = side * state.tier >= 0 and abs(state.tier) < abs(wanted)
+    can_raise = side * old.tier >= 0 and side * state.tier >= 0 and abs(state.tier) < abs(wanted)
     if can_raise and bootstrap and stable >= SUSTAINED_HOURS:
         state = replace(state, tier=wanted, candidate=0, streak=0, last_transition=hour)
     elif (can_raise and abs(wanted) >= 3 and abs(state.tier) < 3
           and abs(severe) >= SUSTAINED_HOURS
-          and (state.last_transition is None or hour - state.last_transition >= 24)):
+          and (old.last_transition is None or hour - old.last_transition >= 24)):
         state = replace(state, tier=3 * side, candidate=0, streak=0, last_transition=hour)
     return Controller(state, severe, wanted, stable)
 

@@ -35,6 +35,7 @@ validate with actual data before activation.
 ## Merge blockers (all in this PR)
 
 - [x] Pure controller and native arithmetic for the revised rate table.
+- [x] Read-only verified Phase 2 evidence replay and separate cargo gate preview.
 - [ ] MariaDB atomic hourly state, season and restart handling, bounded
   staff override and audit, one-time bootstrap authorization, stale refresh.
 - [ ] Verified Phase 2 evidence integration with scheduled scorer and public
@@ -55,3 +56,10 @@ validate with actual data before activation.
   on exact head, and production Phase 2 evidence validation.
 
 The initial policy commit has no runtime callers and cannot grant assistance.
+
+Staff preview (read-only credentials; no publication or activation):
+
+    python3 scripts/racewar_phase3_preview.py --hours 168 --bootstrap-preview
+
+The preview reconstructs a proposed tier from the supplied historical interval;
+it is not authoritative live state and does not authorize bootstrap.
