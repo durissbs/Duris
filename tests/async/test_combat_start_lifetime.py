@@ -121,6 +121,7 @@ void gmcp_char_vitals(P_char) {}
 void gmcp_combat_target(P_char, P_char) {}
 void gmcp_mark_room_dirty(int) {}
 void telemetry_combat_context_changed(P_char) {}
+void observe_pvp_encounter(P_char, P_char) {}
 telemetry_capture_result telemetry_runtime_game_encounter_begin(P_char, telemetry_encounter_mode) { return {}; }
 void stop_memorizing(P_char, memorization_stop_reason) {}
 void stop_fighting(P_char ch) { ch->specials.fighting = nullptr; }

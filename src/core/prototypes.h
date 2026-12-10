@@ -1166,6 +1166,7 @@ void load_messages(void);
 P_obj make_corpse(P_char, int);
 void make_bloodstain(P_char);
 void perform_violence(void);
+void pvp_encounter_pulse();
 void set_fighting(P_char, P_char);
 bool set_fighting(P_char, P_char, bool);
 void stop_fighting(P_char);

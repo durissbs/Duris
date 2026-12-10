@@ -1,0 +1,28 @@
+name: PvP schema compatibility
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'migrations/**'
+      - 'src/core/runtime_compatibility_contract.h'
+      - 'tests/async/run_runtime_compatibility_mysql.sh'
+      - '.github/workflows/pvp-schema-compatibility.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['mysql:8.0', 'mariadb:10.11']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify clean schema and reject drift
+        env:
+          RUNTIME_DB_IMAGE: ${{ matrix.image }}
+        run: bash tests/async/run_runtime_compatibility_mysql.sh

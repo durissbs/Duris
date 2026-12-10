@@ -84,6 +84,9 @@
 #include "item/item_ownership_runtime.h"
 #include "item/forced_weapon_drop.h"
 #include "combat/combat_outcome_transaction.h"
+#include "combat/pvp_encounter_tracker.h"
+#include <chrono>
+#include <new>
 #include "persistence/gameplay_read_state.h"
 /*
  * external variables //
@@ -1019,6 +1022,170 @@ void setHeavenTime(P_char victim)
 	victim->only.pc->pc_timer[PC_TIMER_HEAVEN] = now + time_in_heaven;
 	debug("actor=redacted time in heaven: %d seconds, recent deaths = %zu.", time_in_heaven,
 	      recent_deaths);
+}
+
+namespace
+{
+pvp_encounter::tracker pvp_encounters;
+
+struct pending_pvp_encounter
+{
+	std::vector<std::string> statements;
+	std::shared_ptr<sql_write_receipt> receipt;
+};
+
+std::vector<pending_pvp_encounter> pending_pvp_encounters;
+
+std::int64_t pvp_encounter_now()
+{
+	return std::chrono::duration_cast<std::chrono::seconds>(
+		       std::chrono::steady_clock::now().time_since_epoch())
+		.count();
+}
+
+bool persist_pvp_encounter(const pvp_encounter::encounter &e)
+{
+	if (e.incomplete)
+	{
+		logit(LOG_DEBUG, "PvP encounter withheld: incomplete capture");
+		return true;
+	}
+	if (pending_pvp_encounters.size() >= pvp_encounter::max_encounters)
+		return false;
+	try
+	{
+		critical_operation_id operation{};
+		if (!critical_operation_id_generate(&operation))
+			return false;
+		char id[CRITICAL_COMMAND_ID_BYTES * 2 + 1];
+		critical_operation_id_to_hex(operation, id, sizeof(id));
+		pending_pvp_encounter pending;
+		// Capture immutable times before submitting; the database supplies the
+		// season fence and a conservative commit-time publication floor.
+		pending.statements.push_back(sql_format(
+			"INSERT INTO pvp_encounter (id,season_epoch,started_at,closed_at,duration_seconds,"
+			"room_vnum,room_name,fatal,participant_count) SELECT UNHEX('%s'),season_epoch,"
+			"FROM_UNIXTIME(%lld),FROM_UNIXTIME(%lld),%lld,%d,'%s',%u,%u "
+			"FROM season_reset_state WHERE state_id=1 AND reset_status='active' "
+			"AND (reset_completed_at IS NULL OR reset_completed_at<=FROM_UNIXTIME(%lld)) "
+			"ON DUPLICATE KEY UPDATE id=id",
+			id, static_cast<long long>(e.start_utc),
+			static_cast<long long>(time(nullptr)),
+			static_cast<long long>(e.last - e.started), e.room_vnum,
+			escape_str(e.room.data()).c_str(), static_cast<unsigned>(e.fatal),
+			static_cast<unsigned>(e.count), static_cast<long long>(e.start_utc)));
+		for (std::size_t i = 0; i < e.count; ++i)
+		{
+			const auto &p = e.players[i];
+			pending.statements.push_back(sql_format(
+				"INSERT INTO pvp_encounter_participant(encounter_id,pid,side,level) "
+				"SELECT e.id,p.pid,%u,%u FROM pvp_encounter e JOIN player_data p "
+				"ON p.pid=%u AND p.active=1 WHERE e.id=UNHEX('%s') "
+				"ON DUPLICATE KEY UPDATE pid=pvp_encounter_participant.pid",
+				p.side, p.level, p.pid, id));
+		}
+		pending_pvp_encounters.push_back(std::move(pending));
+		return true;
+	}
+	catch (const std::bad_alloc &)
+	{
+		logit(LOG_DEBUG, "PvP encounter persistence allocation failed");
+		return false;
+	}
+}
+
+void flush_pvp_encounters()
+{
+	for (auto it = pending_pvp_encounters.begin(); it != pending_pvp_encounters.end();)
+	{
+		if (it->receipt && it->receipt->finished.load(std::memory_order_acquire))
+		{
+			if (it->receipt->ok)
+			{
+				it = pending_pvp_encounters.erase(it);
+				continue;
+			}
+			logit(LOG_DEBUG, "PvP encounter SQL failed; retrying retained record");
+			it->receipt.reset();
+		}
+		if (!it->receipt)
+		{
+			try
+			{
+				auto receipt = std::make_shared<sql_write_receipt>();
+				if (sql_queue_statements_at(PERSISTENCE_QUERY_SITE, it->statements,
+							    receipt))
+					it->receipt = std::move(receipt);
+			}
+			catch (const std::bad_alloc &)
+			{
+				logit(LOG_DEBUG, "PvP encounter retry allocation failed");
+			}
+		}
+		++it;
+	}
+}
+
+P_char pvp_encounter_owner(P_char ch)
+{
+	if (!ch)
+		return nullptr;
+	if (IS_PC(ch))
+		return ch;
+	if (IS_PC_PET(ch) && GET_MASTER(ch) && IS_PC(GET_MASTER(ch)))
+		return GET_MASTER(ch);
+	return nullptr;
+}
+
+pvp_encounter::participant pvp_encounter_player(P_char ch)
+{
+	return { static_cast<std::uint32_t>(GET_PID(ch)), static_cast<unsigned>(GET_RACEWAR(ch)),
+		 static_cast<unsigned>(GET_LEVEL(ch)) };
+}
+
+void observe_pvp_encounter(P_char source, P_char target)
+{
+	if (!source || !target || target->in_room == NOWHERE)
+		return;
+	P_char ch = pvp_encounter_owner(source);
+	P_char victim = pvp_encounter_owner(target);
+	if (!ch || !victim || ch == victim || IS_TRUSTED(ch) || IS_TRUSTED(victim) ||
+	    !opposite_racewar(ch, victim) || CHAR_IN_ARENA(ch) || CHAR_IN_ARENA(victim) ||
+	    GET_PID(ch) <= 0 || GET_PID(victim) <= 0)
+		return;
+	if ((GET_RACEWAR(ch) != RACEWAR_GOOD && GET_RACEWAR(ch) != RACEWAR_EVIL) ||
+	    (GET_RACEWAR(victim) != RACEWAR_GOOD && GET_RACEWAR(victim) != RACEWAR_EVIL))
+		return;
+	std::array<char, 128> room{};
+	strlcpy(room.data(), world[target->in_room].name, room.size());
+	const auto a = pvp_encounter_player(ch);
+	const auto b = pvp_encounter_player(victim);
+	const int vnum = world[target->in_room].number;
+	if (!pvp_encounters.observe(pvp_encounter_now(), time(nullptr), a, b, vnum, room))
+	{
+		// Fail closed across overlapping observations after a capacity loss.
+		pvp_encounters.invalidate();
+		logit(LOG_DEBUG, "PvP encounter capacity exhausted; active records withheld");
+	}
+}
+} // namespace
+
+void pvp_encounter_pulse()
+{
+	static std::int64_t last_pulse = -1;
+	const auto now = pvp_encounter_now();
+	if (last_pulse == now)
+		return;
+	last_pulse = now;
+	// An accepted combat relation remains activity even when all attacks miss.
+	for (P_char ch = combat_list; ch; ch = ch->specials.next_fighting)
+	{
+		P_char victim = GET_OPPONENT(ch);
+		if (victim && IS_ALIVE(ch) && IS_ALIVE(victim) && ch->in_room == victim->in_room)
+			observe_pvp_encounter(ch, victim);
+	}
+	pvp_encounters.expire(now, persist_pvp_encounter);
+	flush_pvp_encounters();
 }
 
 static combat_outcome_participant *combat_outcome_add_participant(combat_outcome_payload *payload,
@@ -2599,9 +2766,6 @@ void die(P_char ch, P_char killer)
 
 	if (!killer)
 		return;
-	if (IS_PC(ch))
-		(void)telemetry_runtime_game_encounter_leave(ch,
-							     telemetry_encounter_outcome::death);
 
 	// Upon death, we want to kill followers.
 	if (IS_PC(ch) && ch->followers)
@@ -2698,6 +2862,12 @@ void die(P_char ch, P_char killer)
 	if (check_reincarnate(ch))
 		return;
 
+	if (IS_PC(ch))
+	{
+		const auto outcome = telemetry_encounter_outcome::death;
+		(void)telemetry_runtime_game_encounter_leave(ch, outcome);
+	}
+
 	P_char eth_ch = get_linked_char(ch, LNK_ETHEREAL);
 	if (!eth_ch)
 		eth_ch = get_linking_char(ch, LNK_ETHEREAL);
@@ -2744,6 +2914,13 @@ void die(P_char ch, P_char killer)
 			P_char credited_killer = IS_PC_PET(killer) ? GET_MASTER(killer) : killer;
 			if (opposite_racewar(ch, credited_killer))
 			{
+				if (!CHAR_IN_ARENA(ch) && !CHAR_IN_ARENA(credited_killer))
+				{
+					observe_pvp_encounter(credited_killer, ch);
+					const auto killer_pid = GET_PID(credited_killer);
+					pvp_encounters.death(pvp_encounter_now(), killer_pid,
+							     GET_PID(ch));
+				}
 				const bool award = !CHAR_IN_ARENA(ch) &&
 						   fragWorthy(credited_killer, ch) &&
 						   !affected_by_spell(ch, TAG_RECENTLY_FRAGGED);
@@ -6389,6 +6566,8 @@ int raw_damage(P_char ch, P_char victim, double dam, uint flags, struct damage_m
 			}
 			const int hit_before = GET_HIT(victim);
 			GET_HIT(victim) -= dam;
+			if (GET_HIT(victim) < hit_before)
+				observe_pvp_encounter(ch, victim);
 			telemetry_runtime_game_combat_damage(
 				ch, victim, dam > 0.0 ? static_cast<std::uint64_t>(dam) : 0U, 0U);
 
@@ -9055,6 +9234,7 @@ void set_fighting(P_char ch, P_char vict)
 	gmcp_combat_target(ch, victim);
 	ch->specials.next_fighting = combat_list;
 	combat_list = ch;
+	observe_pvp_encounter(ch, victim);
 	telemetry_combat_context_changed(ch);
 	(void)telemetry_runtime_game_encounter_begin(
 		ch, IS_PC(victim) ? telemetry_encounter_mode::pvp : telemetry_encounter_mode::pve);

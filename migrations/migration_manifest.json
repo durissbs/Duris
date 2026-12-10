@@ -828,6 +828,16 @@
       "compatibility": "mysql8-mariadb10",
       "apply_checksum": "a45d2a9d8f0da57852f76da1a5292576babb174d084877374a8104abf870e739",
       "verify_checksum": "dc87312ea96a0730515e192e9f0ba29e38f31b38887e25446dc832e48d039b42"
+    },
+    {
+      "id": "0065_pvp_encounters",
+      "sequence": 66,
+      "description": "Store season-scoped closed PvP encounters and participant identity",
+      "apply": "immutable/0065_pvp_encounters.sql",
+      "verify": "immutable/0065_pvp_encounters.sh",
+      "compatibility": "mysql8-mariadb10",
+      "apply_checksum": "376a4a7ffe18768ed50723441127d28ce2e43e9b242a91e863320b4c075b5d30",
+      "verify_checksum": "646f290ff44ca64fd5e9fb931636e03ab0ff5a647e01c176fe54b32c4dda7b91"
     }
   ],
   "engine_verifiers": [
