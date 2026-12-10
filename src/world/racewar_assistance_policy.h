@@ -48,7 +48,11 @@ constexpr int faction_tier(int side, int signed_tier)
 
 constexpr int assisted_faction(int signed_tier)
 {
-	return faction_tier(1, signed_tier) ? 1 : faction_tier(2, signed_tier) ? 2 : 0;
+	if (faction_tier(1, signed_tier))
+		return 1;
+	if (faction_tier(2, signed_tier))
+		return 2;
+	return 0;
 }
 
 constexpr int bartender_epics(int side, int signed_tier)
@@ -125,7 +129,8 @@ enum class epic_source
 	other,
 };
 
-constexpr int epic_bonus(epic_source source, int base, int ordinary, int requested_percent, int cap_percent)
+constexpr int epic_bonus(epic_source source, int base, int ordinary, int requested_percent,
+			 int cap_percent)
 {
 	if (source != epic_source::zone_pve && source != epic_source::naval_npc_pve)
 		return 0;

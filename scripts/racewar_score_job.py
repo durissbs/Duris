@@ -14,7 +14,7 @@ rows the game commits with the faction and level of the time:
                                            difficulty, a group's touch split by
                                            faction, one per zone and side per day
   epics        epic_ledger                 epics earned (awards, not purchases,
-                                           refunds or staff adjustments)
+                                           refunds, staff or bartender awards)
   population   active account-hours: hours in which an account gained XP, touched
                a stone, took part in a kill, traded cargo or earned epics
   naval_pvp    ship_sink_event             sinkings of the other side's player
