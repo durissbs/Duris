@@ -61,6 +61,7 @@ using namespace std;
 #include "world/timers.h"
 #include "item/trophy.h"
 #include "telemetry/telemetry_runtime.h"
+#include "world/racewar_assistance.h"
 
 extern long boot_time;
 extern P_room world;
@@ -1296,6 +1297,29 @@ int epic_stone(P_obj obj, P_char ch, int cmd, char *arg)
 			ready = prepare_stone_award(participant, zone_number, epic_value,
 						    precise_base, errand != 0, touch.touched_at,
 						    &award);
+			// Phase 3 assistance: an additive, capped bonus on the eligible base,
+			// frozen in this prepared receipt so recovery pays exactly what was
+			// prepared. The racewar score reads configured stone values, not this.
+			const int assist =
+				racewar_assistance_rates(participant, racewar_benefit::epics).epics;
+			if (ready && assist)
+			{
+				const int eligible =
+					award.task_penalty ?
+						MAX(1, static_cast<int>(
+							       epic_value *
+							       get_property("epic.errand.penaltyMod",
+									    0.25))) :
+						epic_value;
+				const int bonus = racewar_assistance::epic_bonus(
+					racewar_assistance::epic_source::zone_pve, eligible,
+					award.amount, assist, 100);
+				award.amount += bonus;
+				if (bonus)
+					logit(LOG_STATUS,
+					      "RACEWAR ASSIST: %s +%d epics at zone %d (base %d)",
+					      GET_NAME(participant), bonus, zone_number, eligible);
+			}
 			touch.awards[i] = { award.amount, errand,
 					    static_cast<uint8_t>((award.blessing ? 1 : 0) |
 								 (award.task_penalty ? 2 : 0)),
