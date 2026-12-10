@@ -36,6 +36,22 @@ int main()
     assert(damage(2.0, A::natural_npc, A::mortal, 0, 1, 1, 1, defaults(1)) == 1.9);
     assert(cargo_price(100, 30) == 75 && repair_price(100, 30) == 70);
     assert(repair_price(1, 30) == 1);
+    static_assert(bartender_daily_cap == 8 && bartender_min_level == 30);
+    static_assert(bartender_epics(1, 0) == 25);
+    static_assert(bartender_epics(1, 1) == 30 && bartender_epics(1, 2) == 35);
+    static_assert(bartender_epics(1, 3) == 40 && bartender_epics(1, 4) == 50);
+    static_assert(bartender_epics(2, -4) == 50 && bartender_epics(2, 4) == 25);
+    static_assert(bartender_epics(1, -4) == 25 && bartender_epics(3, 4) == 25);
+    static_assert(bartender_epics(1, INT_MAX) == 25 && bartender_epics(2, INT_MIN) == 25);
+    assert(bartender_award(29, 30, 1, 4, 0) == 0);
+    assert(bartender_award(30, 29, 1, 4, 0) == 0);
+    assert(bartender_award(30, 30, 1, 4, -1) == 0);
+    for (int count = 0; count < 8; ++count) {
+        assert(bartender_award(30, 30, 1, 4, count) == 50);
+        assert(bartender_award(30, 56, 2, 4, count) == 25);
+    }
+    assert(bartender_award(30, 56, 1, 4, 8) == 0);
+    assert(bartender_award(30, 56, 2, -4, 9) == 0);
 }
 ''')
     subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror",

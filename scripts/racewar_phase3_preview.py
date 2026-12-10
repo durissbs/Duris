@@ -52,7 +52,7 @@ def replay(now, hours, bootstrap=False):
             hour = stop // HOUR - 1
             if begin < begun:
                 continue
-            stones, activity, health, verified = window_evidence(begin, stop)
+            stones, activity, health, verified = window_evidence(begin, stop, exclude_quest_epics=True)
             score = shadow_score(stones, activity, full_window=True, verified=verified)["score"]
             controller = evaluate(
                 controller, hour=hour, score=score, full_window=True,

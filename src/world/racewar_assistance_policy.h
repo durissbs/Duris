@@ -34,6 +34,47 @@ constexpr benefits defaults(int tier)
 	}
 }
 
+// Bartender rewards are fixed epic credits, not a percentage multiplier.
+// Tier is signed (positive Good, negative Evil); callers pass zero whenever
+// the adaptive grant is disabled, stale, unverified or from another season.
+constexpr int bartender_epics(int side, int signed_tier)
+{
+	int tier = 0;
+	if (side == 1 && signed_tier >= 1 && signed_tier <= 4)
+		tier = signed_tier;
+	else if (side == 2 && signed_tier >= -4 && signed_tier <= -1)
+		tier = -signed_tier;
+	switch (tier)
+	{
+	case 1:
+		return 30;
+	case 2:
+		return 35;
+	case 3:
+		return 40;
+	case 4:
+		return 50;
+	default:
+		return 25;
+	}
+}
+
+constexpr int bartender_daily_cap = 8;
+constexpr int bartender_min_level = 30;
+
+// Must be evaluated under the account's transaction lock, using the number
+// of previously credited completions on its UTC day, not a character cache.
+// The durable reward path must independently reject staff and NPC actors.
+constexpr int bartender_award(int accepted_level, int current_level, int side, int signed_tier,
+			      int credited_today)
+{
+	if (accepted_level < bartender_min_level || current_level < bartender_min_level)
+		return 0;
+	if (credited_today < 0 || credited_today >= bartender_daily_cap)
+		return 0;
+	return bartender_epics(side, signed_tier);
+}
+
 enum class actor
 {
 	unknown,

@@ -246,9 +246,10 @@ ACCOUNT_INCARNATION = ("IF(s.account_name IS NULL OR s.account_name='' OR s.acco
                        "CONCAT(HEX(LOWER(s.account_name)),'@',UNIX_TIMESTAMP(s.account_created_at)))")
 
 
-def account_hour_rows(start: int, end: int, *, cargo_only=False):
+def account_hour_rows(start: int, end: int, *, cargo_only=False, exclude_quest_epics=False):
     """Return observed outcome/account-hour attribution; never expose rows publicly."""
     hour = "FLOOR(UNIX_TIMESTAMP({})/3600)"
+    quest_filter = " AND e.reason_type<>5" if exclude_quest_epics else ""
     sources = " UNION ".join((
         f"SELECT x.pid, x.racewar, {hour.format('x.hour_start')} h FROM xp_gain_hour x "
         f"WHERE {between('x.hour_start', start, end)} AND x.racewar IN (1,2) AND x.gains>0",
@@ -262,7 +263,7 @@ def account_hour_rows(start: int, end: int, *, cargo_only=False):
         f"WHERE {between('c.occurred_at', start, end)} AND {eligible('c')}",
         f"SELECT e.pid, e.racewar, {hour.format('e.created_at')} FROM epic_ledger e "
         f"WHERE {between('e.created_at', start, end)} AND {eligible('e')} AND e.delta>0 "
-        f"AND e.reason_type IN ({EARNED_EPICS})",
+        f"AND e.reason_type IN ({EARNED_EPICS}){quest_filter}",
     ))
     if cargo_only:
         sources = (f"SELECT c.pid,c.racewar,{hour.format('c.occurred_at')} h FROM cargo_trade c "

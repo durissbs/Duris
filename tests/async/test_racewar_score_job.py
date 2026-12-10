@@ -45,6 +45,15 @@ class MeasureTests(unittest.TestCase):
             self.assertIn("e.reason_type IN (1,2,3,4,5,6,7,8,10,11,22,23)",
                           query.call_args.args[0])
 
+    def test_phase3_quest_epics_are_not_standalone_activity(self):
+        with patch.object(job, "run_sql", return_value=[]) as query:
+            job.account_hour_rows(0, H)
+            self.assertNotIn("e.reason_type<>5", query.call_args.args[0])
+            job.account_hour_rows(0, H, exclude_quest_epics=True)
+            sql = query.call_args.args[0]
+            self.assertIn("e.reason_type<>5", sql)
+            self.assertIn("FROM xp_gain_hour", sql)
+
     def test_account_hours_use_historical_identity_and_split_cross_faction(self):
         rows = [
             ("1", "10", "41", "41", "0"),

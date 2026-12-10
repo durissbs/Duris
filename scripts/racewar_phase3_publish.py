@@ -43,7 +43,7 @@ def evaluate_hour(controller, start, begun, bootstrap=False):
                          full_window=False, population_verified=False, good_hours=0, evil_hours=0)
         return state, {"controller": asdict(state), "economic_candidate": False,
                        "economic_eligible": False, "good_score": None}
-    stones, activity, health, verified = window_evidence(begin, end)
+    stones, activity, health, verified = window_evidence(begin, end, exclude_quest_epics=True)
     score = shadow_score(stones, activity, full_window=True, verified=verified)["score"]
     state = evaluate(controller, hour=start // job.HOUR, score=score, full_window=True,
                      good_hours=activity["good_hours"], evil_hours=activity["evil_hours"],
