@@ -2,6 +2,8 @@
 #define RACEWAR_ASSISTANCE_POLICY_H
 
 #include <algorithm>
+#include <cjson/cJSON.h>
+#include <ctime>
 #include <cstdint>
 #include <limits>
 
@@ -155,5 +157,82 @@ constexpr int repair_price(int amount, int percent)
 	return scale(amount, -std::clamp(percent, 0, 30));
 }
 } // namespace racewar_assistance
+
+// The latest published Phase 3 decision, as the hourly scorer wrote it.
+struct racewar_assistance_decision
+{
+	bool loaded;
+	uint64_t epoch;
+	int season;
+	int revision;
+	int64_t hour;
+	int tier;
+	bool available;
+	bool population_only;
+	bool economic_eligible;
+};
+
+// Mirrors scripts/racewar_assistance.py: REVISION and MAX_AGE.
+constexpr int RACEWAR_ASSISTANCE_REVISION = 8;
+constexpr int64_t RACEWAR_ASSISTANCE_MAX_AGE = 2 * 3600;
+
+// Pure: the signed tier a decision authorizes at `now` for the running season.
+// Zero when it is missing, from another season or revision, unavailable or stale.
+inline int racewar_assistance_decision_tier(const racewar_assistance_decision &decision,
+					    uint64_t epoch, time_t now)
+{
+	if (!decision.loaded || decision.epoch != epoch ||
+	    decision.season != static_cast<int64_t>(epoch) + 1 ||
+	    decision.revision != RACEWAR_ASSISTANCE_REVISION || !decision.available ||
+	    decision.hour < 0 || decision.tier < -4 || decision.tier > 4)
+		return 0;
+	const int64_t end = (decision.hour + 1) * 3600;
+	if (now < end || now >= end + RACEWAR_ASSISTANCE_MAX_AGE)
+		return 0;
+	return decision.tier;
+}
+
+inline bool racewar_assistance_json_int(const cJSON *object, const char *name, int64_t *value)
+{
+	const cJSON *item = cJSON_GetObjectItemCaseSensitive(object, name);
+	if (!cJSON_IsNumber(item))
+		return false;
+	*value = static_cast<int64_t>(cJSON_GetNumberValue(item));
+	return static_cast<double>(*value) == cJSON_GetNumberValue(item);
+}
+
+// Pure: parse the racewar_score phase3 JSON. False leaves nothing authorized.
+inline bool racewar_assistance_parse(const char *phase3_json, uint64_t epoch, int64_t hour_start,
+				     racewar_assistance_decision *decision)
+{
+	*decision = {};
+	cJSON *phase3 = phase3_json ? cJSON_Parse(phase3_json) : nullptr;
+	const cJSON *controller = cJSON_GetObjectItemCaseSensitive(phase3, "controller");
+	const cJSON *state = cJSON_GetObjectItemCaseSensitive(controller, "state");
+	int64_t season = 0, revision = 0, hour = 0, tier = 0;
+	const cJSON *available = cJSON_GetObjectItemCaseSensitive(state, "available");
+	const bool ok =
+		cJSON_IsObject(state) && racewar_assistance_json_int(state, "season", &season) &&
+		racewar_assistance_json_int(state, "revision", &revision) &&
+		racewar_assistance_json_int(state, "hour", &hour) &&
+		racewar_assistance_json_int(state, "tier", &tier) && cJSON_IsBool(available) &&
+		hour * 3600 == hour_start && tier >= -4 && tier <= 4;
+	if (ok)
+	{
+		decision->loaded = true;
+		decision->epoch = epoch;
+		decision->season = static_cast<int>(season);
+		decision->revision = static_cast<int>(revision);
+		decision->hour = hour;
+		decision->tier = static_cast<int>(tier);
+		decision->available = cJSON_IsTrue(available);
+		decision->population_only = cJSON_IsTrue(
+			cJSON_GetObjectItemCaseSensitive(controller, "population_only"));
+		decision->economic_eligible =
+			cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(phase3, "economic_eligible"));
+	}
+	cJSON_Delete(phase3);
+	return ok;
+}
 
 #endif

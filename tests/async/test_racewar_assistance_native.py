@@ -57,9 +57,44 @@ int main()
     }
     assert(bartender_award(30, 56, 1, 4, 8) == 0);
     assert(bartender_award(30, 56, 2, -4, 9) == 0);
+
+    // Runtime authority: the scorer's latest Phase 3 row, epoch 7, hour 1000.
+    const int64_t start = 1000 * 3600;
+    racewar_assistance_decision d;
+    const char *grant = R"({"controller":{"population_only":false,"state":{"available":true,)"
+        R"("candidate":0,"hour":1000,"last_transition":990,"revision":8,"season":8,)"
+        R"("streak":0,"tier":-3}},"economic_eligible":false})";
+    assert(racewar_assistance_parse(grant, 7, start, &d));
+    assert(d.tier == -3 && d.available && !d.population_only && !d.economic_eligible);
+    // Usable only after its hour ends and for two hours.
+    assert(racewar_assistance_decision_tier(d, 7, start + 3599) == 0);
+    assert(racewar_assistance_decision_tier(d, 7, start + 3600) == -3);
+    assert(racewar_assistance_decision_tier(d, 7, start + 3600 + 7199) == -3);
+    assert(racewar_assistance_decision_tier(d, 7, start + 3600 + 7200) == 0);
+    // Another season or policy revision authorizes nothing.
+    assert(racewar_assistance_decision_tier(d, 8, start + 3600) == 0);
+    racewar_assistance_decision old = d;
+    old.revision = 7;
+    assert(racewar_assistance_decision_tier(old, 7, start + 3600) == 0);
+    // A row whose hour disagrees, an unavailable row, a fallback row or junk: nothing.
+    assert(!racewar_assistance_parse(grant, 7, start + 3600, &d) && !d.loaded);
+    assert(racewar_assistance_parse(R"({"controller":{"state":{"available":false,)"
+                                    R"("hour":1000,"revision":8,"season":8,"tier":4}}})",
+                                    7, start, &d));
+    assert(racewar_assistance_decision_tier(d, 7, start + 3600) == 0);
+    assert(!racewar_assistance_parse(R"({"unavailable":true,"reason":"ValueError"})", 7,
+                                     start, &d));
+    assert(!racewar_assistance_parse(nullptr, 7, start, &d));
+    assert(!racewar_assistance_parse("not json", 7, start, &d));
+    assert(!racewar_assistance_parse(R"({"controller":{"state":{"available":true,)"
+                                     R"("hour":1000,"revision":8,"season":8,"tier":5}}})",
+                                     7, start, &d));
+    assert(!racewar_assistance_parse(R"({"controller":{"state":{"available":true,)"
+                                     R"("hour":1000.5,"revision":8,"season":8,"tier":1}}})",
+                                     7, start, &d));
 }
 ''')
     subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror",
-                    "-I", str(ROOT / "src"), str(source), "-o", str(binary)], check=True)
+                    "-I", str(ROOT / "src"), str(source), "-lcjson", "-o", str(binary)], check=True)
     subprocess.run([str(binary)], check=True)
 print("PASS: bounded assistance policy")

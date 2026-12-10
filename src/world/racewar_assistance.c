@@ -17,7 +17,6 @@
 
 #include "world/racewar_assistance.h"
 
-#include <cjson/cJSON.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -34,61 +33,6 @@ static racewar_assistance_decision current_decision = {};
 static bool override_set = false;
 static int override_tier = 0;
 static uint64_t override_epoch = 0;
-
-int racewar_assistance_decision_tier(const racewar_assistance_decision &decision, uint64_t epoch,
-				     time_t now)
-{
-	if (!decision.loaded || decision.epoch != epoch ||
-	    decision.season != static_cast<int64_t>(epoch) + 1 ||
-	    decision.revision != RACEWAR_ASSISTANCE_REVISION || !decision.available ||
-	    decision.hour < 0 || decision.tier < -4 || decision.tier > 4)
-		return 0;
-	const int64_t end = (decision.hour + 1) * 3600;
-	if (now < end || now >= end + RACEWAR_ASSISTANCE_MAX_AGE)
-		return 0;
-	return decision.tier;
-}
-
-static bool json_int(const cJSON *object, const char *name, int64_t *value)
-{
-	const cJSON *item = cJSON_GetObjectItemCaseSensitive(object, name);
-	if (!cJSON_IsNumber(item))
-		return false;
-	*value = static_cast<int64_t>(cJSON_GetNumberValue(item));
-	return static_cast<double>(*value) == cJSON_GetNumberValue(item);
-}
-
-bool racewar_assistance_parse(const char *phase3_json, uint64_t epoch, int64_t hour_start,
-			      racewar_assistance_decision *decision)
-{
-	*decision = {};
-	cJSON *phase3 = phase3_json ? cJSON_Parse(phase3_json) : nullptr;
-	const cJSON *controller = cJSON_GetObjectItemCaseSensitive(phase3, "controller");
-	const cJSON *state = cJSON_GetObjectItemCaseSensitive(controller, "state");
-	int64_t season = 0, revision = 0, hour = 0, tier = 0;
-	const cJSON *available = cJSON_GetObjectItemCaseSensitive(state, "available");
-	const bool ok = cJSON_IsObject(state) && json_int(state, "season", &season) &&
-			json_int(state, "revision", &revision) &&
-			json_int(state, "hour", &hour) && json_int(state, "tier", &tier) &&
-			cJSON_IsBool(available) && hour * 3600 == hour_start && tier >= -4 &&
-			tier <= 4;
-	if (ok)
-	{
-		decision->loaded = true;
-		decision->epoch = epoch;
-		decision->season = static_cast<int>(season);
-		decision->revision = static_cast<int>(revision);
-		decision->hour = hour;
-		decision->tier = static_cast<int>(tier);
-		decision->available = cJSON_IsTrue(available);
-		decision->population_only = cJSON_IsTrue(
-			cJSON_GetObjectItemCaseSensitive(controller, "population_only"));
-		decision->economic_eligible =
-			cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(phase3, "economic_eligible"));
-	}
-	cJSON_Delete(phase3);
-	return ok;
-}
 
 static bool assist_enabled(void)
 {
@@ -168,8 +112,8 @@ double racewar_assistance_damage(P_char ch, P_char victim, double dam)
 		return dam;
 	// Boarding fights on a ship are naval; everything else is land.
 	const racewar_benefit benefit = ch->in_room >= 0 && IS_SHIP_ROOM(ch->in_room) ?
-						 racewar_benefit::naval :
-						 racewar_benefit::land;
+						racewar_benefit::naval :
+						racewar_benefit::land;
 	const int side = racewar_assistance::assisted_faction(signed_tier);
 	const int tier = racewar_assistance_tier(side, benefit);
 	if (!tier)
@@ -200,31 +144,32 @@ void racewar_assistance_refresh_event(P_char, P_char, P_obj, void *)
 		 "FROM racewar_score WHERE season_epoch=%llu AND JSON_VALID(domains) "
 		 "ORDER BY hour_start DESC LIMIT 1",
 		 static_cast<unsigned long long>(epoch));
-	sql_read(query,
-		 [epoch](bool ok, const sql_rows &rows)
-		 {
-			 if (!ok)
-			 {
-				 // Keep the last decision: it expires on its own after two hours.
-				 return;
-			 }
-			 racewar_assistance_decision decision = {};
-			 // The latest row decides. A row without Phase 3 data revokes the grant
-			 // rather than falling back to an older one.
-			 if (!rows.empty() && rows.front()[0] &&
-			     !racewar_assistance_parse(rows.front()[1], epoch,
-						       atoll(rows.front()[0]), &decision))
-				 decision = {};
-			 decision.epoch = epoch;
-			 if (decision.tier != current_decision.tier ||
-			     decision.available != current_decision.available ||
-			     decision.loaded != current_decision.loaded)
-				 logit(LOG_STATUS,
-				       "RACEWAR ASSIST: decision hour %lld tier %d available %d loaded %d",
-				       static_cast<long long>(decision.hour), decision.tier,
-				       decision.available, decision.loaded);
-			 current_decision = decision;
-		 });
+	sql_read(
+		query,
+		[epoch](bool ok, const sql_rows &rows)
+		{
+			if (!ok)
+			{
+				// Keep the last decision: it expires on its own after two hours.
+				return;
+			}
+			racewar_assistance_decision decision = {};
+			// The latest row decides. A row without Phase 3 data revokes the grant
+			// rather than falling back to an older one.
+			if (!rows.empty() && rows.front()[0] &&
+			    !racewar_assistance_parse(rows.front()[1], epoch,
+						      atoll(rows.front()[0]), &decision))
+				decision = {};
+			decision.epoch = epoch;
+			if (decision.tier != current_decision.tier ||
+			    decision.available != current_decision.available ||
+			    decision.loaded != current_decision.loaded)
+				logit(LOG_STATUS,
+				      "RACEWAR ASSIST: decision hour %lld tier %d available %d loaded %d",
+				      static_cast<long long>(decision.hour), decision.tier,
+				      decision.available, decision.loaded);
+			current_decision = decision;
+		});
 }
 
 static const char *side_name(int signed_tier)
@@ -284,4 +229,31 @@ void racewar_assistance_staff(P_char ch, const char *argument)
 		       "Override set: tier %ld for %s until cleared, reboot or season reset. "
 		       "Cargo and repair discounts stay off under an override.\r\n",
 		       labs(tier), side_name(static_cast<int>(tier)));
+}
+
+void racewar_assistance_public(P_char ch)
+{
+	const int signed_tier = racewar_assistance_signed_tier();
+	const int side = racewar_assistance::assisted_faction(signed_tier);
+	if (!side)
+	{
+		send_to_char("&+WRacewar balance&n: no faction is receiving assistance now.\r\n",
+			     ch);
+		return;
+	}
+	send_to_char_f(ch, "&+WRacewar balance&n: %s is receiving tier %d assistance.\r\n",
+		       side_name(signed_tier), abs(signed_tier));
+	const auto show = [&](racewar_benefit benefit, const char *label, int percent)
+	{
+		if (racewar_assistance_tier(side, benefit) && percent)
+			send_to_char_f(ch, "  %-36s %d%%\r\n", label, percent);
+	};
+	const auto rates = racewar_assistance::defaults(abs(signed_tier));
+	show(racewar_benefit::land, "Damage against creatures", rates.damage);
+	show(racewar_benefit::land, "Protection from creatures", rates.protection);
+	show(racewar_benefit::naval, "Ship damage against NPC ships", rates.damage);
+	show(racewar_benefit::naval, "Ship protection from NPC ships", rates.protection);
+	show(racewar_benefit::epics, "Extra epics from epic stones", rates.epics);
+	show(racewar_benefit::cargo, "Cargo purchase discount", rates.cargo);
+	show(racewar_benefit::repair, "Ship repair discount", rates.repair);
 }

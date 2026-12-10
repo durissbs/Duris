@@ -1306,10 +1306,11 @@ int epic_stone(P_obj obj, P_char ch, int cmd, char *arg)
 			{
 				const int eligible =
 					award.task_penalty ?
-						MAX(1, static_cast<int>(
-							       epic_value *
-							       get_property("epic.errand.penaltyMod",
-									    0.25))) :
+						MAX(1,
+						    static_cast<int>(
+							    epic_value *
+							    get_property("epic.errand.penaltyMod",
+									 0.25))) :
 						epic_value;
 				const int bonus = racewar_assistance::epic_bonus(
 					racewar_assistance::epic_source::zone_pve, eligible,

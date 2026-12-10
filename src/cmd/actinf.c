@@ -4692,13 +4692,13 @@ static void show_world_racewar(P_char ch)
 			const auto side = [](int tier) {
 				return tier > 0 ? "Good" : tier < 0 ? "Evil" : "neither side";
 			};
-			send_to_char_f(
-				actor,
-				"&+WRacewar balance&n (published score)\r\n"
-				"Hour %s UTC, season %s, %d%% of weight covered%s\r\n",
-				row[0], row[1], number(2),
-				number(10) > 2 ? "  &+R(stale: is the scoring job running?)&n" :
-						 "");
+			send_to_char_f(actor,
+				       "&+WRacewar balance&n (published score)\r\n"
+				       "Hour %s UTC, season %s, %d%% of weight covered%s\r\n",
+				       row[0], row[1], number(2),
+				       number(10) > 2 ?
+					       "  &+R(stale: is the scoring job running?)&n" :
+					       "");
 			if (!number(8) || !row[3])
 				send_to_char(
 					"Score: unavailable (too little or incomplete data).\r\n",
@@ -4770,10 +4770,7 @@ void do_racewar(P_char ch, char * /*argument*/, int /*cmd*/)
 		"ORDER BY season_epoch DESC LIMIT 1",
 		[](P_char actor, const sql_rows &rows)
 		{
-			send_to_char(
-				"&+WRacewar balance trial&n: observation only. No bonuses, nothing "
-				"changes in game, and the formula will change.\r\n",
-				actor);
+			racewar_assistance_public(actor);
 			if (rows.empty())
 			{
 				send_to_char("No daily figures yet.\r\n", actor);

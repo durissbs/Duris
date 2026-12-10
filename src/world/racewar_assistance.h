@@ -28,32 +28,6 @@ enum class racewar_benefit
 	repair,
 };
 
-// The latest published Phase 3 decision, as the hourly scorer wrote it.
-struct racewar_assistance_decision
-{
-	bool loaded;
-	uint64_t epoch;
-	int season;
-	int revision;
-	int64_t hour;
-	int tier;
-	bool available;
-	bool population_only;
-	bool economic_eligible;
-};
-
-// Mirrors scripts/racewar_assistance.py: REVISION and MAX_AGE.
-constexpr int RACEWAR_ASSISTANCE_REVISION = 8;
-constexpr int64_t RACEWAR_ASSISTANCE_MAX_AGE = 2 * 3600;
-
-// Pure: the signed tier a decision authorizes at `now` for the running season.
-// Zero when it is missing, from another season or revision, unavailable or stale.
-int racewar_assistance_decision_tier(const racewar_assistance_decision &decision, uint64_t epoch,
-				     time_t now);
-// Pure: parse the racewar_score phase3 JSON. False leaves nothing authorized.
-bool racewar_assistance_parse(const char *phase3_json, uint64_t epoch, int64_t hour_start,
-			      racewar_assistance_decision *decision);
-
 // Signed live tier (positive Good, negative Evil), zero unless enabled and fresh.
 int racewar_assistance_signed_tier(void);
 // The tier (1-4) `side` receives for `benefit`, zero when it receives nothing.
@@ -66,6 +40,8 @@ double racewar_assistance_damage(P_char ch, P_char victim, double dam);
 
 void racewar_assistance_refresh_event(P_char, P_char, P_obj, void *);
 void racewar_assistance_staff(P_char ch, const char *argument);
+// The benefits in force now, for every player: no scores, no thresholds.
+void racewar_assistance_public(P_char ch);
 const racewar_assistance_decision &racewar_assistance_current(void);
 void racewar_assistance_set_for_tests(const racewar_assistance_decision &decision);
 
