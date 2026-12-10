@@ -38,12 +38,43 @@ class MeasureTests(unittest.TestCase):
     def test_epic_bottles_are_not_earned(self):
         with patch.object(job, "run_sql", return_value=[["1", "100", "10"]]) as query:
             job.epics(0, H, True)
-            self.assertIn("e.reason_type IN (1,2,3,4,5,6,7,8,10,11,22,23)",
+            self.assertIn("e.reason_type IN (1,2,3,4,6,7,8,10,11,22,23)",
                           query.call_args.args[0])
             query.return_value = [["1", "0", "616C696365", "616C696365", "0"]]
             job.population(0, H, True)
             self.assertIn("e.reason_type IN (1,2,3,4,5,6,7,8,10,11,22,23)",
                           query.call_args.args[0])
+
+    def test_phase3_failure_does_not_block_observations(self):
+        import racewar_phase3_publish as phase3
+        with patch.object(phase3, "publish", side_effect=[SystemExit("timeout"), 6]) as publish:
+            with self.assertRaises(SystemExit) as failed:
+                phase3.publish_with_fallback(100)
+            self.assertEqual(failed.exception.code, phase3.PHASE3_FAILED)
+            self.assertEqual(publish.call_args.kwargs, {"observation_only": True, "reason": "SystemExit"})
+
+    def test_phase3_revision_mismatch_does_not_block_scoring(self):
+        from dataclasses import asdict, replace
+        import racewar_phase3_publish as phase3
+        from racewar_assistance import REVISION, initial
+        old = initial(5)
+        old = replace(old, state=replace(old.state, revision=REVISION-1, hour=10))
+        with patch.object(job, "run_sql", return_value=[[json.dumps(asdict(old)), str(10*H)]]):
+            controller, exists = phase3.load_controller(5)
+        self.assertTrue(exists)
+        self.assertEqual(controller.state.revision, REVISION)
+        self.assertEqual(controller.state.hour, -1)
+        self.assertTrue(controller.bootstrap_used)
+        self.assertFalse(controller.state.available)
+
+    def test_phase3_quest_epics_are_not_standalone_activity(self):
+        with patch.object(job, "run_sql", return_value=[]) as query:
+            job.account_hour_rows(0, H)
+            self.assertNotIn("e.reason_type<>5", query.call_args.args[0])
+            job.account_hour_rows(0, H, exclude_quest_epics=True)
+            sql = query.call_args.args[0]
+            self.assertIn("e.reason_type<>5", sql)
+            self.assertIn("FROM xp_gain_hour", sql)
 
     def test_account_hours_use_historical_identity_and_split_cross_faction(self):
         rows = [
@@ -106,6 +137,17 @@ class MeasureTests(unittest.TestCase):
             job.export_window(0, H, H + job.LAG)
             self.assertEqual(calls[0], "health")
 
+    def test_snapshot_deadline_and_large_stderr(self):
+        # A real child blocks after filling stderr; the snapshot must abort and
+        # reap it rather than deadlock while waiting for the result marker.
+        program = "import sys,time; sys.stderr.write('x'*200000); sys.stderr.flush(); time.sleep(30)"
+        with patch.object(job, "mysql_command", return_value=([sys.executable, "-c", program], dict(os.environ))), \
+                patch.object(job, "SNAPSHOT_TIMEOUT", 0.2):
+            with self.assertRaises(SystemExit):
+                with job.consistent_snapshot():
+                    self.fail("hung client returned a result")
+        self.assertIsNone(job._snapshot)
+
     def test_collector_health_states(self):
         for rows, expected in (([["0", "0"]], "unknown"), ([["7200", "0"]], "unknown"),
                                ([["3600", "0"]], "verified"), ([["3600", "1"]], "gap")):
@@ -158,6 +200,10 @@ def seed(now: int) -> None:
                f"source_site,created_at,racewar,level) VALUES(UNHEX(MD5('bought')),8100,500,500,1,12,1,{stamp},2,40),"
                f"(UNHEX(MD5('staff')),8101,500,500,1,1,1,{stamp},2,60),"
                f"(UNHEX(MD5('bottle')),8102,500,500,1,9,1,{stamp},2,40)")
+    # Fixed quest payouts must not change the earned epics domain.
+    sql.append(f"INSERT INTO epic_ledger(operation_id,pid,delta,balance_after,epic_revision,reason_type,"
+               f"source_site,created_at,racewar,level) VALUES(UNHEX(MD5('bartender')),8000,400,500,2,5,"
+               f"1,{stamp},1,40)")
     # Artifacts: two major artifacts on good players, one on evil, one on the ground.
     sql.append("INSERT INTO player_data(pid,name,racewar,level) VALUES(8200,'HolderA',1,50),(8201,'HolderB',1,50),"
                "(8202,'HolderC',2,50)")
@@ -227,6 +273,7 @@ def mysql_journey() -> None:
     print("racewar score job MariaDB journey passed")
     stone_report_journey(now)
     durable_observation_journey(now)
+    phase3_publication_journey(now)
 
 
 def stone_report_journey(now):
@@ -363,6 +410,69 @@ def durable_observation_journey(now):
         assert result["source_health"]["population"] == "verified"
         assert [step["collector_health"] for step in result["replay"]] == ["verified", "verified"]
     print("durable collection, exactly-once XP, account incarnation and readiness journey passed")
+
+
+def phase3_publication_journey(now):
+    """Exercise the real journal, restart, lease refusal and failure fallback."""
+    import racewar_phase3_publish as phase3
+    env = {job.ENV + name: os.environ["DB_" + name] for name in ("HOST", "PORT", "USER")}
+    env.update({job.ENV + "DATABASE": os.environ["DB_NAME"],
+                job.ENV + "PASSWORD": os.environ["DB_PASSWD"]})
+    with patch.dict(os.environ, env):
+        epoch, begun = job.season()
+        begun = max(begun, job.observation_start())
+        previous = job.last_state(epoch)
+        # Keep evidence deterministic here: the scoring/receipt queries have
+        # their own journeys; this one exercises actual controller persistence.
+        from dataclasses import asdict
+        from racewar_assistance import evaluate
+        from racewar_scoring import Score
+
+        def evaluated(controller, start, _begun, bootstrap=False):
+            state = evaluate(controller, hour=start // H, score=Score(Fraction(20), 100),
+                             full_window=True, population_verified=True, good_hours=40,
+                             evil_hours=60, bootstrap=bootstrap)
+            return state, {"controller": asdict(state), "economic_eligible": False}
+
+        with patch.object(phase3, "evaluate_hour", side_effect=evaluated):
+            self_now = (previous.hour + 2)*H + job.LAG
+            assert phase3.publish(self_now) == 1
+            first, exists = phase3.load_controller(epoch)
+            assert exists and first.state.hour == previous.hour + 1
+            assert first.state.streak == 1
+            assert phase3.publish(self_now + H) == 1
+            second, exists = phase3.load_controller(epoch)
+            assert exists and second.state.hour == first.state.hour + 1
+            assert second.state.streak == 2
+            last = job.last_state(epoch)
+            # A stale publisher must not insert even a well-formed new row.
+            _, row = job.score_hour(epoch, last, (last.hour + 1)*H, begun, {})
+            try:
+                phase3.guarded_insert(epoch, last.hour-1, [row])
+                raise AssertionError("stale publisher succeeded")
+            except SystemExit:
+                pass
+            assert job.last_state(epoch) == last
+            # A long backlog is drained in bounded batches, oldest first.
+            assert phase3.publish(self_now + 20*H) == phase3.PHASE3_BATCH_HOURS
+            assert job.last_state(epoch).hour == last.hour + phase3.PHASE3_BATCH_HOURS
+        with patch.object(phase3, "evaluate_hour", side_effect=ValueError("bad evidence")):
+            latest = job.last_state(epoch)
+            try:
+                phase3.publish_with_fallback((latest.hour+2)*H + job.LAG)
+                raise AssertionError("Phase 3 failure exited successfully")
+            except SystemExit as failed:
+                assert failed.code == phase3.PHASE3_FAILED, failed.code
+        saved = job.run_sql("SELECT JSON_EXTRACT(domains,'$.phase3.unavailable'),"
+                            "JSON_UNQUOTE(JSON_EXTRACT(domains,'$.phase3.reason')) "
+                            f"FROM racewar_score WHERE season_epoch={epoch} ORDER BY hour_start DESC LIMIT 1")
+        assert saved == [["true", "ValueError"]], saved
+        assert job.last_state(epoch).hour == latest.hour + 1
+        # Recovering the old internal controller is safe only if the skipped
+        # observation forces requalification on the next valid evaluation.
+        recovered, exists = phase3.load_controller(epoch)
+        assert exists and recovered.state.hour == latest.hour
+    print("Phase 3 publication, restart, lease, bounded catch-up and fallback journey passed")
 
 
 if __name__ == "__main__":

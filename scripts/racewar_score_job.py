@@ -14,7 +14,7 @@ rows the game commits with the faction and level of the time:
                                            difficulty, a group's touch split by
                                            faction, one per zone and side per day
   epics        epic_ledger                 epics earned (awards, not purchases,
-                                           refunds or staff adjustments)
+                                           refunds, staff or bartender awards)
   population   active account-hours: hours in which an account gained XP, touched
                a stone, took part in a kill, traded cargo or earned epics
   naval_pvp    ship_sink_event             sinkings of the other side's player
@@ -47,6 +47,8 @@ import contextlib
 import json
 import os
 import subprocess
+import tempfile
+import threading
 import sys
 import time
 from collections import defaultdict
@@ -56,8 +58,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from racewar_scoring import DOMAINS, Domain, State, advance, calculate, target  # noqa: E402
 
+# The optional Phase 3 scorer imports this module; share the live SQL snapshot
+# when this file was launched as a script rather than imported as a module.
+if __name__ == "__main__":
+    sys.modules["racewar_score_job"] = sys.modules[__name__]
+
 ENV = "RACEWAR_SCORE_DB_"
-POLICY_REVISION = 5
+POLICY_REVISION = 6
 HOUR = 3600
 DAY = 24 * HOUR
 WINDOW = DAY
@@ -69,6 +76,8 @@ KILLER, VICTIM = 1, 3  # combat_participant_role
 SALE = 2  # cargo_trade.action
 # Exclude reason 9 (bottle redemption): existing epics are transferred, not earned.
 EARNED_EPICS = "1,2,3,4,5,6,7,8,10,11,22,23"
+# Fixed bartender rewards are assistance, not comparable progression evidence.
+SCORED_EPICS = "1,2,3,4,6,7,8,10,11,22,23"
 MAJOR_ARTIFACT, ON_PLAYER = 1, 3  # artifacts.type, artifacts.locType
 
 
@@ -78,6 +87,7 @@ def mysql_command(*arguments: str) -> tuple[list[str], dict[str, str]]:
         raise SystemExit("missing environment: " + ", ".join(missing))
     command = [
         "mysql", "--no-defaults", "--batch", "--skip-column-names",
+        "--skip-reconnect", "--connect-timeout=10",
         "--host=" + os.environ.get(ENV + "HOST", "localhost"),
         "--port=" + os.environ.get(ENV + "PORT", "3306"),
         "--user=" + os.environ[ENV + "USER"],
@@ -87,40 +97,77 @@ def mysql_command(*arguments: str) -> tuple[list[str], dict[str, str]]:
 
 
 _snapshot = None  # the open client session while consistent_snapshot() is active
+SNAPSHOT_TIMEOUT = 300
+QUERY_TIMEOUT = 60
 
 
 @contextlib.contextmanager
 def consistent_snapshot():
-    """Answer every run_sql() inside this block from one read-only InnoDB snapshot."""
+    """One read-only snapshot, with a hard deadline and no undrained stderr pipe."""
     global _snapshot
+    if _snapshot is not None:
+        raise RuntimeError("nested snapshot")
     command, env = mysql_command("--unbuffered")
-    client = subprocess.Popen(command, env=env, text=True, stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    _snapshot = client
-    try:
-        run_sql("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ; "
-                "START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
-        yield
-    finally:
-        _snapshot = None
-        client.stdin.close()
-        client.wait()
+    with tempfile.TemporaryFile(mode="w+t") as errors:
+        client = subprocess.Popen(command, env=env, text=True, stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=errors)
+        expired = threading.Event()
+
+        def abort():
+            expired.set()
+            client.kill()
+
+        watchdog = threading.Timer(SNAPSHOT_TIMEOUT, abort)
+        watchdog.daemon = True
+        _snapshot = client
+        watchdog.start()
+        try:
+            run_sql("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ; "
+                    "START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
+            yield
+            if expired.is_set() or client.poll() is not None:
+                raise SystemExit("snapshot interrupted")
+        finally:
+            _snapshot = None
+            watchdog.cancel()
+            watchdog.join()
+            try:
+                client.stdin.close()
+            except BrokenPipeError:
+                pass
+            try:
+                client.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                client.kill()
+                client.wait()
+            client.stdout.close()
+        if expired.is_set() or client.returncode != 0:
+            errors.seek(0)
+            raise SystemExit("snapshot failed: " + errors.read(4096).strip())
 
 
 def run_sql(sql: str) -> list[list[str]]:
     """Run statements through the mysql client; return the last result's rows."""
     if _snapshot is not None:
         marker = "racewar_end_of_result"
-        _snapshot.stdin.write(f"SET time_zone='+00:00'; {sql};\nSELECT '{marker}';\n")
-        _snapshot.stdin.flush()
+        try:
+            _snapshot.stdin.write(f"SET time_zone='+00:00'; {sql};\nSELECT '{marker}';\n")
+            _snapshot.stdin.flush()
+        except BrokenPipeError as error:
+            raise SystemExit("snapshot client disconnected") from error
         rows = []
         for line in _snapshot.stdout:
             if line.rstrip("\n") == marker:
                 return rows
             rows.append(line.rstrip("\n").split("\t"))
-        raise SystemExit("query failed: " + _snapshot.stderr.read().strip())
-    command, env = mysql_command("-e", "SET time_zone='+00:00'; " + sql)
-    result = subprocess.run(command, env=env, capture_output=True, text=True, check=False)
+        raise SystemExit("snapshot query failed or timed out")
+    command, env = mysql_command()
+    try:
+        result = subprocess.run(command, env=env, capture_output=True, text=True, check=False,
+                                input="SET time_zone='+00:00'; " + sql + ";\n",
+                                timeout=QUERY_TIMEOUT)
+    except subprocess.TimeoutExpired as error:
+        raise SystemExit("query timed out") from error
     if result.returncode != 0:
         raise SystemExit("query failed: " + result.stderr.strip())
     return [line.split("\t") for line in result.stdout.splitlines()]
@@ -188,7 +235,7 @@ def epics(start: int, end: int, complete: bool) -> Domain:
     rows = run_sql(
         "SELECT e.racewar, SUM(e.delta), COUNT(DISTINCT e.pid) FROM epic_ledger e "
         f"WHERE {between('e.created_at', start, end)} AND {eligible('e')} AND e.delta>0 "
-        f"AND e.reason_type IN ({EARNED_EPICS}) GROUP BY e.racewar")
+        f"AND e.reason_type IN ({SCORED_EPICS}) GROUP BY e.racewar")
     earned = {int(side): (int(amount), int(players)) for side, amount, players in rows}
     return share(earned.get(1, (0, 0))[0], earned.get(2, (0, 0))[0],
                  sum(players for _amount, players in earned.values()), complete)
@@ -201,9 +248,10 @@ ACCOUNT_INCARNATION = ("IF(s.account_name IS NULL OR s.account_name='' OR s.acco
                        "CONCAT(HEX(LOWER(s.account_name)),'@',UNIX_TIMESTAMP(s.account_created_at)))")
 
 
-def account_hour_rows(start: int, end: int):
+def account_hour_rows(start: int, end: int, *, cargo_only=False, exclude_quest_epics=False):
     """Return observed outcome/account-hour attribution; never expose rows publicly."""
     hour = "FLOOR(UNIX_TIMESTAMP({})/3600)"
+    quest_filter = " AND e.reason_type<>5" if exclude_quest_epics else ""
     sources = " UNION ".join((
         f"SELECT x.pid, x.racewar, {hour.format('x.hour_start')} h FROM xp_gain_hour x "
         f"WHERE {between('x.hour_start', start, end)} AND x.racewar IN (1,2) AND x.gains>0",
@@ -217,8 +265,13 @@ def account_hour_rows(start: int, end: int):
         f"WHERE {between('c.occurred_at', start, end)} AND {eligible('c')}",
         f"SELECT e.pid, e.racewar, {hour.format('e.created_at')} FROM epic_ledger e "
         f"WHERE {between('e.created_at', start, end)} AND {eligible('e')} AND e.delta>0 "
-        f"AND e.reason_type IN ({EARNED_EPICS})",
+        f"AND e.reason_type IN ({EARNED_EPICS}){quest_filter}",
     ))
+    if cargo_only:
+        sources = (f"SELECT c.pid,c.racewar,{hour.format('c.occurred_at')} h FROM cargo_trade c "
+                   f"WHERE {between('c.occurred_at', start, end)} AND {eligible('c')} "
+                   "AND c.action=2 AND c.goods=1 AND c.crates>0 "
+                   "AND c.amount_copper>0 AND c.cost_basis_copper>0")
     # Resolve ownership from immutable login observations, not today's character map.
     # Facts here are already grouped by hour (including XP batches). If ownership
     # changed during that hour, the original actor cannot be resolved safely.
@@ -357,7 +410,7 @@ def last_state(epoch: int) -> State | None:
 
 
 def score_hour(epoch: int, state: State, hour_start: int, begun: int,
-               held: dict[str, int]) -> tuple[State, str]:
+               held: dict[str, int], *, assistance=None) -> tuple[State, str]:
     end = hour_start + HOUR
     start = end - WINDOW
     full = start >= begun
@@ -379,6 +432,8 @@ def score_hour(epoch: int, state: State, hour_start: int, begun: int,
                         "valid": eligible and health[name] == "verified",
                         "source_health": health[name], "sample_eligible": eligible}
     detail["artifacts"] = {**held, "scored": False}
+    if assistance is not None:
+        detail["phase3"] = assistance
     good = "NULL" if score.good is None else f"{float(score.good):.6f}"
     row = (f"({epoch},FROM_UNIXTIME({hour_start}),{POLICY_REVISION},{score.coverage},{good},"
            f"{'NULL' if wanted is None else wanted},{state.tier},{state.candidate},{state.streak},"
@@ -455,6 +510,9 @@ def main() -> None:
     parser.add_argument("--now", type=int, default=None, help="UNIX time to score up to (tests)")
     parser.add_argument("--export-start", type=int, help="read-only replay start, UTC Unix seconds")
     parser.add_argument("--export-end", type=int, help="read-only replay end, UTC Unix seconds")
+    parser.add_argument("--phase3", action="store_true", help="publish Phase 3 recommendation alongside observation")
+    parser.add_argument("--phase3-bootstrap", action="store_true",
+                        help="one-time authorized initialization from verified history")
     arguments = parser.parse_args()
     now = arguments.now if arguments.now is not None else int(time.time())
     if arguments.export_start is not None or arguments.export_end is not None:
@@ -466,7 +524,14 @@ def main() -> None:
         except ValueError as error:
             parser.error(str(error))
         return
-    run(now)
+    phase3 = arguments.phase3 or os.environ.get("RACEWAR_SCORE_PHASE3") == "1"
+    if arguments.phase3_bootstrap and not phase3:
+        parser.error("--phase3-bootstrap requires Phase 3 publication")
+    if phase3:
+        from racewar_phase3_publish import publish_with_fallback
+        publish_with_fallback(now, bootstrap=arguments.phase3_bootstrap)
+    else:
+        run(now)
 
 
 if __name__ == "__main__":

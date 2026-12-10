@@ -179,11 +179,13 @@ def replay_step(state, *, season_epoch, hour, stones, activity, full_window, ver
                    score=result["score"], full_window=full_window)
 
 
-def window_evidence(start, end):
+def window_evidence(start, end, *, exclude_quest_epics=False):
     """The candidate's inputs and their verification for one window."""
     health = domain_health(start, end)  # inside the snapshot; read first regardless
     stones = zone_summary(row[1:] for row in read_snapshot(start, end) if row[0] == "zone")
-    activity = account_evidence(account_hour_rows(start, end), start, end)
+    rows = (account_hour_rows(start, end, exclude_quest_epics=True) if exclude_quest_epics
+            else account_hour_rows(start, end))
+    activity = account_evidence(rows, start, end)
     # Stone touches and epic awards commit transactionally; account-hours also need the
     # XP and cargo collector, and a known identity for every row (ambiguous_rows == 0).
     verified = health["zones"] == health["epics"] == health["population"] == "verified"

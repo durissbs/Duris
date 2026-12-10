@@ -13,5 +13,7 @@ Environment=RACEWAR_SCORE_DB_HOST=127.0.0.1 RACEWAR_SCORE_DB_PORT=3307
 ExecStart=/usr/bin/python3 %h/duris/scripts/racewar_score_job.py
 NoNewPrivileges=true
 Restart=on-failure
+# 3: Phase 3 failed after saving observation rows; show failed, do not retry.
+RestartPreventExitStatus=3
 RestartSec=5min
 TimeoutStartSec=10min
