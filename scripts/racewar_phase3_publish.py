@@ -15,6 +15,8 @@ from racewar_phase3_preview import cargo_candidate
 from racewar_scoring import Score, State
 
 PHASE3_BATCH_HOURS = 6
+# Exit status after the observation fallback; the service does not retry it.
+PHASE3_FAILED = 3
 
 COLUMNS = ("season_epoch,hour_start,policy_revision,coverage,good_score,target_tier,tier,"
            "candidate,streak,last_transition_hour,available,domains")
@@ -85,7 +87,7 @@ def guarded_insert(epoch, expected, rows):
     return count
 
 
-def publish(now, *, bootstrap=False, observation_only=False):
+def publish(now, *, bootstrap=False, observation_only=False, reason=None):
     with job.consistent_snapshot():
         current, observed = job.season(), job.observation_start()
         if current is None or observed is None:
@@ -120,7 +122,7 @@ def publish(now, *, bootstrap=False, observation_only=False):
         held = job.artifacts()
         for start in range(first, last + 1, job.HOUR):
             if observation_only:
-                detail = {"unavailable": True, "economic_candidate": False,
+                detail = {"unavailable": True, "reason": reason, "economic_candidate": False,
                           "economic_eligible": False, "good_score": None}
             else:
                 controller, detail = evaluate_hour(controller, start, begun,
@@ -145,4 +147,7 @@ def publish_with_fallback(now, *, bootstrap=False):
         # Never reuse a failed snapshot or publish partially evaluated grants.
         # Re-read the lease and season in a new snapshot before ordinary scoring.
         print(f"Phase 3 unavailable: {error}", file=sys.stderr)
-        return publish(now, observation_only=True)
+        # Record only the class name: the row's JSON is embedded in SQL unescaped.
+        publish(now, observation_only=True, reason=type(error).__name__)
+        # Observations are saved, but staff must see that assistance stopped.
+        raise SystemExit(PHASE3_FAILED) from error

@@ -48,8 +48,10 @@ class MeasureTests(unittest.TestCase):
     def test_phase3_failure_does_not_block_observations(self):
         import racewar_phase3_publish as phase3
         with patch.object(phase3, "publish", side_effect=[SystemExit("timeout"), 6]) as publish:
-            self.assertEqual(phase3.publish_with_fallback(100), 6)
-            self.assertEqual(publish.call_args.kwargs, {"observation_only": True})
+            with self.assertRaises(SystemExit) as failed:
+                phase3.publish_with_fallback(100)
+            self.assertEqual(failed.exception.code, phase3.PHASE3_FAILED)
+            self.assertEqual(publish.call_args.kwargs, {"observation_only": True, "reason": "SystemExit"})
 
     def test_phase3_revision_mismatch_does_not_block_scoring(self):
         from dataclasses import asdict, replace
@@ -456,10 +458,16 @@ def phase3_publication_journey(now):
             assert job.last_state(epoch).hour == last.hour + phase3.PHASE3_BATCH_HOURS
         with patch.object(phase3, "evaluate_hour", side_effect=ValueError("bad evidence")):
             latest = job.last_state(epoch)
-            assert phase3.publish_with_fallback((latest.hour+2)*H + job.LAG) == 1
-        saved = job.run_sql("SELECT JSON_EXTRACT(domains,'$.phase3.unavailable') "
+            try:
+                phase3.publish_with_fallback((latest.hour+2)*H + job.LAG)
+                raise AssertionError("Phase 3 failure exited successfully")
+            except SystemExit as failed:
+                assert failed.code == phase3.PHASE3_FAILED, failed.code
+        saved = job.run_sql("SELECT JSON_EXTRACT(domains,'$.phase3.unavailable'),"
+                            "JSON_UNQUOTE(JSON_EXTRACT(domains,'$.phase3.reason')) "
                             f"FROM racewar_score WHERE season_epoch={epoch} ORDER BY hour_start DESC LIMIT 1")
-        assert saved == [["true"]], saved
+        assert saved == [["true", "ValueError"]], saved
+        assert job.last_state(epoch).hour == latest.hour + 1
         # Recovering the old internal controller is safe only if the skipped
         # observation forces requalification on the next valid evaluation.
         recovered, exists = phase3.load_controller(epoch)

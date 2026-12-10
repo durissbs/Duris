@@ -8,7 +8,9 @@ REVISION = 8
 HOUR = 3600
 MAX_AGE = 2 * HOUR
 SUSTAINED_HOURS = 48
-OUTAGE_RESET_HOURS = 24
+# Longer than the one-day scoring window: one collector gap makes every
+# window that overlaps it unavailable, which is at least 24 hours.
+OUTAGE_RESET_HOURS = 48
 RECOVERY_HOURS = 2
 
 
@@ -61,7 +63,9 @@ def evaluate(controller, *, hour, score, full_window, population_verified,
         suspended = suspended if suspended is not None else old.hour + 1
     if old.tier and not old.available and suspended is None:
         suspended = old.hour
-    if suspended is not None and hour - suspended >= OUTAGE_RESET_HOURS:
+    # Contiguous unavailable hours are counted below; qualified recovery hours
+    # do not age the outage. Only a skipped stretch is judged by elapsed time.
+    if suspended is not None and not contiguous and hour - suspended >= OUTAGE_RESET_HOURS:
         old = replace(old, tier=0, candidate=0, streak=0, available=False)
         suspended = None
     pop = population_side(good_hours, evil_hours) if full_window and population_verified else 0

@@ -105,13 +105,26 @@ class AssistanceTests(unittest.TestCase):
         self.assertEqual(state.state.tier, 1)
         self.assertTrue(state.state.available)
 
+    def test_collector_gap_window_retains_tier(self):
+        # One gap marks every overlapping one-day window unavailable.
+        for unavailable, expected in ((24, 4), (30, 4), (48, 0)):
+            state = initial(2)
+            for hour in range(48):
+                state = step(state, hour, bootstrap=hour == 47)
+            hour = 48
+            for hour in range(48, 48 + unavailable):
+                state = step(state, hour, valid=False)
+            state = step(state, hour + 1)
+            state = step(state, hour + 2)
+            self.assertEqual(state.state.tier, expected, unavailable)
+
     def test_long_outage_and_opposite_target_discard_tier(self):
-        for resume in (80, 49):
+        for resume in (100, 49):
             state = initial(2)
             for hour in range(48):
                 state = step(state, hour, bootstrap=hour == 47)
             state = step(state, 48, valid=False)
-            state = step(state, resume, good=20 if resume == 80 else 80)
+            state = step(state, resume, good=20 if resume == 100 else 80)
             self.assertEqual(state.state.tier, 0)
             self.assertTrue(state.bootstrap_used)
 

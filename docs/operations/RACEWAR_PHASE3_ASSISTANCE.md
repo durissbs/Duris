@@ -35,7 +35,8 @@ to ordinary escalation requires an explicit operator command; it is not
 automatic and does not override economic eligibility.
 Suspend benefits on missing/stale evidence (two-hour age limit), wipe or disable.
 Retain a normal tier during short telemetry gaps, without granting benefits.
-Reset after 24 unavailable hours or neutral/opposite evidence; require two
+Reset after 48 unavailable hours (longer than the one-day window, so one
+collector gap cannot discard it) or neutral/opposite evidence; require two
 consecutive agreeing qualified hours before restoring at most the fresh target.
 Population-only grants must independently satisfy their severe evidence gate.
 Economic candidate requires both under 40% of ordinary cargo volume and
