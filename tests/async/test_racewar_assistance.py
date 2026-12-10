@@ -69,6 +69,18 @@ class AssistanceTests(unittest.TestCase):
         self.assertEqual(state.state.tier, 0)
         self.assertFalse(state.state.available)
 
+    def test_population_only_gap_requires_new_severe_streak(self):
+        state = initial(2)
+        for hour in range(48):
+            state = evaluate(state, hour=hour, score=Score(None, 0), full_window=True,
+                             population_verified=True, good_hours=20, evil_hours=80,
+                             sparse_verified=True)
+        self.assertTrue(state.population_only)
+        state = step(state, 49)
+        self.assertEqual(state.state.tier, 0)
+        self.assertEqual(active_tier(state, epoch=2, now=50*HOUR, enabled=True), 0)
+        self.assertFalse(state.population_only)
+
     def test_sparse_evidence_requires_complete_receipts(self):
         stones = dict(known_touches=0, unknown_attribution=0,
                       unknown_configuration=0, unmatched_awards=0)
