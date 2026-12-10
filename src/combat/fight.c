@@ -44,6 +44,7 @@
 #include "combat/ctf.h"
 #include "combat/damage.h"
 #include "combat/dam_mods.h"
+#include "world/racewar_assistance.h"
 #include "combat/training_dummy.h"
 #include "classes/disguise.h"
 #include "classes/dreadlord.h"
@@ -6483,6 +6484,8 @@ int raw_damage(P_char ch, P_char victim, double dam, uint flags, struct damage_m
 		}
 
 		dam = raw_profile_damage(damProf, IS_HARDCORE(ch), IS_HARDCORE(victim));
+		// Phase 3 assistance, once per delivered hit: mortal versus natural NPC only.
+		dam = racewar_assistance_damage(ch, victim, dam);
 
 		// debug("raw_damage: %s doing %f damage to %s (base=%f, added=%f, increased=%f, more=%f)!",
 		//       GET_NAME(ch),

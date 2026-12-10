@@ -91,6 +91,7 @@ using namespace std;
 #include "cmd/wikihelp.h"
 #include "core/safe_format.h"
 #include "abilities/abilities.h"
+#include "world/racewar_assistance.h"
 
 /* * external variables */
 
@@ -4665,10 +4666,11 @@ static void show_world_persistence(P_char ch)
 	send_to_char(line, ch);
 }
 
-// Racewar analytics Phase 1: the latest hourly score written by
-// scripts/racewar_score_job.py. Staff only; it has no gameplay effect.
+// Racewar analytics: the latest hourly score written by scripts/racewar_score_job.py,
+// then the Phase 3 assistance the game is applying now. Staff only.
 static void show_world_racewar(P_char ch)
 {
+	racewar_assistance_staff(ch, "");
 	sql_read_for(
 		ch,
 		"SELECT DATE_FORMAT(hour_start,'%Y-%m-%d %H:00'),season_epoch,coverage,good_score,"
@@ -4692,7 +4694,7 @@ static void show_world_racewar(P_char ch)
 			};
 			send_to_char_f(
 				actor,
-				"&+WRacewar balance&n (observation only, no gameplay effect)\r\n"
+				"&+WRacewar balance&n (published score)\r\n"
 				"Hour %s UTC, season %s, %d%% of weight covered%s\r\n",
 				row[0], row[1], number(2),
 				number(10) > 2 ? "  &+R(stale: is the scoring job running?)&n" :
@@ -4708,7 +4710,7 @@ static void show_world_racewar(P_char ch)
 					       100.0 - good);
 			}
 			const int tier = number(5), candidate = number(6);
-			send_to_char_f(actor, "Hypothetical assistance: tier %d for %s", abs(tier),
+			send_to_char_f(actor, "Phase 2 score tier %d for %s", abs(tier),
 				       side(tier));
 			if (row[4])
 				send_to_char_f(actor, "; target tier %d for %s", abs(number(4)),
@@ -4724,6 +4726,8 @@ static void show_world_racewar(P_char ch)
 			send_to_char("Domain         Good share  Samples\r\n", actor);
 			for (const cJSON *domain = domains->child; domain; domain = domain->next)
 			{
+				if (!strcmp(domain->string, "phase3"))
+					continue;
 				const double g =
 					cJSON_GetNumberValue(cJSON_GetObjectItem(domain, "good"));
 				const double e =
@@ -5337,7 +5341,11 @@ void do_world(P_char ch, char *argument, int /*cmd*/)
 		break;
 
 	case WORLD_RACEWAR:
-		show_world_racewar(ch);
+		argument = skip_spaces(argument);
+		if (*argument)
+			racewar_assistance_staff(ch, argument);
+		else
+			show_world_racewar(ch);
 		break;
 
 	case WORLD_CARGO:

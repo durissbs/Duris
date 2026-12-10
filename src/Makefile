@@ -261,6 +261,7 @@ OBJS =  $(SHIP_OBJS) \
 				 world/epic.o \
 				 world/epic_bonus.o \
 				 world/epic_bonus_state.o \
+				 world/racewar_assistance.o \
 				 persistence/deferred_save_policy.o \
 				 classes/epic_skills.o \
 				 classes/ethermancer.o \
