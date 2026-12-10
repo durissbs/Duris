@@ -38,12 +38,18 @@ class MeasureTests(unittest.TestCase):
     def test_epic_bottles_are_not_earned(self):
         with patch.object(job, "run_sql", return_value=[["1", "100", "10"]]) as query:
             job.epics(0, H, True)
-            self.assertIn("e.reason_type IN (1,2,3,4,5,6,7,8,10,11,22,23)",
+            self.assertIn("e.reason_type IN (1,2,3,4,6,7,8,10,11,22,23)",
                           query.call_args.args[0])
             query.return_value = [["1", "0", "616C696365", "616C696365", "0"]]
             job.population(0, H, True)
             self.assertIn("e.reason_type IN (1,2,3,4,5,6,7,8,10,11,22,23)",
                           query.call_args.args[0])
+
+    def test_phase3_failure_does_not_block_observations(self):
+        import racewar_phase3_publish as phase3
+        with patch.object(phase3, "publish", side_effect=[SystemExit("timeout"), 6]) as publish:
+            self.assertEqual(phase3.publish_with_fallback(100), 6)
+            self.assertEqual(publish.call_args.kwargs, {"observation_only": True})
 
     def test_phase3_quest_epics_are_not_standalone_activity(self):
         with patch.object(job, "run_sql", return_value=[]) as query:
@@ -178,6 +184,10 @@ def seed(now: int) -> None:
                f"source_site,created_at,racewar,level) VALUES(UNHEX(MD5('bought')),8100,500,500,1,12,1,{stamp},2,40),"
                f"(UNHEX(MD5('staff')),8101,500,500,1,1,1,{stamp},2,60),"
                f"(UNHEX(MD5('bottle')),8102,500,500,1,9,1,{stamp},2,40)")
+    # Fixed quest payouts must not change the earned epics domain.
+    sql.append(f"INSERT INTO epic_ledger(operation_id,pid,delta,balance_after,epic_revision,reason_type,"
+               f"source_site,created_at,racewar,level) VALUES(UNHEX(MD5('bartender')),8000,400,500,2,5,"
+               f"1,{stamp},1,40)")
     # Artifacts: two major artifacts on good players, one on evil, one on the ground.
     sql.append("INSERT INTO player_data(pid,name,racewar,level) VALUES(8200,'HolderA',1,50),(8201,'HolderB',1,50),"
                "(8202,'HolderC',2,50)")

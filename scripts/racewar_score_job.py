@@ -64,7 +64,7 @@ if __name__ == "__main__":
     sys.modules["racewar_score_job"] = sys.modules[__name__]
 
 ENV = "RACEWAR_SCORE_DB_"
-POLICY_REVISION = 5
+POLICY_REVISION = 6
 HOUR = 3600
 DAY = 24 * HOUR
 WINDOW = DAY
@@ -76,6 +76,8 @@ KILLER, VICTIM = 1, 3  # combat_participant_role
 SALE = 2  # cargo_trade.action
 # Exclude reason 9 (bottle redemption): existing epics are transferred, not earned.
 EARNED_EPICS = "1,2,3,4,5,6,7,8,10,11,22,23"
+# Fixed bartender rewards are assistance, not comparable progression evidence.
+SCORED_EPICS = "1,2,3,4,6,7,8,10,11,22,23"
 MAJOR_ARTIFACT, ON_PLAYER = 1, 3  # artifacts.type, artifacts.locType
 
 
@@ -233,7 +235,7 @@ def epics(start: int, end: int, complete: bool) -> Domain:
     rows = run_sql(
         "SELECT e.racewar, SUM(e.delta), COUNT(DISTINCT e.pid) FROM epic_ledger e "
         f"WHERE {between('e.created_at', start, end)} AND {eligible('e')} AND e.delta>0 "
-        f"AND e.reason_type IN ({EARNED_EPICS}) GROUP BY e.racewar")
+        f"AND e.reason_type IN ({SCORED_EPICS}) GROUP BY e.racewar")
     earned = {int(side): (int(amount), int(players)) for side, amount, players in rows}
     return share(earned.get(1, (0, 0))[0], earned.get(2, (0, 0))[0],
                  sum(players for _amount, players in earned.values()), complete)
@@ -526,8 +528,8 @@ def main() -> None:
     if arguments.phase3_bootstrap and not phase3:
         parser.error("--phase3-bootstrap requires Phase 3 publication")
     if phase3:
-        from racewar_phase3_publish import publish
-        publish(now, bootstrap=arguments.phase3_bootstrap)
+        from racewar_phase3_publish import publish_with_fallback
+        publish_with_fallback(now, bootstrap=arguments.phase3_bootstrap)
     else:
         run(now)
 

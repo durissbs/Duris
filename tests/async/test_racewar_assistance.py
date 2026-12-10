@@ -88,6 +88,33 @@ class AssistanceTests(unittest.TestCase):
         self.assertEqual(state.state.tier, 0)
         self.assertTrue(state.bootstrap_used)
 
+    def test_short_outage_retains_tier_but_requires_requalification(self):
+        state = initial(2)
+        for hour in range(48):
+            state = step(state, hour, bootstrap=hour == 47)
+        state = step(state, 48, valid=False)
+        self.assertEqual(state.state.tier, 4)
+        self.assertFalse(state.state.available)
+        state = step(state, 49)
+        self.assertEqual(active_tier(state, epoch=2, now=50*HOUR, enabled=True), 0)
+        state = step(state, 50)
+        self.assertEqual(active_tier(state, epoch=2, now=51*HOUR, enabled=True), 4)
+        state = step(state, 51, valid=False)
+        state = step(state, 52, good=40)
+        state = step(state, 53, good=40)
+        self.assertEqual(state.state.tier, 1)
+        self.assertTrue(state.state.available)
+
+    def test_long_outage_and_opposite_target_discard_tier(self):
+        for resume in (80, 49):
+            state = initial(2)
+            for hour in range(48):
+                state = step(state, hour, bootstrap=hour == 47)
+            state = step(state, 48, valid=False)
+            state = step(state, resume, good=20 if resume == 80 else 80)
+            self.assertEqual(state.state.tier, 0)
+            self.assertTrue(state.bootstrap_used)
+
     def test_spike_cannot_jump_tiers(self):
         state = initial(2)
         for hour in range(47):

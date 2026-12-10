@@ -37,14 +37,23 @@ constexpr benefits defaults(int tier)
 // Bartender rewards are fixed epic credits, not a percentage multiplier.
 // Tier is signed (positive Good, negative Evil); callers pass zero whenever
 // the adaptive grant is disabled, stale, unverified or from another season.
+constexpr int faction_tier(int side, int signed_tier)
+{
+	if (side == 1 && signed_tier >= 1 && signed_tier <= 4)
+		return signed_tier;
+	if (side == 2 && signed_tier >= -4 && signed_tier <= -1)
+		return -signed_tier;
+	return 0;
+}
+
+constexpr int assisted_faction(int signed_tier)
+{
+	return faction_tier(1, signed_tier) ? 1 : faction_tier(2, signed_tier) ? 2 : 0;
+}
+
 constexpr int bartender_epics(int side, int signed_tier)
 {
-	int tier = 0;
-	if (side == 1 && signed_tier >= 1 && signed_tier <= 4)
-		tier = signed_tier;
-	else if (side == 2 && signed_tier >= -4 && signed_tier <= -1)
-		tier = -signed_tier;
-	switch (tier)
+	switch (faction_tier(side, signed_tier))
 	{
 	case 1:
 		return 30;
@@ -107,8 +116,19 @@ constexpr double damage(double amount, actor source, actor target, int source_si
 
 // Base already includes mandatory penalties, but not discretionary bonuses.
 // Preserve the ordinary award even when it exceeds the combined cap.
-constexpr int epic_bonus(int base, int ordinary, int requested_percent, int cap_percent)
+enum class epic_source
 {
+	unknown,
+	zone_pve,
+	naval_npc_pve,
+	bartender,
+	other,
+};
+
+constexpr int epic_bonus(epic_source source, int base, int ordinary, int requested_percent, int cap_percent)
+{
+	if (source != epic_source::zone_pve && source != epic_source::naval_npc_pve)
+		return 0;
 	if (base <= 0 || ordinary <= 0 || requested_percent <= 0 || cap_percent <= 0)
 		return 0;
 	const int64_t existing = std::max<int64_t>(0, static_cast<int64_t>(ordinary) - base);

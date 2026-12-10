@@ -29,9 +29,15 @@ can accelerate to tier 3, respecting transition cooldown, only when the
 progression target has remained at least tier 3 or the stone sample is verified
 but sparse. The latter is explicitly population-only and capped at tier 3;
 no substitute progression score or economic grant. One explicit
-initialization may seed the sustained historical target after 48 verified hours.
+initialization may seed the sustained historical target after 48 verified hours,
+including T4 (50% damage, 30% protection, 20% eligible epics). This exception
+to ordinary escalation requires an explicit operator command; it is not
+automatic and does not override economic eligibility.
 Suspend benefits on missing/stale evidence (two-hour age limit), wipe or disable.
-Invalid/skipped hours reset the effective tier; do not resurrect stale grants.
+Retain a normal tier during short telemetry gaps, without granting benefits.
+Reset after 24 unavailable hours or neutral/opposite evidence; require two
+consecutive agreeing qualified hours before restoring at most the fresh target.
+Population-only grants must independently satisfy their severe evidence gate.
 Economic candidate requires both under 40% of ordinary cargo volume and
 positive net realized profit, ten independently attributed trading accounts
 and at least two port/commodity pairs. This is a diagnostic, not authority:
@@ -66,10 +72,12 @@ Replace the old level-46+ randomized quest reward, do not add to it.
   multiplier and Divine/other adaptive multipliers. No double credit or
   task completion side effect. The existing epic reason is quest_award (5);
   retain auditable actual paid amounts separately from the normalized score.
-  The Phase 3 account-hours query also excludes quest epic rows as standalone
-  activity evidence; ordinary XP/activity from doing the quest still counts.
+  The public/scored epics domain excludes reason 5 entirely. The Phase 3
+  account-hours exclusion only removes standalone quest epic evidence;
+  ordinary XP/activity from doing the quest still counts.
 - Configure payouts and cap within the agreed ceilings; runtime configuration
-  and global release switch must be delivered in the same PR.
+  and an independent global bartender release switch (separate from the
+  adaptive assistance switch) must be delivered in the same PR.
 
 ### Durable settlement requirements
 
@@ -134,8 +142,13 @@ ordinary non-epic reward preservation.
 The controller journal is opt-in through RACEWAR_SCORE_PHASE3=1 in the existing
 staff scorer environment, or --phase3. Explicit first-publication bootstrap uses
 --phase3-bootstrap; it is consumed by the first durable decision. Existing
-hourly records are not rewritten. The game does not consume the recommendation
-yet; publication alone cannot grant benefits.
+hourly records are not rewritten. Normal catch-up is limited to six hours per
+publication; explicit bootstrap additionally reads the historical qualification
+windows. If the Phase 3 snapshot fails, a fresh observation-only publication
+marks Phase 3 unavailable. Runtime consumers must reject missing/unavailable
+Phase 3 data on the latest row, never fall back to an older grant. A failed
+bootstrap attempt does not authorize a grant. The game does not consume the
+recommendation yet; publication alone cannot grant benefits.
 
 Staff preview (read-only credentials; no publication or activation):
 

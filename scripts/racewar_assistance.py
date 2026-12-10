@@ -4,10 +4,12 @@ from fractions import Fraction
 
 from racewar_scoring import State, advance, target
 
-REVISION = 7
+REVISION = 8
 HOUR = 3600
 MAX_AGE = 2 * HOUR
 SUSTAINED_HOURS = 48
+OUTAGE_RESET_HOURS = 24
+RECOVERY_HOURS = 2
 
 
 @dataclass(frozen=True)
@@ -18,6 +20,9 @@ class Controller:
     stable_hours: int = 0
     population_only: bool = False
     bootstrap_used: bool = False
+    suspended_since: int | None = None
+    recovery_target: int = 0
+    recovery_hours: int = 0
 
 
 def initial(epoch):
@@ -49,10 +54,16 @@ def evaluate(controller, *, hour, score, full_window, population_verified,
     contiguous = hour == old.hour + 1
     if hour <= old.hour:
         raise ValueError("duplicate or stale hour")
-    # A missing hour or invalid input revokes authority. Do not restore the
-    # old tier on the first qualified hour after a telemetry outage.
-    if not contiguous or not old.available:
-        old = replace(old, tier=0, candidate=0, streak=0)
+    # Preserve short-outage history, never its authority. A skipped hour is
+    # an outage too, even when the process did not publish an unavailable row.
+    suspended = controller.suspended_since
+    if old.tier and not contiguous:
+        suspended = suspended if suspended is not None else old.hour + 1
+    if old.tier and not old.available and suspended is None:
+        suspended = old.hour
+    if suspended is not None and hour - suspended >= OUTAGE_RESET_HOURS:
+        old = replace(old, tier=0, candidate=0, streak=0, available=False)
+        suspended = None
     pop = population_side(good_hours, evil_hours) if full_window and population_verified else 0
     sparse = wanted is None and full_window and sparse_verified and pop != 0
     side = (wanted > 0) - (wanted < 0) if wanted is not None else pop if sparse else 0
@@ -69,16 +80,45 @@ def evaluate(controller, *, hour, score, full_window, population_verified,
         # Population-only emergency assistance is explicitly separate from
         # the normalized score. At most T3, after 48 verified hours; no economics.
         eligible = sparse and abs(severe) >= SUSTAINED_HOURS
-        if eligible and old.tier * side >= 0:
+        if eligible and suspended is None and old.tier * side >= 0:
             transition = old.last_transition
             if old.tier == 3 * side or transition is None or hour - transition >= 24:
                 state = State(old.season, REVISION, hour, 3 * side, 0, 0,
                               transition if old.tier == 3 * side else hour, True)
                 return Controller(state, severe, 0, 0, True, controller.bootstrap_used)
-        state = State(old.season, REVISION, hour, 0, 0, 0,
-                      hour if old.tier else old.last_transition, False)
-        return Controller(state, severe, 0, 0, False, controller.bootstrap_used)
+        # Retain a normal grant during a short gap, but never carry a
+        # population-only grant without its own sustained evidence.
+        if old.tier and not controller.population_only:
+            suspended = hour if suspended is None else suspended
+            if hour - suspended + 1 >= OUTAGE_RESET_HOURS:
+                old = replace(old, tier=0)
+                suspended = None
+        else:
+            old = replace(old, tier=0)
+            suspended = None
+        state = State(old.season, REVISION, hour, old.tier, 0, 0,
+                      old.last_transition, False)
+        return Controller(state, severe, 0, 0, False, controller.bootstrap_used,
+                          suspended_since=suspended)
 
+    if suspended is not None and old.tier:
+        # Neutral/opposite evidence invalidates the old grant immediately.
+        if wanted * old.tier <= 0:
+            old = replace(old, tier=0, candidate=0, streak=0,
+                          last_transition=hour, available=False)
+        else:
+            recovery = (controller.recovery_hours + 1
+                        if contiguous and controller.recovery_target == wanted else 1)
+            if recovery < RECOVERY_HOURS:
+                state = State(old.season, REVISION, hour, old.tier, 0, 0,
+                              old.last_transition, False)
+                return Controller(state, 0, 0, 0, controller.population_only,
+                                  controller.bootstrap_used, suspended, wanted, recovery)
+            # Never restore a stronger grant than the fresh evidence supports.
+            restored = side * min(abs(old.tier), abs(wanted))
+            state = State(old.season, REVISION, hour, restored, 0, 0,
+                          hour if restored != old.tier else old.last_transition, True)
+            return Controller(state, 0, wanted, recovery, False, controller.bootstrap_used)
     # Do not inherit the population-only grant if progression evidence
     # disagrees. A new progression qualification must build from neutral.
     if controller.population_only and (old.tier * wanted <= 0 or abs(wanted) < 3):

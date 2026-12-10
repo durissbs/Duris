@@ -6,12 +6,15 @@ This module has no gameplay side effects. Caller must explicitly enable it.
 """
 from dataclasses import asdict, replace
 import json
+import sys
 
 import racewar_score_job as job
 from racewar_assistance import REVISION, Controller, evaluate, initial, sparse_stones_verified
 from racewar_phase2_readiness import shadow_score, window_evidence
 from racewar_phase3_preview import cargo_candidate
 from racewar_scoring import Score, State
+
+PHASE3_BATCH_HOURS = 6
 
 COLUMNS = ("season_epoch,hour_start,policy_revision,coverage,good_score,target_tier,tier,"
            "candidate,streak,last_transition_hour,available,domains")
@@ -21,16 +24,18 @@ def load_controller(epoch):
     rows = job.run_sql(
         "SELECT JSON_EXTRACT(domains,'$.phase3.controller'),UNIX_TIMESTAMP(hour_start) "
         f"FROM racewar_score WHERE season_epoch={epoch} AND "
-        "JSON_VALID(domains) AND JSON_EXTRACT(domains,'$.phase3') IS NOT NULL "
+        "JSON_VALID(domains) AND JSON_EXTRACT(domains,'$.phase3.controller') IS NOT NULL "
         "ORDER BY hour_start DESC LIMIT 1")
     if not rows:
         return initial(epoch), False
     payload, timestamp = rows[0]
     data = json.loads(payload)
     state = State(**data.pop("state"))
+    if state.season != epoch + 1 or state.revision != REVISION:
+        # An old revision cannot authorize assistance or a second bootstrap.
+        return replace(initial(epoch), bootstrap_used=True), True
     controller = Controller(state, **data)
-    if (state.season != epoch + 1 or state.revision != REVISION
-            or state.hour != int(timestamp) // job.HOUR or not -4 <= state.tier <= 4):
+    if state.hour != int(timestamp) // job.HOUR or not -4 <= state.tier <= 4:
         raise ValueError("invalid persisted Phase 3 controller")
     return controller, True
 
@@ -80,7 +85,7 @@ def guarded_insert(epoch, expected, rows):
     return count
 
 
-def publish(now, *, bootstrap=False):
+def publish(now, *, bootstrap=False, observation_only=False):
     with job.consistent_snapshot():
         current, observed = job.season(), job.observation_start()
         if current is None or observed is None:
@@ -95,15 +100,17 @@ def publish(now, *, bootstrap=False):
         expected = old.hour if old is not None else None
         state = old or State(season=epoch + 1, revision=job.POLICY_REVISION,
                              hour=latest // job.HOUR - 1)
-        controller, exists = load_controller(epoch)
+        controller, exists = (initial(epoch), False) if observation_only else load_controller(epoch)
         if bootstrap and exists:
-            raise ValueError("Phase 3 bootstrap is allowed only before the first durable decision")
+            print("Phase 3 bootstrap refused: a durable decision already exists")
+            bootstrap = False
         first = max((state.hour + 1) * job.HOUR,
                     latest - (job.MAX_HOURS_PER_RUN - 1) * job.HOUR)
         if first > latest:
             print("no new completed hour; no Phase 3 publication")
             return 0
-        if bootstrap:
+        last = min(latest, first + (PHASE3_BATCH_HOURS - 1) * job.HOUR)
+        if bootstrap and not observation_only:
             # Only an explicit first publication can replay historical state.
             # The last 48 hours must individually qualify; no fabricated score.
             for start in range(first - 47 * job.HOUR, first, job.HOUR):
@@ -111,10 +118,14 @@ def publish(now, *, bootstrap=False):
                     controller, _ = evaluate_hour(controller, start, begun)
         rows = []
         held = job.artifacts()
-        for start in range(first, latest + 1, job.HOUR):
-            controller, detail = evaluate_hour(controller, start, begun,
-                                               bootstrap=bootstrap and start == first)
-            if bootstrap and start == first:
+        for start in range(first, last + 1, job.HOUR):
+            if observation_only:
+                detail = {"unavailable": True, "economic_candidate": False,
+                          "economic_eligible": False, "good_score": None}
+            else:
+                controller, detail = evaluate_hour(controller, start, begun,
+                                                   bootstrap=bootstrap and start == first)
+            if bootstrap and not observation_only and start == first:
                 # Persist consumption even if the historical target did not qualify.
                 controller = replace(controller, bootstrap_used=True)
                 detail["controller"] = asdict(controller)
@@ -122,5 +133,16 @@ def publish(now, *, bootstrap=False):
             state, row = job.score_hour(epoch, state, start, begun, held, assistance=detail)
             rows.append(row)
     count = guarded_insert(epoch, expected, rows)
-    print(f"published {count} Phase 3 recommendation hour(s) for season {epoch}")
+    print(f"published {count} {'observation' if observation_only else 'Phase 3 recommendation'} hour(s) for season {epoch}")
     return count
+
+
+def publish_with_fallback(now, *, bootstrap=False):
+    """A failed Phase 3 snapshot must not block the observation journal."""
+    try:
+        return publish(now, bootstrap=bootstrap)
+    except (Exception, SystemExit) as error:
+        # Never reuse a failed snapshot or publish partially evaluated grants.
+        # Re-read the lease and season in a new snapshot before ordinary scoring.
+        print(f"Phase 3 unavailable: {error}", file=sys.stderr)
+        return publish(now, observation_only=True)
