@@ -43,7 +43,7 @@ Nothing below changes gameplay.
 
 ### Enabling
 
-1. Apply migrations through `0063` and deploy the server built from this change.
+1. Apply migrations through `0064` and deploy the server built from this change.
 2. Create a scoring account with read access to the facts and write access to scores:
 
    ```sql
@@ -61,6 +61,7 @@ Nothing below changes gameplay.
    GRANT SELECT (pid, racewar, level) ON <db>.player_data TO 'duris_racewar'@'127.0.0.1';
    GRANT SELECT (pid, account_name) ON <db>.account_characters TO 'duris_racewar'@'127.0.0.1';
    GRANT SELECT ON <db>.season_reset_state TO 'duris_racewar'@'127.0.0.1';
+   GRANT SELECT ON <db>.racewar_collector_run TO 'duris_racewar'@'127.0.0.1';
    GRANT SELECT, INSERT ON <db>.racewar_score TO 'duris_racewar'@'127.0.0.1';
    ```
 
