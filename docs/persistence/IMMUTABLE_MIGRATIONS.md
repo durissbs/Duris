@@ -1,5 +1,17 @@
 # Immutable Migration Ledger
 
+## PvP encounters (0065)
+
+`0065_pvp_encounters` creates `pvp_encounter` and `pvp_encounter_participant` for
+[non-fatal PvP encounter capture](../operations/PVP_ENCOUNTERS.md). It only creates new
+tables; existing tables and rows are untouched.
+
+`run --online-pvp-encounters` accepts only the sealed 66-step manifest ending at this
+migration, with every earlier step applied, on MariaDB 11.8. The running server never
+names the new tables, so they can be created while it runs. The runner bounds metadata
+and row-lock waits to one second, with the same production safeguards as the options
+below. Apply it during the restart countdown, just before installing the new server.
+
 ## Racewar durable observation (0064)
 
 `0064_racewar_durable_observation` supports Phase 2 of
