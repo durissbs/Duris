@@ -28747,7 +28747,7 @@ See also: SALVAGE, RECIPES, CRAFT, FORGE
 #
 
 #
-"Epic Costs Epic Skills Cost"
+"Epic Costs Epic Skills Cost Epic Skill Costs"
 Epic training spends epic points and platinum. Use 'epic skills' to find
 skills and teachers; ask the appropriate teacher about a skill to see the
 next step's cost. 'help epic skill cost' lists step and mastery prices.
@@ -30062,12 +30062,16 @@ Blackguard Skills Anti-Paladin Warrior
 A Blackguard is an Anti-Paladin/Warrior multiclass. Read 'help blackguard',
 'help anti-paladin skills' and 'help warrior skills'.
 #
-Kingdom Convert Kingdom Conversion
+Kingdom Convert Kingdom Conversion King Convert
 Syntax: kingdom convert
 A guild leader whose guild has raised a main guildhall can convert the
 guild into a kingdom that holds land around the hall. Kingdoms can be
 switched off on a server; 'kingdom help' says whether they run here and
 shows the prices. Read 'help kingdom'.
+#
+Khhiytik
+Khhiytik is the arid desert and badland homeland of the Thri-Kreen.
+Read 'help thri-kreen'.
 #
 Construct Upgrade Construct Town
 Guildhalls are built and upgraded with 'construct'; read 'help construct'.

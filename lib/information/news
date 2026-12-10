@@ -6,8 +6,21 @@
 &+W======================================================================&n
 &+WUpdated: December 10, 2026&n
 
-Welcome back! The racewar comparison now looks at a single day.
+Welcome back! Player fights now go on the record, deaths or not.
 Newest first. The full archive is on the website.
+
+&+R12/10/26&n &+L-&n &+YEvery skirmish on the record&n
+&+W----------------------------------------------------------------------&n
+
+&+CPvP&n
+&+Y-&n Fights between opposing players are now recorded even when nobody
+  dies. A fight ends after &+Y60 seconds&n without combat. An hour later the
+  website's PvP page lists it with the room, how long it lasted, and
+  each side's players and levels.
+
+&+CRacewar&n
+&+Y-&n The &+C'racewar'&n comparison no longer counts epics from bartender
+  quests as epics earned.
 
 &+R12/10/26&n &+L-&n &+YRacewar, one day at a time&n
 &+W----------------------------------------------------------------------&n
