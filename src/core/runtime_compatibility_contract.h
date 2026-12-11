@@ -77,7 +77,7 @@ constexpr const char *RUNTIME_TABLE_SQL_LIST =
 	"'zone_story_quest_state_part','zone_touch_outcome','zone_touch_outcome_participant',"
 	"'zone_touches','zone_trophy','zones'";
 constexpr const char *RUNTIME_MYSQL8_METADATA_FINGERPRINT =
-	"23dfaa816ff3461a9b18ce11d34aac56852bf83c1ef5ba85d8462c8e55deee9a";
+	"66acdb93b5f37bfb87089d9cf4f08b87cfd2d2cf61b5d9bfe832964877563b5f";
 constexpr const char *RUNTIME_MARIADB10_11_METADATA_FINGERPRINT =
 	"2b9f6b49aab88a3b85b7ed6f8c13d078a35420f4320df1679a0959e42756e664";
 /* Includes the six telemetry stores introduced by migration 0014, the two

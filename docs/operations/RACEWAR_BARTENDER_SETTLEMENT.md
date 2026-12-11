@@ -138,7 +138,7 @@ balance is memory's and the save writes it.
 
 Not yet covered: a gameplay journey on a running server (ask and kill quests,
 a kill quest retried from state 8, staff, copyover between commit and
-delivery). The MySQL 8 schema fingerprint is measured by CI.
+delivery).
 
 ## Decisions (owner, 2026-12-11)
 
