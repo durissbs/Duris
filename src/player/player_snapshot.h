@@ -359,7 +359,7 @@ struct player_pending_world_quest
 	int32_t accepted_level = 0;
 	int64_t quest_started = 0;
 	uint8_t racewar = 0;
-	std::string account_name;
+	std::string account_name{};
 };
 
 struct player_snapshot
