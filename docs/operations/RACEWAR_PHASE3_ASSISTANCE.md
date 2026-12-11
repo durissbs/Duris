@@ -164,7 +164,8 @@ it is not authoritative live state and does not authorize bootstrap.
 ## Runtime (game server)
 
 `src/world/racewar_assistance.c` reads the latest `racewar_score` row of the
-running season once a minute. It grants nothing unless that row carries a
+running season once a minute, malformed or not (a bad latest row revokes rather
+than letting an older row speak). It grants nothing unless that row carries a
 Phase 3 controller state of the current revision and season that is
 `available`, and only from the end of its hour for two hours. A failed read
 keeps the last decision, which still expires on that clock.
@@ -185,10 +186,17 @@ Properties, all default `0` (off):
 
 Combat scales once per delivered hit (`raw_damage`), only between a mortal and a
 natural NPC. Staff, pets, charmed or switched NPCs, NPCs following a player and
-trap casters count as unknown and are unchanged. A player ship counts only while
+trap casters count as unknown and are unchanged. So do guards, protectors and every
+NPC in a hometown: fighting a faction's defenders is racewar, not PvE. A player ship counts only while
 its owner is aboard and every other mortal aboard is on the owner's side; ram
 recoil and other attacker-less damage is unchanged. The only NPC-ship epic payout
 (Cyric's Revenge via the ship-PvP frag path) receives no bonus.
+
+The epic stone bonus is computed on the eligible base after the mandatory
+modifiers (task penalty, faction epic modifier, difficulty dial) and is stored per
+participant (`zone_touch_outcome_participant.assist_bonus`, zone touch payload v6).
+The scorer subtracts it from earned epics, so assistance never raises the assisted
+side's score.
 
 Cargo and repair discounts additionally require `economic_eligible` on the
 published row, which the scorer keeps false; population-only grants and staff
@@ -196,8 +204,9 @@ overrides never discount. The discounted cargo price is the slot's cost basis.
 
 Staff: `world racewar` shows the live state, switches and published score.
 `world racewar override <-4..4|clear>` (Greater God and above) replaces the
-published tier until cleared, reboot or season reset; it is wizlogged and
-written to the wizcmds log. Players: `racewar` lists the benefits in force.
+published tier until cleared or the season resets. It is stored in
+`racewar_assist_override`, reloaded every minute and at boot (so it survives
+copyover), wizlogged and written to the wizcmds log. Players: `racewar` lists the benefits in force.
 
 Activation order (owner permission required for production): validate Phase 2
 evidence, set `RACEWAR_SCORE_PHASE3=1` on the scorer, review the preview, decide

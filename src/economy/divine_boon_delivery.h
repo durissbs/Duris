@@ -55,6 +55,9 @@ bool divine_epic_delivery_from_combat(const critical_operation_id &operation,
 bool divine_epic_delivery_from_bartender(const critical_operation_id &operation, uint32_t pid,
 					 int64_t amount, uint64_t sequence, uint64_t previous,
 					 int64_t occurred_at, divine_epic_delivery *delivery);
+// Re-reads committed bartender receipts above `watermark` (world_quest.c). The
+// chain calls it when a delivery waits on a revision that never arrived.
+void world_quest_bartender_recover(uint32_t pid, uint64_t watermark);
 // Game-thread publication and login recovery use the same ordered checkpoint.
 void divine_boon_delivery_completed(const divine_epic_delivery &delivery);
 bool divine_boon_delivery_recover(char_data *character,

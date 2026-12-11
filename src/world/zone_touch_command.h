@@ -22,6 +22,7 @@
 
 constexpr uint16_t ZONE_TOUCH_PAYLOAD_VERSION = 2;
 constexpr uint16_t ZONE_TOUCH_BASE_PAYOUT_VERSION = 5;
+constexpr uint16_t ZONE_TOUCH_ASSIST_VERSION = 6;
 constexpr size_t ZONE_TOUCH_MAX_PARTICIPANTS = 15;
 constexpr size_t ZONE_TOUCH_LEGACY_RESULT_BYTES = 88;
 constexpr size_t ZONE_TOUCH_V2_RESULT_BYTES = 512;
@@ -34,6 +35,9 @@ struct zone_touch_award
 	uint8_t flags = 0; // blessing=1, outstanding task penalty=2
 	uint64_t boon_id = 0;
 	double base = 0;
+	// v6: the Phase 3 racewar assistance included in `amount`. Recorded per
+	// participant so the racewar scorer can exclude it from earned epics.
+	int32_t assist = 0;
 };
 
 struct zone_touch_payload

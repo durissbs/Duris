@@ -64,10 +64,12 @@ bool valid(const zone_touch_payload &payload)
 		{
 			const auto &award = payload.awards[index];
 			if (index < payload.group_size ?
-				    (award.amount <= 0 || award.flags > 3 ||
+				    (award.amount <= 0 || award.flags > 3 || award.assist < 0 ||
+				     award.assist >= award.amount ||
+				     (award.assist && !payload.prepared_delivery) ||
 				     (payload.prepared_delivery &&
 				      (!std::isfinite(award.base) || award.base <= 0))) :
-				    (award.amount || award.errand || award.flags))
+				    (award.amount || award.errand || award.flags || award.assist))
 				return false;
 		}
 	}
@@ -107,7 +109,10 @@ bool zone_touch_command_build(critical_command *command, critical_operation_id o
 	if (!command || !valid(payload))
 		return false;
 	uint16_t version = 1;
-	if (payload.configured_epic_base)
+	if (std::any_of(payload.awards.begin(), payload.awards.end(),
+			[](const zone_touch_award &award) { return award.assist; }))
+		version = ZONE_TOUCH_ASSIST_VERSION;
+	else if (payload.configured_epic_base)
 		version = ZONE_TOUCH_BASE_PAYOUT_VERSION;
 	else if (payload.stone_uid && payload.artifact_intents)
 		version = 4;
@@ -158,7 +163,7 @@ bool zone_touch_command_build(critical_command *command, critical_operation_id o
 		append_le<uint64_t>(&command->payload, payload.stone_uid);
 		append_le<int32_t>(&command->payload, payload.stone_level);
 		append_le<uint8_t>(&command->payload, payload.record_zone);
-		if (version == ZONE_TOUCH_BASE_PAYOUT_VERSION)
+		if (version >= ZONE_TOUCH_BASE_PAYOUT_VERSION)
 		{
 			uint8_t flags = 0;
 			if (payload.prepared_delivery)
@@ -181,6 +186,8 @@ bool zone_touch_command_build(critical_command *command, critical_operation_id o
 					&command->payload,
 					std::bit_cast<uint64_t>(payload.awards[i].base));
 			}
+			if (version == ZONE_TOUCH_ASSIST_VERSION)
+				append_le<int32_t>(&command->payload, payload.awards[i].assist);
 		}
 	}
 	if (payload.artifact_intents)
@@ -204,8 +211,7 @@ bool zone_touch_command_build(critical_command *command, critical_operation_id o
 bool zone_touch_command_decode_payload(const critical_command &command, zone_touch_payload *payload)
 {
 	if (!payload || command.type != critical_command_type::zone ||
-	    (command.payload_version < 1 ||
-	     command.payload_version > ZONE_TOUCH_BASE_PAYOUT_VERSION))
+	    (command.payload_version < 1 || command.payload_version > ZONE_TOUCH_ASSIST_VERSION))
 		return false;
 	*payload = {};
 	const uint8_t *cursor = command.payload.data();
@@ -230,16 +236,17 @@ bool zone_touch_command_decode_payload(const critical_command &command, zone_tou
 		    !read_le(&cursor, end, &payload->stone_level) ||
 		    !read_le(&cursor, end, &payload->record_zone))
 			return false;
-		if (command.payload_version == ZONE_TOUCH_BASE_PAYOUT_VERSION)
+		if (command.payload_version >= ZONE_TOUCH_BASE_PAYOUT_VERSION)
 		{
 			uint8_t flags = 0;
 			if (!read_le(&cursor, end, &flags) || flags > 3 || flags == 2 ||
 			    !read_le(&cursor, end, &payload->configured_epic_base) ||
 			    !read_le(&cursor, end, &payload->configured_group_size))
 				return false;
-			if (payload->configured_epic_base <= 0)
-				return false;
-			if (payload->configured_group_size <= 0)
+			// v5 exists for the configured base; v6 carries it only when known.
+			if (command.payload_version == ZONE_TOUCH_BASE_PAYOUT_VERSION &&
+			    (payload->configured_epic_base <= 0 ||
+			     payload->configured_group_size <= 0))
 				return false;
 			payload->prepared_delivery = flags & 1;
 			payload->artifact_intents = flags & 2;
@@ -263,6 +270,10 @@ bool zone_touch_command_decode_payload(const critical_command &command, zone_tou
 					return false;
 				payload->awards[i].base = std::bit_cast<double>(base);
 			}
+			if (command.payload_version == ZONE_TOUCH_ASSIST_VERSION &&
+			    (!read_le(&cursor, end, &payload->awards[i].assist) ||
+			     !payload->prepared_delivery))
+				return false;
 		}
 	}
 	if (payload->artifact_intents)

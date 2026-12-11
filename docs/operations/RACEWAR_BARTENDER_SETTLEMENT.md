@@ -54,8 +54,10 @@ completion already committed, and so did its receipt):
 
 1. **Bind the account.** `SELECT a.account_name, a.created_at FROM
    account_characters c JOIN accounts a USING (account_name) WHERE c.pid=? AND
-   c.deleted_at IS NULL FOR UPDATE`. If it does not match the frozen account
-   name, the award is 0 (receipt still written). `created_at` is stored as the
+   c.deleted_at IS NULL FOR UPDATE`. A completion admitted with no session
+   account (linkdead, a pet's final kill) binds to that owner. If a different
+   account was admitted, or the character has no live mapping, the award is 0
+   (receipt still written, log line). `created_at` is stored as the
    account incarnation, so an erased and recreated account name starts clean.
 2. **Lock the account-day.** `INSERT INTO bartender_epic_day (account_name,
    account_created_at, utc_day, credited) VALUES (…, 0) ON DUPLICATE KEY UPDATE
@@ -82,9 +84,12 @@ balance is memory's and the save writes it.
 
 ## Delivery (game thread) and recovery (login)
 
-- After the save commits, the existing `committed` callback reads the receipt
-  by its key and, if `amount > 0`, hands a `divine_epic_delivery` of a new
-  `quest` kind to `divine_boon_delivery_completed`. `apply` adds exactly the
+- After the save commits, the existing `committed` callback reads every
+  committed receipt above the watermark (`world_quest_bartender_recover`) and
+  hands each, as a `divine_epic_delivery` of a new `quest` kind, to
+  `divine_boon_delivery_completed`. If that read is missed, the next delivery
+  that waits on the gap triggers the same recovery once per watermark, so later
+  Divine awards are never held back. `apply` adds exactly the
   fixed amount, advances `epic_revision` and the watermark, prints the award,
   and touches nothing else: no errand bonus or penalty, Nexus, witch potion,
   epic bonus skill, difficulty dial, faction multiplier or task side effect.

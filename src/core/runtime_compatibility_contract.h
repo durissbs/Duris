@@ -22,7 +22,7 @@ constexpr const char *RUNTIME_BASELINE_ID = "duris-schema-2026-08-27-session11";
 constexpr const char *RUNTIME_BASELINE_FINGERPRINT =
 	"db13d7a42bf82bcbd32bac8d83224913c755fefd000ade6d4e798b1bd4f494dd";
 constexpr unsigned RUNTIME_BASELINE_TABLE_COUNT = 170;
-constexpr unsigned RUNTIME_CURRENT_TABLE_COUNT = 211;
+constexpr unsigned RUNTIME_CURRENT_TABLE_COUNT = 212;
 constexpr const char *RUNTIME_TABLE_SQL_LIST =
 	"'account_banks','account_bound_reward_pwipe_state','account_bound_reward_summons',"
 	"'account_bound_rewards','account_characters','account_erasure_evidence',"
@@ -63,7 +63,8 @@ constexpr const char *RUNTIME_TABLE_SQL_LIST =
 	"'player_spellbooks','player_timers','player_undead_slots','player_witnesses','poll_options',"
 	"'poll_votes','polls','prepstatement_duris_sql','private_chest_log','private_chests','progress',"
 	"'pvp_encounter','pvp_encounter_participant',"
-	"'quest_trophy','races','racewar_collector_run','racewar_score','racewar_stat_mods',"
+	"'quest_trophy','races','racewar_assist_override','racewar_collector_run',"
+	"'racewar_score','racewar_stat_mods',"
 	"'saved_item_affects','saved_item_extra_descr','saved_item_recovery_handoff','saved_items',"
 	"'season_reset_state','server_reboots','session_audit_outcome','ship_armor',"
 	"'ship_cargo_market_mods','ship_cargo_prices','ship_crew','ship_sink_event','ship_slots',"
@@ -79,7 +80,7 @@ constexpr const char *RUNTIME_TABLE_SQL_LIST =
 constexpr const char *RUNTIME_MYSQL8_METADATA_FINGERPRINT =
 	"66acdb93b5f37bfb87089d9cf4f08b87cfd2d2cf61b5d9bfe832964877563b5f";
 constexpr const char *RUNTIME_MARIADB10_11_METADATA_FINGERPRINT =
-	"2b9f6b49aab88a3b85b7ed6f8c13d078a35420f4320df1679a0959e42756e664";
+	"5279001c5ffbb1188322ea608ca522c26572bb48416d5a6b6ab3976a3ad45305";
 /* Includes the six telemetry stores introduced by migration 0014, the two
  * rollup stores introduced by migration 0017, the five Collector authority
  * stores introduced by migration 0018, corpse catalog authority introduced by
@@ -119,16 +120,17 @@ constexpr const char *RUNTIME_MARIADB10_11_METADATA_FINGERPRINT =
  * Migration 0061 stores the zone-story quest state across rows.
  * Migration 0062 remembers why a character last left the game.
  * Migration 0063 keeps outcome factions and adds the racewar analytics tables.
- * Migration 0066 adds the bartender epic account-day cap and receipts.
+ * Migration 0066 adds the bartender epic account-day cap and receipts, the staff
+ * assistance override and the per-participant stone assistance column.
  * Fingerprints are measured on MySQL 8 and MariaDB 10.11. */
 constexpr const char *RUNTIME_MIGRATION_HEAD_ID = "0066_racewar_bartender_settlement";
 constexpr unsigned RUNTIME_MIGRATION_HEAD_SEQUENCE = 67;
 constexpr const char *RUNTIME_MIGRATION_APPLY_CHECKSUM =
-	"adc3c499ffd255b3eced2117b98803f75963d447e96424ae177ccae337d9c32c";
+	"cf9283e4f14e84fc052cf966757cc4f26a4a5cb294595da056abe8c88124188c";
 constexpr const char *RUNTIME_MIGRATION_VERIFY_CHECKSUM =
-	"47f55c3a6b40708c6dd0a802759480f65a0683c8a5e9e2d9a084ecc7acf9eafa";
+	"7ca4511c2e85e15154bce27ff939ad372940ff21cf9f9a7c04b23db83532ab4b";
 constexpr const char *RUNTIME_MIGRATION_HISTORY_CHECKSUM =
-	"b7daa3b5231d30de20cc448561bc15d338b5d3b4a6710f38eb91c4e8aeeee7e7";
+	"264e3cbcc88f2cba545257ca39f035838ce78180377a9b6257f40216ecba737d";
 constexpr const char *LOOKUP_DATASET_NAME = "race_class";
 constexpr unsigned LOOKUP_DATASET_VERSION = 1;
 constexpr const char *RUNTIME_DB_CHARACTER_SET = "utf8mb4";

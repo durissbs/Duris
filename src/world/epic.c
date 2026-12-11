@@ -1306,32 +1306,41 @@ int epic_stone(P_obj obj, P_char ch, int cmd, char *arg)
 						    &award);
 			// Phase 3 assistance: an additive, capped bonus on the eligible base,
 			// frozen in this prepared receipt so recovery pays exactly what was
-			// prepared. The racewar score reads configured stone values, not this.
+			// prepared. The eligible base carries the mandatory modifiers (task
+			// penalty, faction epic modifier, difficulty dial) but no discretionary
+			// bonus. The bonus is recorded apart so the racewar score excludes it.
 			const int assist =
 				racewar_assistance_rates(participant, racewar_benefit::epics).epics;
+			int bonus = 0;
 			if (ready && assist)
 			{
-				const int eligible =
-					award.task_penalty ?
-						MAX(1,
-						    static_cast<int>(
-							    epic_value *
-							    get_property("epic.errand.penaltyMod",
-									 0.25))) :
-						epic_value;
-				const int bonus = racewar_assistance::epic_bonus(
-					racewar_assistance::epic_source::zone_pve, eligible,
-					award.amount, assist, 100);
+				double mandatory = get_property(IS_RACEWAR_EVIL(participant) ?
+									"epic.gain.modifier.evil" :
+									"epic.gain.modifier.good",
+								1.0) *
+						   difficulty_multiplier(DIFFICULTY_EPIC_GAIN);
+				if (award.task_penalty)
+					mandatory *= get_property("epic.errand.penaltyMod", 0.25);
+				const double eligible = epic_value * mandatory;
+				if (std::isfinite(eligible) && eligible >= 1 && eligible <= INT_MAX)
+					bonus = racewar_assistance::epic_bonus(
+						racewar_assistance::epic_source::zone_pve,
+						static_cast<int>(eligible), award.amount, assist,
+						100);
 				award.amount += bonus;
 				if (bonus)
 					logit(LOG_STATUS,
 					      "RACEWAR ASSIST: %s +%d epics at zone %d (base %d)",
-					      GET_NAME(participant), bonus, zone_number, eligible);
+					      GET_NAME(participant), bonus, zone_number,
+					      static_cast<int>(eligible));
 			}
-			touch.awards[i] = { award.amount, errand,
+			touch.awards[i] = { award.amount,
+					    errand,
 					    static_cast<uint8_t>((award.blessing ? 1 : 0) |
 								 (award.task_penalty ? 2 : 0)),
-					    award.boon_id, award.base };
+					    award.boon_id,
+					    award.base,
+					    bonus };
 		}
 		if (!ready || !zone_touch_transaction_submit(touch))
 		{

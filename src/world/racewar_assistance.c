@@ -29,10 +29,13 @@
 
 static racewar_assistance_decision current_decision = {};
 
-// A staff override replaces the published tier until cleared, reboot or a new season.
+// A staff override replaces the published tier until cleared or a new season. It is
+// stored in racewar_assist_override and reloaded with every refresh.
 static bool override_set = false;
 static int override_tier = 0;
 static uint64_t override_epoch = 0;
+// A local change wins over reads that may predate its queued write.
+static time_t override_changed_at = 0;
 
 static bool assist_enabled(void)
 {
@@ -90,6 +93,8 @@ racewar_assistance::benefits racewar_assistance_rates(P_char ch, racewar_benefit
 
 // Who is acting. Mortals act for their side; an NPC under anyone's control,
 // a trap's caster, or anything else whose ownership is unclear gets nothing.
+// Hometown residents, guards and protectors defend a faction: fighting them is
+// racewar, not PvE, so they are never assisted against.
 static racewar_assistance::actor classify(P_char ch)
 {
 	using racewar_assistance::actor;
@@ -100,6 +105,9 @@ static racewar_assistance::actor classify(P_char ch)
 	if (ch->desc || GET_MASTER(ch) || IS_AFFECTED(ch, AFF_CHARM) ||
 	    (ch->following && !IS_NPC(ch->following)))
 		return actor::controlled_npc;
+	if (IS_GUARD(ch) || IS_SET(ch->specials.act, ACT_PROTECTOR) ||
+	    (ch->in_room >= 0 && IS_HOMETOWN(ch->in_room)))
+		return actor::unknown;
 	return actor::natural_npc;
 }
 
@@ -138,11 +146,13 @@ void racewar_assistance_set_for_tests(const racewar_assistance_decision &decisio
 void racewar_assistance_refresh_event(P_char, P_char, P_obj, void *)
 {
 	const uint64_t epoch = sql_season_epoch();
-	char query[256];
+	char query[320];
+	// The latest row decides even when malformed: a bad row revokes the grant
+	// rather than letting an older, still fresh row speak for it.
 	snprintf(query, sizeof(query),
-		 "SELECT UNIX_TIMESTAMP(hour_start),JSON_EXTRACT(domains,'$.phase3') "
-		 "FROM racewar_score WHERE season_epoch=%llu AND JSON_VALID(domains) "
-		 "ORDER BY hour_start DESC LIMIT 1",
+		 "SELECT UNIX_TIMESTAMP(hour_start),"
+		 "IF(JSON_VALID(domains),JSON_EXTRACT(domains,'$.phase3'),NULL) "
+		 "FROM racewar_score WHERE season_epoch=%llu ORDER BY hour_start DESC LIMIT 1",
 		 static_cast<unsigned long long>(epoch));
 	sql_read(
 		query,
@@ -170,6 +180,26 @@ void racewar_assistance_refresh_event(P_char, P_char, P_obj, void *)
 				      decision.available, decision.loaded);
 			current_decision = decision;
 		});
+	// The staff override is durable: every server and every boot reads the same row.
+	sql_read("SELECT season_epoch,tier,set_by FROM racewar_assist_override WHERE id=1",
+		 [](bool ok, const sql_rows &rows)
+		 {
+			 if (!ok || time(nullptr) - override_changed_at < 120)
+				 return;
+			 const bool set = !rows.empty() && rows.front()[0] && rows.front()[1];
+			 const uint64_t season = set ? strtoull(rows.front()[0], nullptr, 10) : 0;
+			 const int tier = set ? atoi(rows.front()[1]) : 0;
+			 if (set != override_set || season != override_epoch ||
+			     tier != override_tier)
+				 logit(LOG_STATUS,
+				       "RACEWAR ASSIST: override %s (tier %d, season %llu, by %s)",
+				       set ? "active" : "none", tier,
+				       static_cast<unsigned long long>(season),
+				       set && rows.front()[2] ? rows.front()[2] : "-");
+			 override_set = set && tier >= -4 && tier <= 4;
+			 override_epoch = season;
+			 override_tier = override_set ? tier : 0;
+		 });
 }
 
 static const char *side_name(int signed_tier)
@@ -206,7 +236,13 @@ void racewar_assistance_staff(P_char ch, const char *argument)
 	}
 	if (!str_cmp(value, "clear"))
 	{
+		if (!sql_queue("DELETE FROM racewar_assist_override WHERE id=1"))
+		{
+			send_to_char("The override could not be saved; nothing changed.\r\n", ch);
+			return;
+		}
 		override_set = false;
+		override_changed_at = time(nullptr);
 		wizlog(GET_LEVEL(ch), "%s cleared the racewar assistance override.", GET_NAME(ch));
 		logit(LOG_WIZ, "RACEWAR ASSIST: %s cleared the override", GET_NAME(ch));
 		send_to_char("Override cleared: the published decision applies.\r\n", ch);
@@ -219,14 +255,23 @@ void racewar_assistance_staff(P_char ch, const char *argument)
 		send_to_char("Usage: world racewar override <-4..4|clear>\r\n", ch);
 		return;
 	}
+	const uint64_t epoch = sql_season_epoch();
+	if (!sql_queue("REPLACE INTO racewar_assist_override(id,season_epoch,tier,set_by) "
+		       "VALUES(1,%llu,%ld,'%s')",
+		       static_cast<unsigned long long>(epoch), tier, GET_NAME(ch)))
+	{
+		send_to_char("The override could not be saved; nothing changed.\r\n", ch);
+		return;
+	}
 	override_set = true;
 	override_tier = static_cast<int>(tier);
-	override_epoch = sql_season_epoch();
+	override_epoch = epoch;
+	override_changed_at = time(nullptr);
 	wizlog(GET_LEVEL(ch), "%s set the racewar assistance override to tier %ld for %s.",
 	       GET_NAME(ch), labs(tier), side_name(static_cast<int>(tier)));
 	logit(LOG_WIZ, "RACEWAR ASSIST: %s set override tier %ld", GET_NAME(ch), tier);
 	send_to_char_f(ch,
-		       "Override set: tier %ld for %s until cleared, reboot or season reset. "
+		       "Override set: tier %ld for %s until cleared or the season resets. "
 		       "Cargo and repair discounts stay off under an override.\r\n",
 		       labs(tier), side_name(static_cast<int>(tier)));
 }

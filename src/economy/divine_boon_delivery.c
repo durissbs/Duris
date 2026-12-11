@@ -14,6 +14,8 @@
 namespace
 {
 std::map<uint32_t, std::map<uint64_t, divine_epic_delivery>> pending;
+// The watermark (plus one) for which a gap recovery was last requested, per pid.
+std::map<uint32_t, uint64_t> recovery_requested;
 
 bool effect_proof(const divine_epic_delivery &delivery)
 {
@@ -90,11 +92,25 @@ void publish_pending(P_char ch)
 	{
 		auto next = found->second.begin();
 		if (!apply(ch, next->second))
-			break; // An older receipt must arrive or be recovered first.
+		{
+			// An older receipt must arrive or be recovered first. A missed bartender
+			// read is the one gap with no other publisher: ask once per watermark.
+			const uint64_t watermark = ch->only.pc->divine_boon_delivery_seq;
+			auto &asked = recovery_requested[found->first];
+			if (next->second.previous > watermark && asked != watermark + 1)
+			{
+				asked = watermark + 1;
+				world_quest_bartender_recover(found->first, watermark);
+			}
+			break;
+		}
 		found->second.erase(next);
 	}
 	if (found->second.empty())
+	{
+		recovery_requested.erase(found->first);
 		pending.erase(found);
+	}
 }
 }
 

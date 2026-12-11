@@ -174,13 +174,18 @@ bool bartender_settle(MYSQL *connection, const bartender_settlement_input &input
 		     &row, &found))
 		return false;
 	int64_t incarnation = 0;
-	const bool linked = found && row[0] && !input.account_name.empty() &&
-			    !strcasecmp(row[0]->c_str(), input.account_name.c_str());
+	// The account that owns the character now. A completion admitted with no
+	// session account (linkdead, a pet's kill) binds to it; one admitted under a
+	// different account than the owner pays nothing.
+	const bool linked = found && row[0] &&
+			    (input.account_name.empty() ||
+			     !strcasecmp(row[0]->c_str(), input.account_name.c_str()));
+	const std::string account = linked ? *row[0] : input.account_name;
 	result->linked = linked;
 	if (linked && row[1] && !parse_i64(row[1], &incarnation))
 		return sql.fail(EILSEQ);
 
-	const std::string day_key = "account_name=" + sql.quote(input.account_name) +
+	const std::string day_key = "account_name=" + sql.quote(account) +
 				    " AND account_created_at=" + std::to_string(incarnation) +
 				    " AND utc_day=" + std::to_string(day);
 	if (linked)
@@ -189,8 +194,8 @@ bool bartender_settle(MYSQL *connection, const bartender_settlement_input &input
 		uint64_t credited = 0;
 		if (!sql.execute("INSERT INTO bartender_epic_day(account_name,account_created_at,"
 				 "utc_day,credited) VALUES(" +
-				 sql.quote(input.account_name) + "," + std::to_string(incarnation) +
-				 "," + std::to_string(day) +
+				 sql.quote(account) + "," + std::to_string(incarnation) + "," +
+				 std::to_string(day) +
 				 ",0) ON DUPLICATE KEY UPDATE credited=credited") ||
 		    !sql.one("SELECT credited FROM bartender_epic_day WHERE " + day_key +
 				     " FOR UPDATE",
@@ -292,8 +297,8 @@ bool bartender_settle(MYSQL *connection, const bartender_settlement_input &input
 		"completion_level,amount,epic_revision,previous_revision,occurred_at) VALUES(" +
 		pid + "," + std::to_string(input.quest_started) + "," +
 		std::to_string(input.quest_target) + ",UNHEX('" + operation_hex + "')," +
-		sql.quote(input.account_name) + "," + std::to_string(incarnation) + "," +
-		std::to_string(day) + "," + std::to_string(input.signed_tier) + "," +
+		sql.quote(account) + "," + std::to_string(incarnation) + "," + std::to_string(day) +
+		"," + std::to_string(input.signed_tier) + "," +
 		std::to_string(input.accepted_level) + "," +
 		std::to_string(input.completion_level) + "," + std::to_string(result->amount) +
 		"," + std::to_string(result->epic_revision) + "," +

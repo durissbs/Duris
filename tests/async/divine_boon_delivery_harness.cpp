@@ -243,6 +243,13 @@ void affect_remove(P_char ch, affected_type *)
 	ch->affected = nullptr;
 }
 int quest_awards = 0;
+int recover_calls = 0;
+uint64_t recover_watermark = UINT64_MAX;
+void world_quest_bartender_recover(uint32_t, uint64_t watermark)
+{
+	++recover_calls;
+	recover_watermark = watermark;
+}
 void epic_publish_quest_award(P_char ch, int)
 {
 	assert(ch->only.pc->divine_boon_delivery_applying);
@@ -450,6 +457,10 @@ int main(int argc, char **argv)
 	divine_boon_delivery_player_ready(&player);
 	divine_boon_delivery_completed(second);
 	assert(pc.epics == 100 && captures.empty());
+	// The gap below `second` may be a missed bartender read: recover once per watermark.
+	assert(recover_calls == 1 && recover_watermark == 0);
+	divine_boon_delivery_completed(second);
+	assert(recover_calls == 1);
 	affected_type task = {};
 	task.modifier = SPILL_BLOOD;
 	player.affected = &task;

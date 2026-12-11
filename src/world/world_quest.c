@@ -209,32 +209,38 @@ int quest_exp_reward(P_char ch, int /*type*/)
 	return exp_gain;
 }
 
-// After the history commits, read this completion's receipt and credit it once
-// through the prepared-delivery watermark. If the player has gone or the read
-// fails, login recovers the receipt.
-static void bartender_deliver(P_char ch, int target, int started)
+// Credit every committed bartender receipt above the delivery watermark once, in
+// order. Runs after a bartender history commits and whenever the delivery chain
+// has a gap, so a missed read never holds back later Divine deliveries. Login
+// recovers the same receipts if the player has gone.
+void world_quest_bartender_recover(uint32_t pid, uint64_t watermark)
 {
-	char query[256];
-	snprintf(query, sizeof(query),
-		 "SELECT HEX(operation_id),amount,epic_revision,previous_revision,occurred_at "
-		 "FROM bartender_epic_receipt WHERE pid=%d AND quest_started=%d AND "
-		 "quest_target=%d AND amount>0",
-		 GET_PID(ch), started, target);
-	const int pid = GET_PID(ch);
+	char query[512];
+	snprintf(
+		query, sizeof(query),
+		"SELECT HEX(r.operation_id),r.amount,r.epic_revision,r.previous_revision,"
+		"r.occurred_at FROM bartender_epic_receipt r JOIN epic_ledger e ON "
+		"e.operation_id=r.operation_id AND e.pid=r.pid AND e.epic_revision=r.epic_revision "
+		"AND e.delta=r.amount WHERE r.pid=%u AND r.amount>0 AND r.epic_revision>%llu "
+		"ORDER BY r.epic_revision LIMIT %zu",
+		pid, static_cast<unsigned long long>(watermark), DIVINE_EPIC_RECOVERY_MAX);
 	sql_read(query,
 		 [pid](bool ok, const sql_rows &rows)
 		 {
-			 critical_operation_id operation;
-			 divine_epic_delivery delivery;
-			 if (!ok || rows.empty() || !rows.front()[0] ||
-			     !critical_operation_id_from_hex(rows.front()[0], &operation) ||
-			     !divine_epic_delivery_from_bartender(
-				     operation, static_cast<uint32_t>(pid), atoll(rows.front()[1]),
-				     strtoull(rows.front()[2], nullptr, 10),
-				     strtoull(rows.front()[3], nullptr, 10), atoll(rows.front()[4]),
-				     &delivery))
+			 if (!ok)
 				 return;
-			 divine_boon_delivery_completed(delivery);
+			 for (const auto &row : rows)
+			 {
+				 critical_operation_id operation;
+				 divine_epic_delivery delivery;
+				 if (row[0] && critical_operation_id_from_hex(row[0], &operation) &&
+				     divine_epic_delivery_from_bartender(
+					     operation, pid, atoll(row[1]),
+					     strtoull(row[2], nullptr, 10),
+					     strtoull(row[3], nullptr, 10), atoll(row[4]),
+					     &delivery))
+					 divine_boon_delivery_completed(delivery);
+			 }
 		 });
 }
 
@@ -483,11 +489,17 @@ static bool world_quest_start_reward(P_char ch, P_char quest_mob, int type, bool
 				actor->only.pc->quest_mob_vnum != target ||
 				actor->only.pc->quest_started != started)
 				    return true;
+			    // Mirror the committed reward receipt (player_save_pipeline): later
+			    // checkpoints write these fields, and a retried delivery reads them.
+			    // A bartender award is never a legacy epic.
 			    actor->only.pc->quest_accomplished = values.pending_state(final_kill);
-			    // Mirror the committed receipt: a bartender award is never a legacy epic.
+			    actor->only.pc->quest_receiver = values.experience;
 			    actor->only.pc->quest_shares_left = values.epic;
+			    actor->only.pc->quest_kill_how_many = values.money;
 			    if (values.bartender_epic)
-				    bartender_deliver(actor, target, started);
+				    world_quest_bartender_recover(
+					    static_cast<uint32_t>(GET_PID(actor)),
+					    actor->only.pc->divine_boon_delivery_seq);
 			    P_char mob = mob_id ? find_character_by_runtime_id(mob_id) : NULL;
 			    if (mob && mob->in_room != actor->in_room)
 				    mob = NULL;

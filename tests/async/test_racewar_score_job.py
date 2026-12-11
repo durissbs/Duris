@@ -36,14 +36,24 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(credit[2], Fraction(3, 4) * 2 + 1)
 
     def test_epic_bottles_are_not_earned(self):
-        with patch.object(job, "run_sql", return_value=[["1", "100", "10"]]) as query:
+        with patch.object(job, "run_sql", side_effect=[[["1", "100", "10"]], []]) as query:
             job.epics(0, H, True)
             self.assertIn("e.reason_type IN (1,2,3,4,6,7,8,10,11,22,23)",
-                          query.call_args.args[0])
+                          query.call_args_list[0].args[0])
+            query.side_effect = None
             query.return_value = [["1", "0", "616C696365", "616C696365", "0"]]
             job.population(0, H, True)
             self.assertIn("e.reason_type IN (1,2,3,4,5,6,7,8,10,11,22,23)",
                           query.call_args.args[0])
+
+    def test_stone_assistance_is_not_earned(self):
+        # Good earned 600 of which 100 was Phase 3 stone assistance; Evil 500.
+        earned = [["1", "600", "6"], ["2", "500", "5"]]
+        with patch.object(job, "run_sql", side_effect=[earned, [["1", "100"]]]) as query:
+            measured = job.epics(0, H, True)
+            self.assertIn("assist_bonus", query.call_args_list[1].args[0])
+        with patch.object(job, "run_sql", side_effect=[[["1", "500", "6"], ["2", "500", "5"]], []]):
+            self.assertEqual(measured, job.epics(0, H, True))
 
     def test_phase3_failure_does_not_block_observations(self):
         import racewar_phase3_publish as phase3

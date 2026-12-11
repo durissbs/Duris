@@ -7434,6 +7434,38 @@
       "exception": "none",
       "protected_record": false,
       "dependencies": []
+    },
+    {
+      "id": "database:racewar_assist_override",
+      "kind": "database_table",
+      "locator": "racewar_assist_override",
+      "data_category": "operational_metadata",
+      "data_subject_key": "optional_operator_identity",
+      "technical_purpose": "Phase 3 staff override of the published racewar assistance tier, bound to a season.",
+      "controller_decision": {
+        "status": "pending",
+        "reference": "PENDING-CONTROLLER-DECISION"
+      },
+      "export_rule": {
+        "disposition": "exclude",
+        "subject_route": "lifecycle_metadata",
+        "decision": {
+          "status": "not_required",
+          "reference": "TECHNICAL-METADATA-EXCLUSION"
+        },
+        "excluded_fields": [
+          "initiated_by",
+          "reason"
+        ],
+        "shared_fields": []
+      },
+      "season_action": "retain",
+      "active_retention": "pending_controller_decision",
+      "archive_retention": "pending_controller_decision",
+      "terminal_action": "retain",
+      "exception": "none",
+      "protected_record": false,
+      "dependencies": []
     }
   ]
 }

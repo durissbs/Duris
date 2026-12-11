@@ -187,6 +187,37 @@ int main()
     assert(zone_touch_command_decode_result(bytes.data(), bytes.size(), &decoded));
     assert(decoded.configured_epic_base == 0 && decoded.configured_group_size == 0);
 
+    // Version 6 records the Phase 3 assistance inside each prepared award, with or
+    // without a configured base, and leaves the child award identity unchanged.
+    for (int configured : {0, 500}) {
+        auto assisted = prepared;
+        assisted.prepared_delivery = true;
+        assisted.configured_epic_base = configured;
+        assisted.configured_group_size = configured ? 10 : 0;
+        critical_command plain, current, plain_child, current_child;
+        assert(zone_touch_command_build(&plain, id, assisted));
+        assisted.awards[0].assist = 1;
+        assert(assisted.awards[0].amount > 1);
+        assert(zone_touch_command_build(&current, id, assisted));
+        assert(current.payload_version == ZONE_TOUCH_ASSIST_VERSION);
+        assert(zone_touch_command_decode_payload(current, &roundtrip));
+        assert(roundtrip.awards[0].assist == 1 && roundtrip.configured_epic_base == configured);
+        assert(zone_touch_award_command(plain, 0, &plain_child));
+        assert(zone_touch_award_command(current, 0, &current_child));
+        assert(plain_child.operation_id.bytes == current_child.operation_id.bytes);
+        assert(zone_touch_command_encode_result(assisted, &bytes));
+        assert(zone_touch_command_decode_result(bytes.data(), bytes.size(), &decoded));
+        assert(decoded.awards[0].assist == 1);
+        // Assistance never reaches the whole award, and needs a prepared delivery.
+        auto invalid = assisted;
+        invalid.awards[0].assist = invalid.awards[0].amount;
+        assert(!zone_touch_command_build(&current, id, invalid));
+        invalid = assisted;
+        invalid.prepared_delivery = invalid.artifact_intents = false;
+        invalid.artifact_deliveries.clear();
+        assert(!zone_touch_command_build(&current, id, invalid));
+    }
+
     // A stone awarded outside a qualifying zone still carries all payouts.
     payload.zone_number = 0;
     payload.record_zone = 0;

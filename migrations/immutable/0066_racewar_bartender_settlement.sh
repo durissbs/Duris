@@ -36,8 +36,8 @@ fi
 MYSQL=(mysql "${MYSQL_CONNECTION[@]}" -u "$DB_USER" -N -B "$DB_NAME")
 tables=$("${MYSQL[@]}" -e "SELECT COUNT(*) FROM information_schema.tables
 WHERE table_schema=DATABASE() AND engine='InnoDB' AND table_collation='utf8mb4_unicode_ci'
-AND table_name IN ('bartender_epic_day','bartender_epic_receipt');")
-[[ "$tables" == 2 ]] || { echo 'FAILED: bartender table engine/collation' >&2; exit 1; }
+AND table_name IN ('bartender_epic_day','bartender_epic_receipt','racewar_assist_override');")
+[[ "$tables" == 3 ]] || { echo 'FAILED: bartender table engine/collation' >&2; exit 1; }
 columns=$("${MYSQL[@]}" -e "SELECT COUNT(*) FROM information_schema.columns
 WHERE table_schema=DATABASE() AND is_nullable='NO' AND (
 (table_name='bartender_epic_day' AND (
@@ -72,4 +72,19 @@ OR (column_name='amount' AND seq_in_index=2) OR (column_name='epic_revision' AND
 OR (index_name='idx_bartender_receipt_account_day' AND ((column_name='account_name' AND seq_in_index=1)
 OR (column_name='account_created_at' AND seq_in_index=2) OR (column_name='utc_day' AND seq_in_index=3))))));")
 [[ "$indexes" == 13 ]] || { echo 'FAILED: bartender index contract' >&2; exit 1; }
+assist=$("${MYSQL[@]}" -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE()
+AND table_name='zone_touch_outcome_participant' AND column_name='assist_bonus' AND data_type='int'
+AND column_type LIKE '%unsigned' AND is_nullable='NO' AND column_default IN ('0','''0''');")
+[[ "$assist" == 1 ]] || { echo 'FAILED: zone touch assist_bonus column' >&2; exit 1; }
+override=$("${MYSQL[@]}" -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE()
+AND table_name='racewar_assist_override' AND is_nullable='NO' AND (
+(column_name='id' AND data_type='tinyint' AND column_type LIKE '%unsigned') OR
+(column_name='season_epoch' AND data_type='bigint' AND column_type LIKE '%unsigned') OR
+(column_name='tier' AND data_type='tinyint' AND column_type NOT LIKE '%unsigned') OR
+(column_name='set_by' AND data_type='varchar' AND character_maximum_length=50) OR
+(column_name='set_at' AND data_type='timestamp' AND datetime_precision=6));")
+[[ "$override" == 5 ]] || { echo 'FAILED: racewar_assist_override columns' >&2; exit 1; }
+override_key=$("${MYSQL[@]}" -e "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE()
+AND table_name='racewar_assist_override' AND index_name='PRIMARY' AND column_name='id' AND seq_in_index=1;")
+[[ "$override_key" == 1 ]] || { echo 'FAILED: racewar_assist_override key' >&2; exit 1; }
 echo 'Bartender settlement schema verified'

@@ -144,6 +144,14 @@ int main()
 	assert(settle(db, completion(11, 61, day + 86400 * 2, "beta"), &result) && !result.linked &&
 	       result.amount == 0);
 	assert(scalar(db, "SELECT COUNT(*) FROM bartender_epic_day WHERE utc_day=20002") == "0");
+	// Admitted with no session account (linkdead, a pet's kill): binds to the owner.
+	assert(settle(db, completion(11, 62, day + 86400 * 2, ""), &result) && result.linked &&
+	       result.amount == 25);
+	assert(scalar(db, "SELECT CONCAT(account_name,':',credited) FROM bartender_epic_day "
+			  "WHERE utc_day=20002") == "alpha:1");
+	assert(scalar(db,
+		      "SELECT account_name FROM bartender_epic_receipt WHERE quest_started=62") ==
+	       "alpha");
 
 	// A recreated account name is a new incarnation with its own count.
 	for (int i = 0; i < 8; ++i)
