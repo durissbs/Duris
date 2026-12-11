@@ -112,7 +112,9 @@ bool enabled = false;
 bool active() { return enabled; }
 }
 
+int bartender_enabled = 0;
 int get_property(const char *key, int fallback) {
+    if (!std::strcmp(key, "racewar.bartender.enabled")) return bartender_enabled;
     if (!std::strcmp(key, "exp.maxExpLevel")) return maximum_exp_level;
     if (!std::strcmp(key, "exp.goodieDeathExpLossLevelThreshold") && death_cutoff >= 0)
         return death_cutoff;
@@ -958,6 +960,11 @@ int main() {
     }
     pc.quest_level = 56;
     assert(quest_epic_reward_amount(&player) == 15);
+    // Phase 3: the fixed bartender award replaces, never adds to, the old epics.
+    bartender_enabled = 1;
+    const auto fixed = world_quest_prepare_reward(&player, FIND_AND_ASK, false);
+    assert(fixed.epic == 0 && fixed.bartender_epic == 25);
+    bartender_enabled = 0;
     pc.quest_level = 0;
 
     reset();
@@ -1696,6 +1703,10 @@ def main() -> None:
     functions += [extract_function("limits.c", "int gain_exp_combat_share(")]
     functions += [extract_function("limits.c", "int gain_exp(")]
     functions += [extract_function("limits.c", "int gain_exp_world_quest(")]
+    # The fixed bartender award is settled by the save; its own tests cover it.
+    functions += ["static int bartender_quest_epics(P_char) { return 25; }",
+                  "static void bartender_deliver(P_char, int, int) {}",
+                  "static void bartender_admit(player_world_quest_reward *) {}"]
     functions += [extract_function("world_quest.c", signature) for signature in (
         "void resetQuest(",
         "static int quest_epic_reward_amount(", "int quest_exp_reward(",

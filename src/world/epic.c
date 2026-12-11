@@ -822,6 +822,13 @@ bool epic_prepare_pvp_award(P_char ch, P_char victim, double base, int ordinary_
 	return true;
 }
 
+void epic_publish_quest_award(P_char ch, int amount)
+{
+	// Exact fixed credit: no errand, Nexus, potion, bonus skill, dial or task effect.
+	send_to_char_f(ch, "You have gained %d epic point%s.\n", amount, amount == 1 ? "" : "s");
+	epiclog(56, "%s received %d epic points (bartender)", GET_NAME(ch), amount);
+}
+
 void epic_publish_pvp_award(P_char ch, int amount)
 {
 	if (!ch || IS_NPC(ch) || amount < 1)

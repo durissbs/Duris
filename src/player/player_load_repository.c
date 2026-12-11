@@ -1583,18 +1583,25 @@ bool load_divine_epics(MYSQL *connection, player_load_result *result)
 	// are read from the same consistent snapshot and ordered by issued revision.
 	const std::string sql =
 		"SELECT HEX(p.operation_id),i.result_payload,OCTET_LENGTH(i.result_payload),p.epic_revision,"
-		"p.epic_delta,p.flags,i.status,i.result_code,0 "
+		"p.epic_delta,p.flags,i.status,i.result_code,0,0,0 "
 		"FROM combat_outcome_participant p JOIN critical_operation_inbox i ON i.operation_id=p.operation_id "
 		"WHERE p.pid=" +
 		pid + " AND p.epic_revision>" + watermark + " AND (p.flags & " +
 		std::to_string(COMBAT_PARTICIPANT_DIVINE_EPIC) +
 		")<>0 "
 		"UNION ALL SELECT HEX(e.operation_id),i.result_payload,OCTET_LENGTH(i.result_payload),e.epic_revision,"
-		"e.delta,0,i.status,i.result_code,1 FROM epic_ledger e JOIN critical_operation_inbox i "
+		"e.delta,0,i.status,i.result_code,1,0,0 FROM epic_ledger e JOIN critical_operation_inbox i "
 		"ON i.operation_id=e.operation_id WHERE e.pid=" +
 		pid + " AND e.reason_type=" +
 		std::to_string(static_cast<uint16_t>(epic_reason_type::divine_zone_award)) +
-		" AND e.epic_revision>" + watermark + " ORDER BY 4 LIMIT " +
+		" AND e.epic_revision>" + watermark +
+		// Bartender receipts: the ledger row is an ordinary quest award, so the
+		// receipt (joined to its committed ledger row) marks the delivery.
+		" UNION ALL SELECT HEX(r.operation_id),'',0,r.epic_revision,r.amount,0,1,0,2,"
+		"r.previous_revision,r.occurred_at FROM bartender_epic_receipt r JOIN epic_ledger e "
+		"ON e.operation_id=r.operation_id AND e.pid=r.pid AND e.epic_revision=r.epic_revision "
+		"AND e.delta=r.amount WHERE r.pid=" +
+		pid + " AND r.amount>0 AND r.epic_revision>" + watermark + " ORDER BY 4 LIMIT " +
 		std::to_string(DIVINE_EPIC_RECOVERY_MAX + 1);
 	return load_rows(
 		connection, sql, result,
@@ -1606,8 +1613,9 @@ bool load_divine_epics(MYSQL *connection, player_load_result *result)
 				return false;
 			}
 			critical_operation_id operation;
-			uint64_t size = 0, sequence = 0, flags = 0, status = 0, code = 0, zone = 0;
-			int64_t amount = 0;
+			uint64_t size = 0, sequence = 0, flags = 0, status = 0, code = 0, zone = 0,
+				 previous = 0;
+			int64_t amount = 0, occurred_at = 0;
 			if (!row[0] || !row[1] ||
 			    !critical_operation_id_from_hex(row[0], &operation) ||
 			    !parse_unsigned(row[2], COMBAT_OUTCOME_RESULT_BYTES, &size) ||
@@ -1615,10 +1623,20 @@ bool load_divine_epics(MYSQL *connection, player_load_result *result)
 			    !parse_signed(row[4], 1, INT32_MAX, &amount) ||
 			    !parse_unsigned(row[5], UINT8_MAX, &flags) ||
 			    !parse_unsigned(row[6], 1, &status) || status != 1 ||
-			    !parse_unsigned(row[7], 0, &code) || !parse_unsigned(row[8], 1, &zone))
+			    !parse_unsigned(row[7], 0, &code) ||
+			    !parse_unsigned(row[8], 2, &zone) ||
+			    !parse_unsigned(row[9], UINT64_MAX, &previous) ||
+			    !parse_signed(row[10], 0, INT64_MAX, &occurred_at))
 				return false;
 			divine_epic_delivery delivery;
-			if (zone)
+			if (zone == 2)
+			{
+				if (!divine_epic_delivery_from_bartender(
+					    operation, static_cast<uint32_t>(result->pid), amount,
+					    sequence, previous, occurred_at, &delivery))
+					return false;
+			}
+			else if (zone)
 			{
 				zone_touch_result touch;
 				if (!zone_touch_command_decode_result(

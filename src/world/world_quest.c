@@ -36,6 +36,9 @@ using namespace std;
 #include <string.h>
 #include <time.h>
 #include "world/epic.h"
+#include "world/racewar_assistance.h"
+#include "economy/divine_boon_delivery.h"
+#include "sql/sql_async.h"
 #include "net/gmcp.h"
 #include "combat/justice.h"
 #include "world/map.h"
@@ -156,6 +159,34 @@ static int quest_epic_reward_amount(P_char ch)
 	return number(low, level == 54 ? 10 : MIN(low + 2, 11));
 }
 
+// The fixed bartender award for this completion, before the account's daily cap.
+// The signed tier is zero unless assistance is on, fresh and available, which pays
+// the baseline. Configured payouts never exceed the approved table.
+static int bartender_quest_epics(P_char ch)
+{
+	if (IS_TRUSTED(ch))
+		return 0;
+	const int side = GET_RACEWAR(ch), signed_tier = racewar_assistance_signed_tier();
+	const int ceiling = racewar_assistance::bartender_award(
+		ch->only.pc->quest_level, GET_LEVEL(ch), side, signed_tier, 0);
+	if (!ceiling)
+		return 0;
+	char property[48];
+	snprintf(property, sizeof(property), "racewar.bartender.epics.t%d",
+		 racewar_assistance::faction_tier(side, signed_tier));
+	return BOUNDED(1, get_property(property, ceiling), ceiling);
+}
+
+// Freeze the cap with a bartender award (including a retried kill's) for the save.
+static void bartender_admit(player_world_quest_reward *values)
+{
+	if (!values->bartender_epic)
+		return;
+	values->bartender_cap = BOUNDED(1, get_property("racewar.bartender.dailyCap", 8),
+					racewar_assistance::bartender_daily_cap);
+	values->bartender_tier = racewar_assistance_signed_tier();
+}
+
 void quest_epic_reward(P_char ch, int /*type*/, int amount)
 {
 	if (amount > 0)
@@ -178,6 +209,35 @@ int quest_exp_reward(P_char ch, int /*type*/)
 	return exp_gain;
 }
 
+// After the history commits, read this completion's receipt and credit it once
+// through the prepared-delivery watermark. If the player has gone or the read
+// fails, login recovers the receipt.
+static void bartender_deliver(P_char ch, int target, int started)
+{
+	char query[256];
+	snprintf(query, sizeof(query),
+		 "SELECT HEX(operation_id),amount,epic_revision,previous_revision,occurred_at "
+		 "FROM bartender_epic_receipt WHERE pid=%d AND quest_started=%d AND "
+		 "quest_target=%d AND amount>0",
+		 GET_PID(ch), started, target);
+	const int pid = GET_PID(ch);
+	sql_read(query,
+		 [pid](bool ok, const sql_rows &rows)
+		 {
+			 critical_operation_id operation;
+			 divine_epic_delivery delivery;
+			 if (!ok || rows.empty() || !rows.front()[0] ||
+			     !critical_operation_id_from_hex(rows.front()[0], &operation) ||
+			     !divine_epic_delivery_from_bartender(
+				     operation, static_cast<uint32_t>(pid), atoll(rows.front()[1]),
+				     strtoull(rows.front()[2], nullptr, 10),
+				     strtoull(rows.front()[3], nullptr, 10), atoll(rows.front()[4]),
+				     &delivery))
+				 return;
+			 divine_boon_delivery_completed(delivery);
+		 });
+}
+
 static player_world_quest_reward world_quest_prepare_reward(P_char ch, int type, bool final_kill)
 {
 	player_world_quest_reward reward;
@@ -191,7 +251,11 @@ static player_world_quest_reward world_quest_prepare_reward(P_char ch, int type,
 	}
 	if (GET_CLASS(ch, CLASS_MERCENARY) && GET_LEVEL(ch) > 24)
 		reward.money = GET_LEVEL(ch) * 1256 + number(1, 500);
-	reward.epic = quest_epic_reward_amount(ch);
+	// Phase 3: the fixed bartender award replaces the old 46+ random epics.
+	if (get_property("racewar.bartender.enabled", 0) == 1)
+		reward.bartender_epic = bartender_quest_epics(ch);
+	else
+		reward.epic = quest_epic_reward_amount(ch);
 	return reward;
 }
 
@@ -335,18 +399,31 @@ static bool world_quest_start_reward(P_char ch, P_char quest_mob, int type, bool
 				1;
 		mark_player_dirty_components(GET_PID(ch), PLAYER_COMPONENT_STATUS);
 	}
-	const bool retrying_kill = final_kill && ch->only.pc->quest_accomplished ==
-							 PLAYER_WORLD_QUEST_KILL_HISTORY_PENDING;
-	const player_world_quest_reward values =
-		retrying_kill ? player_world_quest_reward{ ch->only.pc->quest_receiver,
-							   ch->only.pc->quest_shares_left,
-							   ch->only.pc->quest_kill_how_many } :
-				world_quest_prepare_reward(ch, type, final_kill);
+	const int state = ch->only.pc->quest_accomplished;
+	const bool retrying_kill = final_kill && player_world_quest_kill_history_pending(state);
+	// A retried kill keeps the values frozen at the final kill; state 8 marks the
+	// stored epic as a bartender award so it is never repriced or paid twice.
+	player_world_quest_reward values;
+	if (retrying_kill)
+	{
+		values.experience = ch->only.pc->quest_receiver;
+		values.money = ch->only.pc->quest_kill_how_many;
+		if (state == PLAYER_WORLD_QUEST_KILL_BARTENDER_PENDING)
+			values.bartender_epic = ch->only.pc->quest_shares_left;
+		else
+			values.epic = ch->only.pc->quest_shares_left;
+	}
+	else
+		values = world_quest_prepare_reward(ch, type, final_kill);
+	bartender_admit(&values);
 	if (final_kill && !retrying_kill)
 	{
-		ch->only.pc->quest_accomplished = PLAYER_WORLD_QUEST_KILL_HISTORY_PENDING;
+		ch->only.pc->quest_accomplished =
+			values.bartender_epic ? PLAYER_WORLD_QUEST_KILL_BARTENDER_PENDING :
+						PLAYER_WORLD_QUEST_KILL_HISTORY_PENDING;
 		ch->only.pc->quest_receiver = values.experience;
-		ch->only.pc->quest_shares_left = values.epic;
+		ch->only.pc->quest_shares_left = values.bartender_epic ? values.bartender_epic :
+									 values.epic;
 		ch->only.pc->quest_kill_how_many = values.money;
 		mark_player_dirty_components(GET_PID(ch), PLAYER_COMPONENT_STATUS);
 	}
@@ -407,6 +484,10 @@ static bool world_quest_start_reward(P_char ch, P_char quest_mob, int type, bool
 				actor->only.pc->quest_started != started)
 				    return true;
 			    actor->only.pc->quest_accomplished = values.pending_state(final_kill);
+			    // Mirror the committed receipt: a bartender award is never a legacy epic.
+			    actor->only.pc->quest_shares_left = values.epic;
+			    if (values.bartender_epic)
+				    bartender_deliver(actor, target, started);
 			    P_char mob = mob_id ? find_character_by_runtime_id(mob_id) : NULL;
 			    if (mob && mob->in_room != actor->in_room)
 				    mob = NULL;
@@ -438,7 +519,7 @@ void quest_full_reward(P_char ch, P_char quest_mob, int type)
 			 EXP_WORLD_QUEST);
 	}
 	if (ch->only.pc->quest_accomplished == PLAYER_WORLD_QUEST_KILL_REWARD_UNSECURED ||
-	    ch->only.pc->quest_accomplished == PLAYER_WORLD_QUEST_KILL_HISTORY_PENDING)
+	    player_world_quest_kill_history_pending(ch->only.pc->quest_accomplished))
 	{
 		world_quest_start_reward(ch, quest_mob, FIND_AND_KILL, true);
 		return;

@@ -26,6 +26,7 @@
 #include "item/item_transfer_command.h"
 #include "persistence/persistence_observability.h"
 #include "persistence/persistence_log.h"
+#include "world/bartender_settlement.h"
 #include "player/player_snapshot_codec.h"
 #include "sql/item_extra_descr_codec.h"
 #include "sql/sql_pool.h"
@@ -334,7 +335,7 @@ query_result apply_world_quest_history(MYSQL *connection, const player_snapshot 
 		return { false, EEXIST };
 	const std::string pid = std::to_string(snapshot.pid);
 	const std::string target = std::to_string(quest.target);
-	return execute(
+	const query_result inserted = execute(
 		connection,
 		"INSERT INTO world_quest_accomplished (pid,timestamp,quest_giver,player_name,"
 		"player_level,quest_target,reward_vnum,reward_desc) VALUES (" +
@@ -343,6 +344,33 @@ query_result apply_world_quest_history(MYSQL *connection, const player_snapshot 
 			"," + std::to_string(quest.level) + "," + target + "," +
 			std::to_string(quest.reward_vnum) + "," +
 			quote(connection, quest.reward_description) + ")");
+	if (!inserted.ok || quest.bartender_epics <= 0)
+		return inserted;
+	// The bartender receipt commits with this history row, or neither does.
+	bartender_settlement_input input;
+	input.pid = static_cast<uint32_t>(snapshot.pid);
+	input.quest_target = quest.target;
+	input.quest_started = quest.quest_started;
+	input.occurred_at = quest.occurred_at;
+	input.account_name = quest.account_name;
+	input.amount = quest.bartender_epics;
+	input.cap = quest.bartender_cap;
+	input.signed_tier = quest.bartender_tier;
+	input.accepted_level = quest.accepted_level;
+	input.completion_level = quest.level;
+	input.racewar = quest.racewar;
+	bartender_settlement_result settled;
+	unsigned int error = 0;
+	if (!bartender_settle(connection, input, &settled, &error))
+		return { false, error };
+	if (!settled.linked)
+	{
+		char record[96];
+		snprintf(record, sizeof(record), "bartender_epic unlinked_account pid=%d amount=0",
+			 snapshot.pid);
+		persistence_log_submit(record);
+	}
+	return { true, 0 };
 }
 
 query_result apply_status(MYSQL *connection, const player_snapshot &snapshot, bool wallet_current)

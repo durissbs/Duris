@@ -838,6 +838,16 @@
       "compatibility": "mysql8-mariadb10",
       "apply_checksum": "376a4a7ffe18768ed50723441127d28ce2e43e9b242a91e863320b4c075b5d30",
       "verify_checksum": "646f290ff44ca64fd5e9fb931636e03ab0ff5a647e01c176fe54b32c4dda7b91"
+    },
+    {
+      "id": "0066_racewar_bartender_settlement",
+      "sequence": 67,
+      "description": "Phase 3 bartender fixed epic award: account-day cap and completion receipts",
+      "apply": "immutable/0066_racewar_bartender_settlement.sql",
+      "verify": "immutable/0066_racewar_bartender_settlement.sh",
+      "compatibility": "mysql8-mariadb10",
+      "apply_checksum": "adc3c499ffd255b3eced2117b98803f75963d447e96424ae177ccae337d9c32c",
+      "verify_checksum": "47f55c3a6b40708c6dd0a802759480f65a0683c8a5e9e2d9a084ecc7acf9eafa"
     }
   ],
   "engine_verifiers": [

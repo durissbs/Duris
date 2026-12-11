@@ -149,7 +149,7 @@ with tempfile.TemporaryDirectory(prefix="duris-playtime-sql-") as temporary:
     source, binary = Path(temporary) / "playtime.cpp", Path(temporary) / "playtime"
     source.write_text(HARNESS)
     subprocess.run(["g++", "-std=c++20", "-ffunction-sections", "-fdata-sections", "-Isrc",
-                    "-I/usr/include/mysql", str(source), "src/player/player_snapshot_repository.c",
+                    "-I/usr/include/mysql", str(source), "src/player/player_snapshot_repository.c", "src/world/bartender_settlement.c",
                     "src/player/player_snapshot_codec.c", "src/sql/item_extra_descr_codec.c",
                     "src/item/item_claim_repository.c", "src/item/item_claim.c",
                     "src/persistence/dupe_log.c",

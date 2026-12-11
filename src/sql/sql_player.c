@@ -1516,6 +1516,7 @@ bool sql_delete_account(const char *name, std::function<void(bool deleted)> done
 					{ "account_bound_reward_summons", "pid" },
 					{ "auction_item_pickups", "pid" },
 					{ "auction_money_pickups", "pid" },
+					{ "bartender_epic_receipt", "pid" },
 					{ "boons_progress", "pid" },
 					{ "boons_shop", "pid" },
 					{ "ctf_data", "pid" },
@@ -1594,6 +1595,7 @@ bool sql_delete_account(const char *name, std::function<void(bool deleted)> done
 				{ "locker_session_state", "account_name" },
 				{ "poll_votes", "account_name" },
 				{ "account_characters", "account_name" },
+				{ "bartender_epic_day", "account_name" },
 			};
 			for (const auto &spec : account_deletes)
 				statements.push_back(

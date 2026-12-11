@@ -197,6 +197,7 @@ collector_item_owner tests/async/run_collector_item_owner_schema_mysql.sh
 leaderboard_scoring $DB python3 tests/async/test_leaderboard_scoring.py
 artifact_mana tests/async/run_artifact_mana_mysql.sh
 epic_task_catalog $DB python3 tests/async/test_epic_task_catalog_mysql.py
+bartender_settlement $DB python3 tests/async/test_bartender_settlement_mysql.py
 private_chest_purchase $DB python3 tests/async/run_private_chest_purchase_mysql.py
 telemetry_reports_mariadb python3 tests/async/run_telemetry_reports_mysql.py --image mariadb:10.11
 launcher_stop $DB python3 tests/async/run_launcher_stop_journey.py

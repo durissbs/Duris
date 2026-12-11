@@ -7376,6 +7376,64 @@
       "dependencies": [
         "database:pvp_encounter"
       ]
+    },
+    {
+      "id": "database:bartender_epic_day",
+      "kind": "database_table",
+      "locator": "bartender_epic_day",
+      "data_category": "account_state",
+      "data_subject_key": "account_id",
+      "technical_purpose": "Phase 3 bartender epic cap: epic-paying completions per account incarnation and UTC day.",
+      "controller_decision": {
+        "status": "pending",
+        "reference": "PENDING-CONTROLLER-DECISION"
+      },
+      "export_rule": {
+        "disposition": "pending",
+        "subject_route": "direct_account",
+        "decision": {
+          "status": "pending",
+          "reference": "PENDING-SHARED-DISCLOSURE-DECISION"
+        },
+        "excluded_fields": [],
+        "shared_fields": []
+      },
+      "season_action": "retain",
+      "active_retention": "pending_controller_decision",
+      "archive_retention": "pending_controller_decision",
+      "terminal_action": "retain",
+      "exception": "none",
+      "protected_record": false,
+      "dependencies": []
+    },
+    {
+      "id": "database:bartender_epic_receipt",
+      "kind": "database_table",
+      "locator": "bartender_epic_receipt",
+      "data_category": "player_or_character_state",
+      "data_subject_key": "player_id",
+      "technical_purpose": "Phase 3 bartender fixed epic receipt per quest completion; positive amounts are prepared epic deliveries.",
+      "controller_decision": {
+        "status": "pending",
+        "reference": "PENDING-CONTROLLER-DECISION"
+      },
+      "export_rule": {
+        "disposition": "pending",
+        "subject_route": "direct_player",
+        "decision": {
+          "status": "pending",
+          "reference": "PENDING-SHARED-DISCLOSURE-DECISION"
+        },
+        "excluded_fields": [],
+        "shared_fields": []
+      },
+      "season_action": "retain",
+      "active_retention": "pending_controller_decision",
+      "archive_retention": "pending_controller_decision",
+      "terminal_action": "retain",
+      "exception": "none",
+      "protected_record": false,
+      "dependencies": []
     }
   ]
 }

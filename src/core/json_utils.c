@@ -1213,8 +1213,8 @@ char *json_build_quest_status(struct char_data *ch, world_quest_target_status st
 					PLAYER_WORLD_QUEST_REWARD_PENDING ||
 				ch->only.pc->quest_accomplished ==
 					PLAYER_WORLD_QUEST_KILL_REWARD_PENDING ||
-				ch->only.pc->quest_accomplished ==
-					PLAYER_WORLD_QUEST_KILL_HISTORY_PENDING;
+				player_world_quest_kill_history_pending(
+					ch->only.pc->quest_accomplished);
 			cJSON_AddNumberToObject(root, "killCount",
 						pending_reward ? ch->only.pc->quest_kill_original :
 								 ch->only.pc->quest_kill_how_many);

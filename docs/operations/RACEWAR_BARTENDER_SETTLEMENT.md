@@ -1,7 +1,8 @@
 # Bartender fixed epic payout: durable settlement design
 
-Status: **proposal, awaiting owner approval.** Implements the "Bartender quest
-progression" section of `RACEWAR_PHASE3_ASSISTANCE.md`. Nothing here is built yet.
+Status: **approved 2026-12-11** (same-transaction settlement, zero for unlinked
+characters, reuse `quest_award`). Implements the "Bartender quest
+progression" section of `RACEWAR_PHASE3_ASSISTANCE.md`.
 
 ## Summary
 
@@ -34,19 +35,17 @@ a legacy pending reward), `world_quest_prepare_reward` sets the legacy
 
 | Field | Value |
 | --- | --- |
-| `bartender` | true |
-| `accepted_level` | `quest_level` (level band the quest was accepted at) |
-| `completion_level` | `GET_LEVEL(ch)` |
-| `side` | `GET_RACEWAR(ch)` |
-| `signed_tier` | `racewar_assistance_signed_tier()`; 0 when assistance is off, stale or unavailable |
-| `utc_day` | `occurred_at / 86400` (already frozen) |
+| `amount` | `bartender_award(quest_level, GET_LEVEL, side, signed tier, 0)` with the per-tier payouts from properties, clamped to the approved ceilings; 0 means no request |
+| `cap` | `racewar.bartender.dailyCap`, clamped to 1..8 |
+| `signed_tier`, `accepted_level`, `completion_level` | audit only |
+| `quest_started` | the quest instance, part of the receipt key |
 | `account_name` | the session's account |
 
-Staff (`IS_TRUSTED`) and NPCs never get a request. The snapshot codec gets a new
-wire version for these fields; older snapshots decode with `bartender=false`.
-
-Nothing is priced on the game thread except the frozen inputs. Retries and
-recovery reuse the frozen request, so a later tier or day never reprices it.
+The signed tier is `racewar_assistance_signed_tier()`: 0 when assistance is off,
+stale or unavailable, which pays the baseline. Staff (`IS_TRUSTED`) and NPCs never
+get a request. The pending quest is a transaction input the save pipeline
+replays unchanged on an ambiguous commit, so `occurred_at` (the UTC day) and the
+amount never change between attempts.
 
 ## Settlement (in `apply_world_quest_history`, same transaction)
 
@@ -62,21 +61,21 @@ completion already committed, and so did its receipt):
    account_created_at, utc_day, credited) VALUES (…, 0) ON DUPLICATE KEY UPDATE
    credited=credited`, then `SELECT credited … FOR UPDATE`. This row lock
    serializes every character of the account, on any connection.
-3. **Price it.** `amount = racewar_assistance::bartender_award(accepted_level,
-   completion_level, side, signed_tier, credited)`, with per-tier payouts and
-   the cap read from properties, each clamped to the approved ceilings
-   (25/30/35/40/50, cap 8).
+3. **Apply the cap.** The award is the frozen `amount` if `credited < cap`,
+   otherwise 0.
 4. **Write the receipt** (always, including 0):
    `bartender_epic_receipt(pid, quest_started, quest_target)` primary key, plus
-   account, incarnation, `utc_day`, `signed_tier`, levels, `amount`,
+   account, incarnation, `utc_day`, `signed_tier`, levels, the paid `amount`,
    `epic_revision`, `previous`, `created_at`.
 5. **If amount > 0:** `credited = credited + 1`; append one `epic_ledger` row
    through the same steps as `execute_epic_state` (baseline, `epic_revision`
-   advance, `balance_after` from the ledger tail) with a new reason
-   `bartender_award` (24) and an operation ID derived from (pid,
-   quest_started, quest_target). Record `previous` = the latest prepared
-   delivery revision for the pid, found across Divine PvP, Divine zone and
-   bartender rows.
+   advance, `balance_after` from the ledger tail) with the existing reason
+   `quest_award` (5) and an operation ID derived from (pid, quest_started,
+   quest_target). Record `previous` = the latest prepared delivery revision
+   for the pid, across Divine PvP and Divine zone ledger rows and bartender
+   receipts. Legacy reason-5 rows are not prepared deliveries; only the
+   receipt table marks a reason-5 row as one, so every prepared-delivery
+   lookup (combat, zone, bartender, login) unions the receipts in.
 
 The player row's `epics` column is not touched here: as everywhere else, the
 balance is memory's and the save writes it.
@@ -102,9 +101,13 @@ balance is memory's and the save writes it.
 - In-flight legacy rewards (pending states 2/3/5/6/7 whose frozen
   `quest_shares_left` came from the old 46+ formula) are paid by the old path.
   They carry no bartender request, so they can never be reinterpreted.
-- The scorer already excludes the new reason: `SCORED_EPICS` and
-  `EARNED_EPICS` are allowlists that do not contain 24. Quest XP and activity
-  still count toward account-hours.
+- The scorer already treats reason 5 as the spec requires: `SCORED_EPICS`
+  excludes it, and the Phase 3 account-hours window drops standalone reason-5
+  rows. Quest XP and activity still count toward account-hours.
+- Kill quests that crash between the final kill and the history save retry from
+  `KILL_HISTORY_PENDING`, which stores the reward values in status. Under the
+  switch, a new pending state 8 marks those stored values as a frozen bartender
+  amount, so the retry never reprices; state 5 stays legacy.
 
 ## Schema (migration 0066, additive, guarded)
 
@@ -119,26 +122,27 @@ balance is memory's and the save writes it.
 
 ## Tests
 
-Disposable-MariaDB repository tests and native policy tests for:
+- `test_bartender_settlement_mysql.py` (disposable MariaDB, `make test-db`):
+  two alts sharing one cap of 8, then 0; UTC midnight; a duplicate completion
+  refused with nothing changed; unlinked and mismatched accounts pay 0; a
+  recreated account name starts a new count; two concurrent connections
+  settle 12 completions and pay exactly 8; the ledger stays one unbroken
+  revision chain per pid with the right `previous` links.
+- `test_divine_boon_delivery.py`: a bartender delivery chains after Divine
+  deliveries, credits exactly its amount once, recovers at login, and a
+  malformed one is refused.
+- `test_world_quest_xp_feedback.py`: with the switch on, the legacy epic is 0
+  and the fixed award is admitted; XP and the old path are otherwise unchanged.
+- `test_racewar_assistance_native.py`: levels 29/30, tiers, both factions and
+  the cap boundary in `bartender_award`.
 
-- two alts of one account completing concurrently: exactly 8 paid, then 0;
-- account switching and a recreated account name (incarnation);
-- a quest finishing just before and just after UTC midnight;
-- retry after an ambiguous commit, with no double receipt or ledger row;
-- a disconnect or copyover between commit and delivery (recovered at login);
-- staff, level 29/30 on either side, and an outstanding epic task (no
-  penalty, no stacking);
-- assistance disabled or stale (baseline 25), and the cap exhausted (quest
-  completes, 0 epics);
-- legacy pending reward is paid by the old path;
-- XP, money and items are unchanged.
+Not yet covered: a gameplay journey on a running server (ask and kill quests,
+a kill quest retried from state 8, staff, copyover between commit and
+delivery). The MySQL 8 schema fingerprint is measured by CI.
 
-## Decisions needed
+## Decisions (owner, 2026-12-11)
 
-1. Approve settling in the quest-history save transaction and the existing
-   watermark, instead of a new critical command type.
-2. A character with no live `account_characters` mapping (legacy data) gets a
-   **0** receipt and a log line, rather than a baseline payout.
-3. The new reason type `bartender_award` (24), rather than reusing
-   `quest_award` (5): legacy reason-5 rows are not prepared deliveries, and the
-   watermark chain must be able to tell them apart.
+1. Settle in the quest-history save transaction and the existing watermark.
+2. A character with no live `account_characters` mapping gets a **0** receipt
+   and a log line.
+3. Reuse `quest_award` (5); the receipt table identifies prepared deliveries.

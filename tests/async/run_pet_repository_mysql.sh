@@ -31,7 +31,7 @@ read -r -a MYSQL_CFLAGS <<< "$(mysql_config --cflags)"
 read -r -a MYSQL_LIBS <<< "$(mysql_config --libs)"
 g++ -std=c++20 -Wall -Wextra -Wpedantic -Werror -pthread -ffunction-sections -fdata-sections -Isrc \
 	"${MYSQL_CFLAGS[@]}" tests/async/pet_repository_mysql_harness.cpp \
-	src/player/player_snapshot_repository.c src/item/item_claim_repository.c src/item/item_claim.c src/persistence/dupe_log.c src/player/player_load_repository.c src/world/zone_touch_command.c src/guild/artifact_guild_command.c src/world/epic_command.c src/combat/combat_outcome_command.c src/economy/currency_command.c src/persistence/critical_command.c \
+	src/player/player_snapshot_repository.c src/world/bartender_settlement.c src/item/item_claim_repository.c src/item/item_claim.c src/persistence/dupe_log.c src/player/player_load_repository.c src/world/zone_touch_command.c src/guild/artifact_guild_command.c src/world/epic_command.c src/combat/combat_outcome_command.c src/economy/currency_command.c src/persistence/critical_command.c \
 	src/player/player_load_topology.c src/player/player_snapshot_codec.c \
 	src/economy/collector_policy.c src/economy/collector_codec.c src/economy/collector_command.c \
 	src/player/pet_restore_state.c src/persistence/persistence_observability.c \

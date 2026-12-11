@@ -18,6 +18,7 @@
 
 #include "world/epic_command.h"
 #include "guild/artifact_guild_repository.h"
+#include "world/bartender_settlement.h"
 
 #include <algorithm>
 #include <array>
@@ -254,6 +255,18 @@ bool combat_outcome_repository_execute(MYSQL *connection, const critical_command
 					   (!row || parse_u64(row[0], &state.delivery_previous));
 			if (rows)
 				mysql_free_result(rows);
+			// Bartender receipts continue the same delivery chain.
+			uint64_t bartender = 0;
+			unsigned int bartender_error = 0;
+			if (valid &&
+			    !bartender_latest_delivery(connection, entry.pid,
+						       std::numeric_limits<uint64_t>::max(),
+						       &bartender, &bartender_error))
+			{
+				errno = bartender_error;
+				return false;
+			}
+			state.delivery_previous = std::max(state.delivery_previous, bartender);
 			if (!valid || state.delivery_previous > state.epic_revision)
 				return false;
 		}

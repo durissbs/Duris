@@ -46,7 +46,7 @@ def main():
                                comm.index("static void critical_gameplay_handle_completions(")]
             (work / "pwipe_preparation.inc").write_text(preparation)
             sources = ["tests/async/pwipe_writer_mysql_harness.cpp", "tests/async/harness_stubs.cpp",
-                       "src/player/player_save_worker.c", "src/player/player_snapshot_repository.c",
+                       "src/player/player_save_worker.c", "src/player/player_snapshot_repository.c", "src/world/bartender_settlement.c",
                        "src/player/player_snapshot_codec.c", "src/sql/sql_async.c", "src/sql/sql_pool.c",
                        "src/item/item_claim_repository.c", "src/item/item_claim.c", "src/persistence/dupe_log.c",
                        "src/sql/item_extra_descr_codec.c", "src/persistence/persistence_observability.c",

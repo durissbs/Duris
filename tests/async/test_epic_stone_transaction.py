@@ -209,7 +209,7 @@ SQL_SOURCES = [
     "economy/boon_reward_command.c", "economy/boon_reward_repository.c",
     "world/zone_touch_command.c", "world/zone_touch_repository.c",
     "account/session_audit_command.c", "account/session_audit_repository.c",
-    "player/player_snapshot_codec.c", "player/player_snapshot_repository.c",
+    "player/player_snapshot_codec.c", "player/player_snapshot_repository.c", "world/bartender_settlement.c",
     "economy/collector_command.c", "economy/collector_codec.c",
     "economy/collector_policy.c", "economy/collector_repository.c",
     "persistence/critical_command_repository.c",

@@ -17,7 +17,8 @@ std::map<uint32_t, std::map<uint64_t, divine_epic_delivery>> pending;
 
 bool effect_proof(const divine_epic_delivery &delivery)
 {
-	if (delivery.artifact_intents)
+	// A bartender award has no entity effects to prove.
+	if (delivery.artifact_intents || delivery.quest)
 		return true;
 	uint64_t words[2] = {};
 	for (size_t i = 0; i < delivery.operation_id.bytes.size(); ++i)
@@ -65,6 +66,8 @@ bool apply(P_char ch, const divine_epic_delivery &delivery)
 				     delivery.flags };
 		epic_publish_stone_award(ch, result, 0);
 	}
+	else if (delivery.quest)
+		epic_publish_quest_award(ch, static_cast<int>(delivery.amount));
 	else
 		epic_publish_pvp_award(ch, static_cast<int>(delivery.amount));
 	pc->divine_boon_delivery_applying = false;
@@ -93,6 +96,25 @@ void publish_pending(P_char ch)
 	if (found->second.empty())
 		pending.erase(found);
 }
+}
+
+bool divine_epic_delivery_from_bartender(const critical_operation_id &operation, uint32_t pid,
+					 int64_t amount, uint64_t sequence, uint64_t previous,
+					 int64_t occurred_at, divine_epic_delivery *delivery)
+{
+	divine_epic_delivery next;
+	next.operation_id = operation;
+	next.pid = pid;
+	next.sequence = sequence;
+	next.previous = previous;
+	next.amount = amount;
+	next.prepared_at = occurred_at;
+	next.base = static_cast<double>(amount);
+	next.quest = true;
+	if (!delivery || !divine_epic_delivery_valid(next))
+		return false;
+	*delivery = next;
+	return true;
 }
 
 void divine_boon_delivery_completed(const divine_epic_delivery &delivery)

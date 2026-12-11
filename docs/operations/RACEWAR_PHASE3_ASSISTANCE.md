@@ -120,8 +120,10 @@ ordinary non-epic reward preservation.
   restart recovery and one-time explicit bootstrap using the existing score journal.
 - [x] Bartender fixed-payout and account-cap policy, native boundary tests,
   exclusion of quest epic rows from Phase 3 progression evidence.
-- [ ] Bartender durable account-day settlement, replay-safe fixed epic credit,
-  runtime payout selection/configuration and end-to-end quest tests.
+- [x] Bartender durable account-day settlement, replay-safe fixed epic credit,
+  runtime payout selection/configuration
+  (`RACEWAR_BARTENDER_SETTLEMENT.md`). Gameplay quest journeys remain with the
+  end-to-end gate below.
 - [x] Staff override and audit, stale runtime refresh. (Production publication
   tests remain with the release gate below.)
 - [x] Opt-in Phase 3 publication integrated into the existing hourly scorer.
@@ -177,6 +179,9 @@ Properties, all default `0` (off):
 | `racewar.assist.epics` | Epic stone bonus, frozen in the prepared zone touch receipt. |
 | `racewar.assist.cargo` | Cargo purchase discount (also needs economic eligibility). |
 | `racewar.assist.repair` | Ship repair discount (also needs economic eligibility). |
+| `racewar.bartender.enabled` | Fixed bartender epics replace the old 46+ random quest epics. Independent of `racewar.assist.enabled`, which only decides whether a tier above baseline is paid. |
+| `racewar.bartender.epics.t0`..`t4` | Per-tier payout, clamped to 1..25/30/35/40/50. |
+| `racewar.bartender.dailyCap` | Epic-paying completions per account per UTC day, clamped to 1..8. |
 
 Combat scales once per delivered hit (`raw_damage`), only between a mortal and a
 natural NPC. Staff, pets, charmed or switched NPCs, NPCs following a player and
@@ -201,9 +206,6 @@ on `--phase3-bootstrap`, confirm `world racewar`, then turn on
 
 ## Still open before release
 
-- Bartender durable account-day settlement (above). It needs its own critical
-  command with an account-day lock and checkpointed delivery; the legacy
-  level-46+ quest epic reward is unchanged until it lands.
 - Production publication tests, retention evaluation, gameplay/MariaDB
-  end-to-end journeys, adversarial review, green CI and production Phase 2
+  end-to-end journeys (including bartender quests on a running server), adversarial review, green CI and production Phase 2
   evidence validation.

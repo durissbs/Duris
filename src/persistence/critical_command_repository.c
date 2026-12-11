@@ -35,6 +35,7 @@
 #include "account/session_audit_repository.h"
 #include "item/item_transfer_repository.h"
 #include "sql/sql_pool.h"
+#include "world/bartender_settlement.h"
 
 #include <algorithm>
 #include <array>
@@ -1376,6 +1377,21 @@ critical_apply_result critical_command_repository_apply(MYSQL *connection,
 									award_result.revision;
 						}
 						mysql_free_result(rows);
+						// Bartender receipts continue the same delivery chain.
+						uint64_t bartender = 0;
+						unsigned int bartender_error = 0;
+						if (valid &&
+						    !bartender_latest_delivery(
+							    connection,
+							    zone_payload.participant_pids[i],
+							    award_result.revision, &bartender,
+							    &bartender_error))
+						{
+							rollback(connection);
+							return failure(bartender_error);
+						}
+						zone_result.previous[i] = std::max(
+							zone_result.previous[i], bartender);
 						if (!valid)
 						{
 							rollback(connection);

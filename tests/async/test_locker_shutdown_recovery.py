@@ -49,7 +49,7 @@ sources = [
     'src/persistence/locker_async.c',
     'src/item/item_movement_transaction.c', 'src/item/item_transfer_repository.c',
     'src/player/player_snapshot_capture.c', 'src/player/player_snapshot_codec.c',
-    'src/player/player_snapshot_repository.c', 'src/item/item_claim_repository.c',
+    'src/player/player_snapshot_repository.c', 'src/world/bartender_settlement.c', 'src/item/item_claim_repository.c',
     'src/economy/collector_command.c', 'src/economy/collector_codec.c',
     'src/economy/collector_policy.c',
     'src/item/item_claim.c', 'src/persistence/dupe_log.c',
