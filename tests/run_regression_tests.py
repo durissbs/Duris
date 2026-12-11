@@ -40,7 +40,6 @@ RESOURCE_INTENSIVE_TEST_NAMES = frozenset(
         "test_connection_limit_journey.py",
         "test_corpse_trap_restart_journey.py",
         "test_legacy_trap_journey.py",
-        "test_racewar_phase3_journey.py",
         "test_creation_deferred_play_journey.py",
         "test_creation_prompt_journey.py",
         "test_divine_boon_zone_journey.py",
