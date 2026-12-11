@@ -55,6 +55,8 @@ static P_char aboard = nullptr;
 static int skill = 0;
 
 P_char captain_is_aboard(P_ship) { return aboard; }
+// Phase 3 assistance has its own tests; here it never changes the damage.
+static int assisted_ship_damage(P_ship, P_ship, int dam) { return dam; }
 int GET_CHAR_SKILL_P(P_char, int number)
 {
 	assert(number == SKILL_SHIP_DAMAGE_CONTROL);
