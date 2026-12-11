@@ -97,6 +97,7 @@ death_level_projection $DB python3 tests/async/run_death_level_projection_journe
 epic_task_recovery_journey $DB python3 tests/async/test_epic_task_recovery_journey.py --server SERVER_BINARY
 kept_character_chaos_matrix $DB python3 tests/async/test_kept_character_matrix.py --backend mariadb --server SERVER_BINARY --chaos
 divine_boon_zone $DB python3 tests/async/test_divine_boon_zone_journey.py --backend mariadb --server SERVER_BINARY
+racewar_phase3_journey $DB python3 tests/async/test_racewar_phase3_journey.py --server SERVER_BINARY
 rested_checkpoint $DB python3 tests/async/run_mysql_rested_checkpoint_journey.py --server SERVER_BINARY
 nexus_journey $DB python3 tests/async/test_mysql_nexus_journey.py --server SERVER_BINARY
 world_recovery $DB python3 tests/async/run_world_recovery_journey.py SERVER_BINARY
