@@ -10,10 +10,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from racewar_stone_values import configured_values, zone_summary, read_snapshot, actual_epics  # noqa: E402
 
 
-def rows(zone, sides, base, intended, flags=3, operation=None):
+def rows(zone, sides, base, intended, flags=3, operation=None, version=5):
     group = len(sides)
     size = 47 + 13 * group + (16 * group if flags & 1 else 0) + (2 if flags & 2 else 0)
-    header = struct.pack("<HH", 5, size).hex()
+    if version == 6:
+        size += 4 * group
+    header = struct.pack("<HH", version, size).hex()
     data = struct.pack("<Bii", flags, base, intended).hex()
     return [[str(operation or zone), str(zone), str(group), "1024", header, data,
              str(index), str(side), "50", str(award)]
@@ -55,6 +57,24 @@ class StoneValues(unittest.TestCase):
         self.assertIsNone(configured_values(1, 1024, "05000000", "broken"))
         self.assertIsNone(configured_values(1, 1024, *rows(1, [(1, 1)], 100, 3, 2)[0][4:6]))
 
+    def test_assisted_receipts_keep_nominal_stone_credit(self):
+        data = rows(1, [(1, 12), (2, 10)], 50, 2, version=6)
+        report = zone_summary(data)
+        self.assertEqual(report["known_touches"], 1)
+        self.assertEqual(report["known_nominal_good"], "50")
+        self.assertEqual(report["known_nominal_evil"], "50")
+        self.assertEqual(report["paired_committed_good"], 12)
+        self.assertTrue(report["all_observed_eligible_touches_have_metadata"])
+
+        for invalid in (
+            rows(1, [(1, 12)], 0, 0, version=6),
+            rows(1, [(1, 12)], 50, 2, flags=0, version=6),
+        ):
+            self.assertEqual(zone_summary(invalid)["unknown_configuration"], 1)
+
+        version_5 = rows(1, [(1, 12)], 50, 2)[0]
+        self.assertIsNone(configured_values(1, 1024, "06" + version_5[4][2:], version_5[5]))
+
     def test_third_faction_keeps_its_share_and_unknown_is_distinct(self):
         data = rows(1, [(1, 3), (2, 4), (3, 5)], 10, 1)
         result = zone_summary(data + rows(2, [(4, 9)], 100, 1))
@@ -86,6 +106,9 @@ class StoneValues(unittest.TestCase):
         sql = query.call_args.args[0]
         self.assertIn("UNHEX('3241545A')", sql)
         self.assertIn("e.delta=", sql)
+        self.assertIn("i.payload_version IN (5,6)", sql)
+        self.assertIn("p.participant_index*(IF(", sql)
+        self.assertIn("+IF(t.receipt_version=6,4,0)", sql)
         self.assertIn("UNION ALL", sql)
         actual = actual_epics([["1", "1", "12"], ["23", "2", "30"],
                                ["9", "2", "100"], ["2", "1", "3"]])
