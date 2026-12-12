@@ -61,6 +61,12 @@ class ImmutableMigrationRunnerTest(unittest.TestCase):
                                         runner.ONLINE_RACEWAR_OBSERVATION_ID,
                                         runner.ONLINE_RACEWAR_OBSERVATION_TABLES)
 
+    def test_online_racewar_bartender_scope_and_lock_mode(self):
+        # The online mode is sealed to the manifest that ended at 0066.
+        self.check_online_racewar_scope("online_racewar_bartender", 67,
+                                        runner.ONLINE_RACEWAR_BARTENDER_ID,
+                                        runner.ONLINE_RACEWAR_BARTENDER_TABLES)
+
     def check_online_racewar_scope(self, option, count, migration_id, tables):
         manifest = runner.load_manifest()
         manifest = runner.replace(manifest, migrations=manifest.migrations[:count])
