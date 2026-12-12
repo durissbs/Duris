@@ -42,6 +42,10 @@ ONLINE_RACEWAR_OBSERVATION_TABLES = ("session_audit_outcome",)
 ONLINE_PVP_ENCOUNTERS_ID = "0065_pvp_encounters"
 ONLINE_PVP_ENCOUNTERS_APPLY = "376a4a7ffe18768ed50723441127d28ce2e43e9b242a91e863320b4c075b5d30"
 ONLINE_PVP_ENCOUNTERS_VERIFY = "646f290ff44ca64fd5e9fb931636e03ab0ff5a647e01c176fe54b32c4dda7b91"
+ONLINE_RACEWAR_BARTENDER_ID = "0066_racewar_bartender_settlement"
+ONLINE_RACEWAR_BARTENDER_APPLY = "cf9283e4f14e84fc052cf966757cc4f26a4a5cb294595da056abe8c88124188c"
+ONLINE_RACEWAR_BARTENDER_VERIFY = "7ca4511c2e85e15154bce27ff939ad372940ff21cf9f9a7c04b23db83532ab4b"
+ONLINE_RACEWAR_BARTENDER_TABLES = ("zone_touch_outcome_participant",)
 ONLINE_RACEWAR_ANALYTICS_TABLES = ("combat_outcome_participant", "zone_touch_outcome",
                                    "zone_touch_outcome_participant", "session_audit_outcome",
                                    "epic_ledger")
@@ -447,7 +451,8 @@ class MysqlExecutor:
                  online_save_intent: bool = False,
                  online_racewar_analytics: bool = False,
                  online_racewar_observation: bool = False,
-                 online_pvp_encounters: bool = False):
+                 online_pvp_encounters: bool = False,
+                 online_racewar_bartender: bool = False):
         environment = os.environ.get("ENVIRONMENT", "").casefold()
         host = os.environ.get("DB_HOST", "")
         database = os.environ.get("DB_NAME", "")
@@ -463,6 +468,7 @@ class MysqlExecutor:
         self.online_racewar_analytics = online_racewar_analytics
         self.online_racewar_observation = online_racewar_observation
         self.online_pvp_encounters = online_pvp_encounters
+        self.online_racewar_bartender = online_racewar_bartender
         self.lock_process = None
         self.lock_errors = None
         self.lock_connection_id = 0
@@ -498,7 +504,8 @@ class MysqlExecutor:
                 online_divine_trade, online_pwipe_roster, online_world_quest,
                 online_chest_frag, online_quest_reward_count, online_item_fields,
                 online_zone_story_parts, online_save_intent, online_racewar_analytics,
-                online_racewar_observation, online_pvp_encounters)) > 1:
+                online_racewar_observation, online_pvp_encounters,
+                online_racewar_bartender)) > 1:
             raise MigrationContractError("select only one reviewed online migration")
         for enabled, count, pair in (
                 (online_player_updates, 43, ONLINE_PLAYER_UPDATES),
@@ -520,8 +527,12 @@ class MysqlExecutor:
                 online_artifact_rejections or online_outbox_expectations or online_pwipe_roster or
                 online_world_quest or online_quest_reward_count or online_zone_story_parts or
                 online_save_intent or online_racewar_analytics or online_racewar_observation or
-                online_pvp_encounters):
-            if online_pvp_encounters:
+                online_pvp_encounters or online_racewar_bartender):
+            if online_racewar_bartender:
+                reviewed = (ONLINE_RACEWAR_BARTENDER_ID, ONLINE_RACEWAR_BARTENDER_APPLY,
+                            ONLINE_RACEWAR_BARTENDER_VERIFY)
+                count, self.online_table = 67, ONLINE_RACEWAR_BARTENDER_TABLES[0]
+            elif online_pvp_encounters:
                 reviewed = (ONLINE_PVP_ENCOUNTERS_ID, ONLINE_PVP_ENCOUNTERS_APPLY,
                             ONLINE_PVP_ENCOUNTERS_VERIFY)
                 count, self.online_table = 66, None
@@ -786,6 +797,8 @@ class MysqlExecutor:
             if self.online_pvp_encounters:
                 # Creates two new tables only; the running server never names them.
                 tables = ()
+            if self.online_racewar_bartender:
+                tables = ONLINE_RACEWAR_BARTENDER_TABLES
             if self.online_item_fields:
                 suffix = "item_affects" if migration.sequence == 60 else "items"
                 tables = tuple(f"{prefix}_{suffix}" for prefix in
@@ -800,10 +813,11 @@ class MysqlExecutor:
             if checksum(payload) != reviewed.apply_checksum:
                 raise MigrationContractError("online migration apply checksum changed")
             algorithm = b"INSTANT"
-            if self.online_racewar_analytics or self.online_racewar_observation:
+            if (self.online_racewar_analytics or self.online_racewar_observation or
+                    self.online_racewar_bartender):
                 # Existing writers name their columns and leave each added tail
-                # column at its default (0063: NOT NULL DEFAULT 0, 0064: NULL);
-                # the new tables are new.
+                # column at its default (0063 and 0066: NOT NULL DEFAULT 0, 0064:
+                # NULL); the new tables are new.
                 for table in tables:
                     payload, found = re.subn(rb"'ALTER TABLE (" + table.encode() + rb"\s)",
                                              rb"'ALTER ONLINE TABLE \1", payload)
@@ -997,6 +1011,9 @@ def main() -> int:
     online.add_argument("--online-pvp-encounters", action="store_true",
                         help="create only the reviewed 0065 PvP encounter tables on MariaDB 11.8; "
                              "requires production confirmation and backup")
+    online.add_argument("--online-racewar-bartender", action="store_true",
+                        help="apply only reviewed 0066 on MariaDB 11.8 using online INSTANT DDL; "
+                             "requires production confirmation and backup")
     parser.add_argument("command", choices=("inspect", "adopt", "run"))
     parser.add_argument("--kind", choices=("fresh_bootstrap", "verified_legacy_adoption"))
     arguments = parser.parse_args()
@@ -1011,7 +1028,7 @@ def main() -> int:
                 arguments.online_quest_reward_count or arguments.online_item_fields or
                 arguments.online_zone_story_parts or arguments.online_save_intent or
                 arguments.online_racewar_analytics or arguments.online_racewar_observation or
-                arguments.online_pvp_encounters) and \
+                arguments.online_pvp_encounters or arguments.online_racewar_bartender) and \
                 arguments.command != "run":
             raise MigrationContractError("online migration option requires run")
         if arguments.command == "inspect":
@@ -1039,7 +1056,8 @@ def main() -> int:
                                  arguments.online_zone_story_parts, arguments.online_save_intent,
                                  arguments.online_racewar_analytics,
                                  arguments.online_racewar_observation,
-                                 arguments.online_pvp_encounters)
+                                 arguments.online_pvp_encounters,
+                                 arguments.online_racewar_bartender)
         if arguments.command == "adopt":
             if arguments.kind is None:
                 raise MigrationContractError("adopt requires --kind")

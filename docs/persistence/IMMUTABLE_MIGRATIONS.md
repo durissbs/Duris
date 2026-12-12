@@ -1,5 +1,22 @@
 # Immutable Migration Ledger
 
+## Racewar bartender settlement (0066)
+
+`0066_racewar_bartender_settlement` supports
+[Phase 3 assistance](../operations/RACEWAR_PHASE3_ASSISTANCE.md) and the
+[bartender settlement](../operations/RACEWAR_BARTENDER_SETTLEMENT.md). It creates
+`bartender_epic_day`, `bartender_epic_receipt` and `racewar_assist_override`, and adds
+`zone_touch_outcome_participant.assist_bonus INT UNSIGNED NOT NULL DEFAULT 0`.
+
+`run --online-racewar-bartender` accepts only the sealed 67-step manifest ending at this
+migration, with every earlier step applied, on MariaDB 11.8 with
+`zone_touch_outcome_participant` in InnoDB. The running server names its columns when
+it records a stone touch, so its rows keep `assist_bonus` at 0 until the new server
+starts; it never names the new tables. The runner strengthens the sealed ALTER to
+`ALTER ONLINE TABLE`, requires INSTANT DDL, and bounds metadata and row-lock waits to
+one second, with the same production safeguards as the options below. Apply it during
+the restart countdown, just before installing the new server.
+
 ## PvP encounters (0065)
 
 `0065_pvp_encounters` creates `pvp_encounter` and `pvp_encounter_participant` for
