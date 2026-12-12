@@ -4364,7 +4364,8 @@ void timedShutdown(P_char, P_char, P_obj, void * /*data*/)
 		}
 	}
 	const bool manual = shutdownData.eShutdownType != TimedShutdownData::AUTOREBOOT &&
-			    shutdownData.eShutdownType != TimedShutdownData::AUTOREBOOT_HOTBOOT;
+			    shutdownData.eShutdownType != TimedShutdownData::AUTOREBOOT_HOTBOOT &&
+			    !shutdownData.from_launcher;
 	const bool pending = shutdownData.eShutdownType == TimedShutdownData::PWIPE ||
 			     shutdownData.reboot_time != 0 || shutdownData.next_warning >= 0;
 	if (manual && pending &&
@@ -4629,6 +4630,7 @@ void do_copyover(P_char ch, char *argument, int /*cmd*/)
 		return;
 	}
 	shutdownData.eShutdownType = TimedShutdownData::COPYOVER;
+	shutdownData.from_launcher = false;
 	shutdownData.reboot_time = seconds ? time(nullptr) + seconds : 0;
 	shutdownData.next_warning = -1;
 	strlcpy(shutdownData.IssuedBy, GET_NAME(ch), sizeof shutdownData.IssuedBy);
@@ -4794,6 +4796,7 @@ void do_shutdown(P_char ch, char *argument, int /*cmd*/)
 		strlcpy(reason, "Confirmed player wipe", sizeof reason);
 	}
 	const char *type = scheduled_shutdown_type_name(shutdownData.eShutdownType, false);
+	shutdownData.from_launcher = false;
 	strlcpy(shutdownData.IssuedBy, GET_NAME(ch), sizeof shutdownData.IssuedBy);
 	strlcpy(shutdownData.Reason, *reason ? reason : "No reason given",
 		sizeof shutdownData.Reason);
@@ -4809,6 +4812,119 @@ void do_shutdown(P_char ch, char *argument, int /*cmd*/)
 		send_to_all("&n\r\n");
 	}
 	timedShutdown(NULL, NULL, NULL, NULL);
+}
+
+// The host's answer to scripts/schedule_reboot.sh: one line, replaced atomically.
+static void write_reboot_result(const char *result)
+{
+	FILE *file = fopen("logs/reboot_request.result.tmp", "w");
+	if (!file)
+	{
+		logit(LOG_STATUS, "Cannot write logs/reboot_request.result: %s", strerror(errno));
+		return;
+	}
+	fprintf(file, "%s\n", result);
+	if (fclose(file) != 0 ||
+	    rename("logs/reboot_request.result.tmp", "logs/reboot_request.result") != 0)
+		logit(LOG_STATUS, "Cannot write logs/reboot_request.result: %s", strerror(errno));
+}
+
+// A deploy schedules the staff reboot countdown from the host, so it needs no staff login
+// (scripts/schedule_reboot.sh writes logs/reboot_request and sends SIGRTMIN+1). The line is
+// "reboot <minutes> <issuer> [reason]" or "cancel". It replaces an auto reboot or its own
+// earlier countdown, never one a player scheduled, and cancels only its own.
+void launcher_shutdown_request()
+{
+	char line[MAX_STRING_LENGTH] = "";
+	FILE *file = fopen("logs/reboot_request", "r");
+	const bool read = file && fgets(line, sizeof line, file);
+	if (file)
+		fclose(file);
+	unlink("logs/reboot_request");
+	line[strcspn(line, "\r\n")] = '\0';
+
+	char verb[16] = "", minutes_text[16] = "", issuer[sizeof shutdownData.IssuedBy] = "";
+	int verb_end = 0, end = 0;
+	sscanf(line, " %15s%n", verb, &verb_end);
+	const char *rest = line + verb_end;
+	const char *type = scheduled_shutdown_type_name(shutdownData.eShutdownType, false);
+	const bool automatic = shutdownData.eShutdownType == TimedShutdownData::AUTOREBOOT ||
+			       shutdownData.eShutdownType == TimedShutdownData::AUTOREBOOT_HOTBOOT;
+	const bool staff_countdown = shutdownData.eShutdownType != TimedShutdownData::NONE &&
+				     !automatic && !shutdownData.from_launcher;
+	char result[MAX_STRING_LENGTH];
+
+	while (isspace(static_cast<unsigned char>(*rest)))
+		++rest;
+	if (read && !strcmp(verb, "cancel") && !*rest)
+	{
+		if (shutdownData.eShutdownType == TimedShutdownData::NONE ||
+		    !shutdownData.from_launcher)
+		{
+			write_reboot_result("refused: no host-scheduled countdown to cancel");
+			return;
+		}
+		cancel_shutdown_ticks(timedShutdown);
+		shutdownData.eShutdownType = TimedShutdownData::NONE;
+		snprintf(result, sizeof result, "&+R*** Scheduled %s cancelled ***&n\n", type);
+		send_to_all(result);
+		logit(LOG_STATUS, "Scheduled %s by %s cancelled from the host", type,
+		      shutdownData.IssuedBy);
+		unlink("logs/shutdown_info.txt");
+		write_reboot_result("cancelled");
+		return;
+	}
+
+	const bool fields = sscanf(rest, "%15s %49s%n", minutes_text, issuer, &end) == 2;
+	rest += end;
+	char *minutes_end = nullptr;
+	errno = 0;
+	const long minutes = strtol(minutes_text, &minutes_end, 10);
+	bool valid_issuer = fields && (!*rest || isspace(static_cast<unsigned char>(*rest)));
+	for (const char *c = issuer; *c; ++c)
+		valid_issuer = valid_issuer && isalpha(static_cast<unsigned char>(*c));
+	if (!read || strcmp(verb, "reboot") ||
+	    !isdigit(static_cast<unsigned char>(*minutes_text)) || errno || *minutes_end ||
+	    minutes < 1 || minutes > 24 * 60 || !valid_issuer)
+	{
+		write_reboot_result(
+			"refused: expected \"reboot <1-1440 minutes> <issuer> [reason]\" or \"cancel\"");
+		return;
+	}
+	if (staff_countdown)
+	{
+		snprintf(result, sizeof result, "refused: %s scheduled a %s in game",
+			 shutdownData.IssuedBy, type);
+		write_reboot_result(result);
+		return;
+	}
+
+	cancel_shutdown_ticks(timedShutdown);
+	if (shutdownData.eShutdownType != TimedShutdownData::NONE)
+	{
+		snprintf(result, sizeof result, "&+R*** Scheduled %s cancelled ***&n\n", type);
+		send_to_all(result);
+	}
+	while (isspace(static_cast<unsigned char>(*rest)))
+		++rest;
+	shutdownData.eShutdownType = TimedShutdownData::REBOOT;
+	shutdownData.from_launcher = true;
+	strlcpy(shutdownData.IssuedBy, issuer, sizeof shutdownData.IssuedBy);
+	strlcpy(shutdownData.Reason, *rest ? rest : "No reason given", sizeof shutdownData.Reason);
+	shutdownData.next_warning = -1;
+	shutdownData.reboot_time = time(0) + minutes * 60;
+	wizlog(60, "Scheduled reboot initiated from the host as %s in %ld minutes.", issuer,
+	       minutes);
+	logit(LOG_STATUS, "Scheduled reboot initiated from the host as %s in %ld minutes: %s",
+	      issuer, minutes, shutdownData.Reason);
+	if (*rest)
+	{
+		send_to_all(rest);
+		send_to_all("&n\r\n");
+	}
+	timedShutdown(NULL, NULL, NULL, NULL);
+	snprintf(result, sizeof result, "scheduled reboot in %ld minutes", minutes);
+	write_reboot_result(result);
 }
 
 // The body d's snoop is registered under: a switched god's Imm commands run as the god

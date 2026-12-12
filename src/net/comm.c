@@ -397,6 +397,7 @@ void request_shutdown(int shutdown_type, const char *issuer, const char *reason)
 	// A wall-clock "now" schedules another world event, which can be starved.
 	shutdownData.reboot_time = 0;
 	shutdownData.next_warning = -1;
+	shutdownData.from_launcher = false;
 	snprintf(shutdownData.IssuedBy, sizeof(shutdownData.IssuedBy), "%s",
 		 issuer ? issuer : "Launcher");
 	snprintf(shutdownData.Reason, sizeof(shutdownData.Reason), "%s",
@@ -1736,7 +1737,10 @@ static bool run_connection_phase(game_loop_pulse_context &ctx)
 	{
 		int type = signal_shutdown_pending;
 		signal_shutdown_pending = 0;
-		request_shutdown(type, "Launcher", "signal from launcher");
+		if (type == 4)
+			launcher_shutdown_request();
+		else
+			request_shutdown(type, "Launcher", "signal from launcher");
 	}
 	//PROFILE_END(process_signal_shutdown_pending);
 	persistence_log_poll();

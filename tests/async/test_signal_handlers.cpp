@@ -66,6 +66,11 @@ int main()
 	expect(tics == 0, "reboot_request must not touch tics");
 
 	reset_state();
+	scheduled_reboot_request(SIGRTMIN + 1);
+	expect(signal_shutdown_pending == 4, "SIGRTMIN+1 should request a host-scheduled reboot");
+	expect(tics == 0, "scheduled_reboot_request must not touch tics");
+
+	reset_state();
 	hupsig(SIGHUP);
 	expect(signal_shutdown_pending == 1, "SIGHUP should route to graceful shutdown");
 	expect(tics == 0, "hupsig must not touch tics");

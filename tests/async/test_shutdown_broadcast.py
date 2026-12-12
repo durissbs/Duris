@@ -25,6 +25,7 @@ harness = r'''
 #include <fstream>
 #include <map>
 #include <unistd.h>
+#include <vector>
 
 #define WIZLOG "wiz"
 command_info cmd_info[CMD_COPYOVER + 1] = {};
@@ -89,6 +90,8 @@ for filename, signature in (
     ("actwiz.c", "void do_copyover("),
     ("actwiz.c", "void do_shutdown("),
     ("comm.c", "void request_shutdown("),
+    ("actwiz.c", "static void write_reboot_result("),
+    ("actwiz.c", "void launcher_shutdown_request("),
 ):
     harness += "\n" + extract_function(filename, signature) + "\n"
 
@@ -362,6 +365,62 @@ int main()
     int copyover_grant[] = {CMD_COPYOVER}; issuer_pc.gcmd_arr = copyover_grant; issuer_pc.numb_gcmd = 1;
     command("copyover 20"); now += 20; fire(); fire();
     assert(_copyover && !copyover_preserve_world && !restore_calls);
+    // A countdown scheduled from the host (scripts/schedule_reboot.sh) runs the staff
+    // countdown with nobody logged in, and never overrides a countdown a player scheduled.
+    auto host = [&](const std::string &line) {
+        std::ofstream("logs/reboot_request") << line << "\n";
+        launcher_shutdown_request();
+        assert(access("logs/reboot_request", F_OK) != 0);
+        std::ifstream file("logs/reboot_request.result");
+        std::string answer;
+        std::getline(file, answer);
+        return answer;
+    };
+    reset(); descriptor_list = &second;
+    assert(host("reboot 30 Veridian " + reason) == "scheduled reboot in 30 minutes");
+    assert(shutdownData.eShutdownType == TimedShutdownData::REBOOT && shutdownData.from_launcher &&
+           shutdownData.reboot_time == now + 1800 && active_ticks() == 1);
+    assert(output[&second.output].find(reason + "&n\r\n") != std::string::npos);
+    assert(output[&second.output].find("REBOOT in 30 minutes") != std::string::npos);
+    now += 600; fire(); // No character named Veridian is playing: the countdown runs on.
+    assert(shutdownData.eShutdownType == TimedShutdownData::REBOOT && active_ticks() == 1);
+    assert(output[&second.output].find("REBOOT in 20 minutes") != std::string::npos);
+    now += 1200; fire(); fire();
+    assert(shutdownflag && _reboot && saved() == "Veridian|" + reason);
+    // It replaces an auto reboot and its own countdown; cancel removes only its own.
+    reset(); command("shutdown autoreboot 60"); output.clear();
+    assert(host("reboot 30 Veridian") == "scheduled reboot in 30 minutes");
+    assert(output[&second.output].find("cancelled") != std::string::npos);
+    assert(host("reboot 10 Veridian sooner") == "scheduled reboot in 10 minutes");
+    assert(shutdownData.reboot_time == now + 600 && active_ticks() == 1);
+    assert(!strcmp(shutdownData.Reason, "sooner"));
+    assert(host("cancel") == "cancelled");
+    assert(shutdownData.eShutdownType == TimedShutdownData::NONE && !active_ticks());
+    assert(host("cancel").starts_with("refused"));
+    // A player's countdown wins: the host neither replaces nor cancels it, and a staff
+    // reboot replaces the host's and then cancels with its issuer as before.
+    reset(); command("shutdown reboot 90 staff maintenance");
+    const auto staff = shutdownData;
+    assert(host("reboot 30 Veridian") == "refused: Zusuk scheduled a reboot in game");
+    assert(host("cancel") == "refused: no host-scheduled countdown to cancel");
+    assert(shutdownData.reboot_time == staff.reboot_time && !shutdownData.from_launcher &&
+           active_ticks() == 1);
+    reset(); host("reboot 30 Veridian"); command("shutdown reboot 20 staff takes over");
+    assert(!shutdownData.from_launcher && shutdownData.reboot_time == now + 1200);
+    descriptor_list = &second; fire();
+    assert(shutdownData.eShutdownType == TimedShutdownData::NONE && !active_ticks());
+    reset();
+    for (const std::string &line : std::vector<std::string>{
+             "", "reboot", "reboot 0 Veridian", "reboot 1441 Veridian", "reboot 30",
+             "reboot 30 Two-Words", "reboot x Veridian", "reboot 30m Veridian",
+             "shutdown 30 Veridian", "cancel now", "reboot 30 " + std::string(60, 'V')}) {
+        assert(host(line).starts_with("refused: expected"));
+        assert(shutdownData.eShutdownType == TimedShutdownData::NONE && !active_ticks());
+    }
+    unlink("logs/reboot_request");
+    launcher_shutdown_request(); // A signal with no request file changes nothing.
+    assert(shutdownData.eShutdownType == TimedShutdownData::NONE && !active_ticks());
+    puts("Host-scheduled reboot countdown, replacement, cancellation and refusal checks pass");
     puts("Standalone copyover seconds, mode, permission, cancellation and deprecated spelling checks pass");
     puts("Shutdown parsing/permission/cancellation/deadline/switch/automation/signal checks pass");
     puts("Shutdown reasons reach playing clients once; countdown, cancellation and saved reasons pass");

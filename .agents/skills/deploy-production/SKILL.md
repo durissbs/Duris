@@ -4,7 +4,7 @@ description: >-
   Deploy native Duris production from master while keeping players online during
   preparation and the full clean build. Apply migrations online whenever safe;
   stop writers only when live evidence proves it is absolutely necessary. Reboot
-  as Veridian with a full 30-minute countdown, finish player feedback, verify
+  with a full 30-minute countdown scheduled from the host, finish player feedback, verify
   the running game, and commit/push the deployment's content and feedback changes.
 ---
 
@@ -188,36 +188,34 @@ Use the offline procedure below only after satisfying that requirement. Otherwis
 keep services running and use the normal reboot below, in this order:
 
 1. With the full build ready and the migrations prepared in step 2, start the
-   [normal reboot countdown](#normal-reboot-as-veridian-no-offline-migration).
+   [normal reboot countdown](#normal-reboot-no-offline-migration).
 2. When about 10 minutes remain, apply the online migrations, verify compatibility,
    and perform the [atomic installation](#atomic-installation). The old binary keeps
    writing for the whole countdown, so migrating at the start would leave it running
    against the new schema for 30 minutes. If it crashed during that time, the launcher
    would restart straight into the new `dms` with no warning.
 3. If migration, verification or installation fails, or is not complete and verified
-   1 minute before the deadline, cancel the countdown with `shutdown` as Veridian,
-   tell players with `echoa` that the restart is postponed, and leave the old game
-   running. Never let the reboot fire with migrations applied and the new binary
+   1 minute before the deadline, cancel the countdown with
+   `scripts/schedule_reboot.sh cancel` (the game announces the cancellation), and
+   leave the old game running. Never let the reboot fire with migrations applied and the new binary
    uninstalled: the launcher refuses to boot the old binary on the new schema.
 
 ### Player countdown for every cutover
 
 Always use the game's timed reboot/shutdown when it can safely perform the required
 cutover. The offline path must meet the same 30-minute player warning requirement.
-Check `time` before scheduling and do not replace another operator's countdown. A
-pending *auto* reboot is not an operator's countdown: a timed `shutdown reboot`
-replaces it. Treat the reboot as scheduled only after the game broadcasts
+For the normal reboot, schedule it from the host as described in
+[Normal reboot](#normal-reboot-no-offline-migration). It never replaces another
+operator's countdown, and a pending *auto* reboot is not an operator's countdown: the
+host countdown replaces it. Treat the reboot as scheduled only after the script prints
+`scheduled reboot in 30 minutes`, which the game writes after broadcasting
 `*** Scheduled REBOOT in 30 minutes ***`.
 
-Keep Veridian in play and connected: manual timers cancel for every player if their
-issuer leaves play, disconnects, or loses permission. Hold the game connection in a
-persistent process that outlives individual tool calls and command timeouts (for
-example a `tmux` session or a background `expect` script with a keepalive), not in
-one foreground command. Observe the warnings, using `time` for status rather than
-resending `shutdown`.
+A host countdown does not depend on any game connection, so it runs on when nobody is
+logged in. A staff `shutdown` in game still cancels it, and a staff `shutdown reboot`
+replaces it.
 
-If the countdown is cancelled by accident, such as a dropped connection, reconnect
-and reschedule for the **original deadline**, rounded up to whole minutes and at
+If the countdown is cancelled by accident, reschedule for the **original deadline**, rounded up to whole minutes and at
 least 5 minutes away. Do not restart a fresh 30 minutes. Tell players the new time.
 
 If the native timer cannot safely perform this cutover, explain the concrete reason
@@ -301,27 +299,34 @@ verified handoff is ready, defer cleanup and perform only the planned deployment
 restart. Execute ready cleanup at that boundary; always release the launcher
 promptly on failure, retain the records, and report each file's actual result.
 
-### Normal reboot as Veridian (no offline migration)
+### Normal reboot (no offline migration)
 
-Use the account credentials in `.env` to log in over the configured game
-connection and select the Overlord character **Veridian**. Handle the account
-menu, reconnect, and pager prompts. After every Veridian login, run `vis 0` so
-players can see him, including during post-reboot verification. Check `time` for
-an existing staff shutdown; do not silently replace another operator's schedule.
-
-Issue exactly:
+From the production checkout, schedule the countdown from the host. It needs no game
+login. Run exactly:
 
 ```text
-shutdown reboot 30 Veridian has new code incoming, brace for impact!
+scripts/schedule_reboot.sh 30 Veridian has new code incoming, brace for impact!
 ```
 
-The numeric argument is **minutes**: `30` means the requested **30 minutes**.
-Confirm the game's countdown/message and follow
-[the countdown requirement](#player-countdown-for-every-cutover) until disconnect.
+The numeric argument is **minutes**: `30` means the requested **30 minutes**. Players
+see the same broadcast, reason and warnings as a staff `shutdown reboot`, issued as
+Veridian. The script prints the game's answer:
 
-Keep Veridian logged in through the reboot. Answer questions directed to you on
-any channel using `nchat a <response to whoever>`, addressing the player and
-adding a brief note that you are an AI Agent.
+- `scheduled reboot in 30 minutes`: the countdown is running. Follow
+  [the countdown requirement](#player-countdown-for-every-cutover).
+- `refused: <name> scheduled a reboot in game` (or another type): another operator's
+  countdown is pending. Do not replace it; report it and coordinate.
+- Any other `refused:` answer, or no answer: nothing was scheduled. Fix the request
+  and run it again.
+
+`scripts/schedule_reboot.sh cancel` cancels a host countdown and never one a player
+scheduled.
+
+Logging in as Veridian is optional. A session that may sign in with the account
+credentials in `.env` can still log in over the configured game connection, select
+the Overlord character **Veridian**, run `vis 0` so players can see him, and answer
+questions directed to it on any channel using `nchat a <response to whoever>`,
+addressing the player and adding a brief note that it is an AI Agent.
 
 ## 5. Watch the logs and verify the game returns
 

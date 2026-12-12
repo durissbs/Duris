@@ -64,7 +64,7 @@ this inventory.
 | `.env.example`, runtime config, properties, feature catalogs, or security requirements changed | Review the difference against the protected production settings and preserve intentional overrides | Git does not update ignored `.env`; feature activation and credentials are separate from schema migration |
 | Service or timer definitions changed | Review/update installed user units, validate them, and run `systemctl --user daemon-reload` as appropriate | Pulling a template does not update installed copies. A required MUD/website restart or new launcher is outside the skill's pre-reboot boundary |
 | Dependency manifest changed | Review `packaging/duris-build-deps.equivs` and provision the needed packages or host-compatible equivalents before building | Package installation on the shared host may require its owner; it is not part of every pull |
-| Release preparation is ready | Install the verified next-boot binary last, verify readiness and hand the user `shutdown reboot <reason>` | In the current launcher, ordinary reboot executes `dms`; `dms_new` is promoted only on exits 53/57. The skill does not reboot or wait for activation |
+| Release preparation is ready | Schedule the reboot from the host with `scripts/schedule_reboot.sh 30 <reason>`, then install the verified binary as `dms` inside the countdown | In the current launcher, ordinary reboot executes `dms`; `dms_new` is promoted only on exits 53/57. The countdown needs no game login and never replaces another operator's |
 
 Plain `make`, `make build-server`, and `make test-db` stage a development server.
 `make build-production` builds a separate validation executable under

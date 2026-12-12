@@ -43,6 +43,7 @@ static volatile sig_atomic_t reaped_child_cursor = 0;
 void shutdown_request(int);
 void shutdown_notice(int);
 void reboot_request(int);
+void scheduled_reboot_request(int);
 void hupsig(int);
 void logsig(int);
 void reap(int);
@@ -109,6 +110,8 @@ void signal_setup(void)
 	install_signal_handler(SIGUSR2, shutdown_request, SA_RESTART); // shutdown (no restart)
 	install_signal_handler(SIGUSR1, shutdown_notice, SA_RESTART); // copyover
 	install_signal_handler(SIGRTMIN, reboot_request, SA_RESTART); // reboot
+	// timed reboot or cancel requested in logs/reboot_request
+	install_signal_handler(SIGRTMIN + 1, scheduled_reboot_request, SA_RESTART);
 
 	/*
 	   just to be on the safe side:
@@ -225,6 +228,13 @@ void reboot_request(int signum)
 {
 	(void)signum;
 	signal_shutdown_pending = 2; // reboot
+}
+
+// sigrtmin+1 - timed reboot request from scripts/schedule_reboot.sh
+void scheduled_reboot_request(int signum)
+{
+	(void)signum;
+	signal_shutdown_pending = 4; // read logs/reboot_request
 }
 
 /*
