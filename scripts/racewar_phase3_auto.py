@@ -52,17 +52,18 @@ def write_switch(path):
             pending.unlink(missing_ok=True)
 
 
-def prior_automatic_bootstrap(epoch):
+def prior_automatic_bootstrap_tier(epoch):
     rows = job.run_sql(
-        "SELECT COUNT(*) FROM racewar_score WHERE "
+        "SELECT JSON_EXTRACT(domains,'$.phase3.controller.state.tier') FROM racewar_score WHERE "
         f"season_epoch={epoch} AND JSON_VALID(domains) AND "
         "JSON_EXTRACT(domains,'$.phase3.automatic_bootstrap')=true AND "
         "JSON_EXTRACT(domains,'$.phase3.bootstrap_requested')=true AND "
         "JSON_EXTRACT(domains,'$.phase3.controller.bootstrap_used')=true AND "
         "JSON_EXTRACT(domains,'$.phase3.controller.state.available')=true AND "
         "JSON_EXTRACT(domains,'$.phase3.controller.state.tier') BETWEEN -4 AND 4 AND "
-        "JSON_EXTRACT(domains,'$.phase3.controller.state.tier')<>0")
-    return int(rows[0][0]) > 0
+        "JSON_EXTRACT(domains,'$.phase3.controller.state.tier')<>0 "
+        "ORDER BY hour_start DESC LIMIT 1")
+    return int(rows[0][0]) if rows else 0
 
 
 def prepare(now):
@@ -75,8 +76,9 @@ def prepare(now):
         epoch, season_start = active
         _, exists = load_controller(epoch)
         if exists:
-            if prior_automatic_bootstrap(epoch):
-                return epoch, None, None
+            tier = prior_automatic_bootstrap_tier(epoch)
+            if tier:
+                return epoch, None, None, tier
             raise ValueError("Phase 3 controller already exists without an automatic bootstrap receipt")
 
         latest = (now - job.LAG) // job.HOUR * job.HOUR - job.HOUR
@@ -97,7 +99,7 @@ def prepare(now):
                 controller, detail = evaluate_hour(controller, start, begun, bootstrap=start == latest)
         ready = detail is not None and qualifies(controller)
         print(f"Phase 3 readiness: progression={controller.stable_hours}/{SUSTAINED_HOURS}, "
-              f"population-only={abs(controller.severe)}/{SUSTAINED_HOURS}, ready={ready}")
+              f"severe population={abs(controller.severe)}/{SUSTAINED_HOURS}, ready={ready}")
         if not ready:
             return None
 
@@ -108,7 +110,7 @@ def prepare(now):
         detail["bootstrap_requested"] = True
         detail["automatic_bootstrap"] = True
         _, row = job.score_hour(epoch, state, latest, begun, job.artifacts(), assistance=detail)
-        return epoch, expected, row
+        return epoch, expected, row, controller.state.tier
 
 
 def run(now, activation_env, *, readiness_only=False):
@@ -122,14 +124,18 @@ def run(now, activation_env, *, readiness_only=False):
     if candidate is None:
         job.run(now)
         return
-    epoch, expected, row = candidate
+    epoch, expected, row, tier = candidate
+    faction = "Good" if tier > 0 else "Evil"
     if row is not None:
         guarded_insert(epoch, expected, [row])
-        print(f"Phase 3 automatic bootstrap committed for season {epoch}")
+        committed_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        print(f"Phase 3 automatic bootstrap committed for season {epoch}: "
+              f"{faction} Tier {abs(tier)} at {committed_at}")
     else:
         # Recover the switch after an interruption between database commit and file write.
-        print(f"Recovering publication switch from season {epoch}'s durable bootstrap")
+        print(f"Recovering Phase 3 publication from season {epoch}'s {faction} Tier {abs(tier)} bootstrap")
     write_switch(activation_env)
+    print("Persistent hourly Phase 3 publication enabled")
     if row is None:
         publish_with_fallback(now)
 

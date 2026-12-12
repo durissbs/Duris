@@ -35,7 +35,7 @@ class AutomaticPhase3(unittest.TestCase):
                 calls["prepare"].return_value = None
                 auto.run(3600, Path("/unused"))
                 observation.assert_called_once_with(3600)
-                calls["prepare"].return_value = (2, 0, "ready row")
+                calls["prepare"].return_value = (2, 0, "ready row", 4)
                 auto.run(3600, Path("/unused"), readiness_only=True)
             calls["guarded_insert"].assert_not_called()
             calls["write_switch"].assert_not_called()
@@ -65,7 +65,7 @@ class AutomaticPhase3(unittest.TestCase):
                 row.assert_not_called()
                 self.assertNotIn("bootstrap_requested", details)
             else:
-                self.assertEqual(prepared, (2, 99, "ready row"))
+                self.assertEqual(prepared, (2, 99, "ready row", 4))
                 self.assertTrue(row.call_args.kwargs["assistance"]["controller"]["bootstrap_used"])
                 self.assertTrue(row.call_args.kwargs["assistance"]["automatic_bootstrap"])
 
@@ -73,26 +73,38 @@ class AutomaticPhase3(unittest.TestCase):
     def test_switch_follows_commit_and_interrupted_commit_can_be_recovered(self):
         with tempfile.TemporaryDirectory() as directory:
             switch = Path(directory) / "phase3.env"
-            with patch.object(auto, "prepare", return_value=(2, 0, "ready row")), \
+            with patch.object(auto, "prepare", return_value=(2, 0, "ready row", 4)), \
                     patch.object(auto, "guarded_insert", side_effect=RuntimeError("lease lost")):
                 with self.assertRaisesRegex(RuntimeError, "lease lost"):
                     auto.run(3600, switch)
             self.assertFalse(switch.exists())
 
-            with patch.object(auto, "prepare", return_value=(2, 0, "ready row")), \
-                    patch.object(auto, "guarded_insert") as commit:
+            with patch.object(auto, "prepare", return_value=(2, 0, "ready row", 4)), \
+                    patch.object(auto, "guarded_insert") as commit, patch("builtins.print") as log, \
+                    patch.object(auto.time, "strftime", return_value="2026-12-16T18:00:00Z"):
                 auto.run(3600, switch)
                 commit.assert_called_once_with(2, 0, ["ready row"])
+                log.assert_any_call("Phase 3 automatic bootstrap committed for season 2: "
+                                    "Good Tier 4 at 2026-12-16T18:00:00Z")
             self.assertEqual(switch.read_bytes(), auto.SWITCH)
+
             switch.unlink()
 
-            with patch.object(auto, "prepare", return_value=(2, None, None)), \
+            with patch.object(auto, "prepare", return_value=(2, None, None, -3)), \
                     patch.object(auto, "guarded_insert") as commit, \
                     patch.object(auto, "publish_with_fallback") as publisher:
                 auto.run(7200, switch)
                 commit.assert_not_called()
                 publisher.assert_called_once_with(7200)
             self.assertEqual(switch.read_bytes(), auto.SWITCH)
+
+    @patch.dict(auto.os.environ, {"RACEWAR_SCORE_PHASE3": "1"})
+    def test_later_hours_use_normal_phase3_publisher(self):
+        with patch.object(auto, "prepare") as prepare, \
+                patch.object(auto, "publish_with_fallback") as publisher:
+            auto.run(7200, Path("/unused"))
+        prepare.assert_not_called()
+        publisher.assert_called_once_with(7200)
 
 
 if __name__ == "__main__":
