@@ -62,6 +62,8 @@ Nothing below changes gameplay.
    GRANT SELECT (pid, account_name) ON <db>.account_characters TO 'duris_racewar'@'127.0.0.1';
    GRANT SELECT ON <db>.season_reset_state TO 'duris_racewar'@'127.0.0.1';
    GRANT SELECT ON <db>.racewar_collector_run TO 'duris_racewar'@'127.0.0.1';
+   GRANT SELECT ON <db>.critical_operation_inbox TO 'duris_racewar'@'127.0.0.1';
+   GRANT SELECT ON <db>.telemetry_interval TO 'duris_racewar'@'127.0.0.1';
    GRANT SELECT, INSERT ON <db>.racewar_score TO 'duris_racewar'@'127.0.0.1';
    ```
 
