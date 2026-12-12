@@ -283,6 +283,15 @@ constexpr int PLAYER_WORLD_QUEST_KILL_HISTORY_PENDING = 5;
 // ASK completion-time rest eligibility travels in the existing durable receipt.
 constexpr int PLAYER_WORLD_QUEST_RESTED_REWARD_PENDING = 6;
 constexpr int PLAYER_WORLD_QUEST_WELLRESTED_REWARD_PENDING = 7;
+// As KILL_HISTORY_PENDING, but the stored epic value is a frozen Phase 3 bartender
+// award (quest_shares_left), settled with the history; the legacy epic is zero.
+constexpr int PLAYER_WORLD_QUEST_KILL_BARTENDER_PENDING = 8;
+
+constexpr bool player_world_quest_kill_history_pending(int state)
+{
+	return state == PLAYER_WORLD_QUEST_KILL_HISTORY_PENDING ||
+	       state == PLAYER_WORLD_QUEST_KILL_BARTENDER_PENDING;
+}
 
 constexpr bool player_world_quest_ask_reward_pending(int state)
 {
@@ -297,6 +306,10 @@ struct player_world_quest_reward
 	int32_t epic = 0;
 	int32_t money = 0;
 	int32_t rested_percent = 0; // Minimum normal rest multiplier: 0, 150 or 200.
+	// Phase 3 fixed bartender award, admitted at completion; replaces `epic`.
+	int32_t bartender_epic = 0;
+	int32_t bartender_cap = 0;
+	int32_t bartender_tier = 0; // audit only: the tier priced into bartender_epic
 
 	int pending_state(bool final_kill) const
 	{
@@ -338,6 +351,15 @@ struct player_pending_world_quest
 	// Detached reward roots are claimed with the same player after-image.
 	std::vector<player_item_snapshot> reward_items{};
 	size_t reward_encoded_size = 0;
+	// Phase 3 bartender fixed epic award, frozen at admission and settled with the
+	// history (world/bartender_settlement.h). Zero bartender_epics: no request.
+	int32_t bartender_epics = 0;
+	int32_t bartender_cap = 0;
+	int32_t bartender_tier = 0;
+	int32_t accepted_level = 0;
+	int64_t quest_started = 0;
+	uint8_t racewar = 0;
+	std::string account_name{};
 };
 
 struct player_snapshot

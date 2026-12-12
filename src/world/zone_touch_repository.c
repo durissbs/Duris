@@ -111,12 +111,13 @@ bool zone_touch_repository_execute(MYSQL *connection, const critical_command &co
 		const std::string pid = std::to_string(result->participant_pids[index]);
 		if (!execute(connection,
 			     "INSERT INTO zone_touch_outcome_participant(operation_id,"
-			     "participant_index,pid,epic_value,racewar,level) SELECT UNHEX('" +
+			     "participant_index,pid,epic_value,racewar,level,assist_bonus) SELECT "
+			     "UNHEX('" +
 				     operation + "')," + std::to_string(index) + "," + pid + "," +
 				     std::to_string(result->epic_value) +
-				     ",COALESCE(MAX(racewar),0),COALESCE(MAX(level),0) FROM player_data "
-				     "WHERE pid=" +
-				     pid))
+				     ",COALESCE(MAX(racewar),0),COALESCE(MAX(level),0)," +
+				     std::to_string(result->awards[index].assist) +
+				     " FROM player_data WHERE pid=" + pid))
 			return false;
 	}
 	*mutation_applied = true;

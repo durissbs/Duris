@@ -14,10 +14,13 @@
 namespace
 {
 std::map<uint32_t, std::map<uint64_t, divine_epic_delivery>> pending;
+// The watermark (plus one) for which a gap recovery was last requested, per pid.
+std::map<uint32_t, uint64_t> recovery_requested;
 
 bool effect_proof(const divine_epic_delivery &delivery)
 {
-	if (delivery.artifact_intents)
+	// A bartender award has no entity effects to prove.
+	if (delivery.artifact_intents || delivery.quest)
 		return true;
 	uint64_t words[2] = {};
 	for (size_t i = 0; i < delivery.operation_id.bytes.size(); ++i)
@@ -65,6 +68,8 @@ bool apply(P_char ch, const divine_epic_delivery &delivery)
 				     delivery.flags };
 		epic_publish_stone_award(ch, result, 0);
 	}
+	else if (delivery.quest)
+		epic_publish_quest_award(ch, static_cast<int>(delivery.amount));
 	else
 		epic_publish_pvp_award(ch, static_cast<int>(delivery.amount));
 	pc->divine_boon_delivery_applying = false;
@@ -87,12 +92,45 @@ void publish_pending(P_char ch)
 	{
 		auto next = found->second.begin();
 		if (!apply(ch, next->second))
-			break; // An older receipt must arrive or be recovered first.
+		{
+			// An older receipt must arrive or be recovered first. A missed bartender
+			// read is the one gap with no other publisher: ask once per watermark.
+			const uint64_t watermark = ch->only.pc->divine_boon_delivery_seq;
+			auto &asked = recovery_requested[found->first];
+			if (next->second.previous > watermark && asked != watermark + 1)
+			{
+				asked = watermark + 1;
+				world_quest_bartender_recover(found->first, watermark);
+			}
+			break;
+		}
 		found->second.erase(next);
 	}
 	if (found->second.empty())
+	{
+		recovery_requested.erase(found->first);
 		pending.erase(found);
+	}
 }
+}
+
+bool divine_epic_delivery_from_bartender(const critical_operation_id &operation, uint32_t pid,
+					 int64_t amount, uint64_t sequence, uint64_t previous,
+					 int64_t occurred_at, divine_epic_delivery *delivery)
+{
+	divine_epic_delivery next;
+	next.operation_id = operation;
+	next.pid = pid;
+	next.sequence = sequence;
+	next.previous = previous;
+	next.amount = amount;
+	next.prepared_at = occurred_at;
+	next.base = static_cast<double>(amount);
+	next.quest = true;
+	if (!delivery || !divine_epic_delivery_valid(next))
+		return false;
+	*delivery = next;
+	return true;
 }
 
 void divine_boon_delivery_completed(const divine_epic_delivery &delivery)

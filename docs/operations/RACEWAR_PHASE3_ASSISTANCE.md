@@ -120,23 +120,26 @@ ordinary non-epic reward preservation.
   restart recovery and one-time explicit bootstrap using the existing score journal.
 - [x] Bartender fixed-payout and account-cap policy, native boundary tests,
   exclusion of quest epic rows from Phase 3 progression evidence.
-- [ ] Bartender durable account-day settlement, replay-safe fixed epic credit,
-  runtime payout selection/configuration and end-to-end quest tests.
-- [ ] Staff override and audit, stale runtime refresh, production publication tests.
+- [x] Bartender durable account-day settlement, replay-safe fixed epic credit,
+  runtime payout selection/configuration
+  (`RACEWAR_BARTENDER_SETTLEMENT.md`). Gameplay quest journeys remain with the
+  end-to-end gate below.
+- [x] Staff override and audit, stale runtime refresh. (Production publication
+  tests remain with the release gate below.)
 - [x] Opt-in Phase 3 publication integrated into the existing hourly scorer.
-- [ ] Public racewar active benefits, without real-time scores.
-- [ ] Land combat classification (players, controlled/charmed NPCs, pets,
+- [x] Public racewar active benefits, without real-time scores.
+- [x] Land combat classification (players, controlled/charmed NPCs, pets,
   reflections, redirects, procs, traps, environmental damage); unknown
   ownership neutral; apply once; no direct PvP changes.
-- [ ] Additive capped epic bonus on the unmodified eligible base, inside
+- [x] Additive capped epic bonus on the unmodified eligible base, inside
   prepared award receipts; no replay duplication or nominal-score feedback.
   Audit naval epic paths: do not turn ship PvP rewards into PvE rewards.
-- [ ] Naval hull/sails/boarding and actual ship control, escort/borrowed/mixed
+- [x] Naval hull/sails/boarding and actual ship control, escort/borrowed/mixed
   crews; no modifier when ownership cannot be proven; no double scaling.
-- [ ] Ordinary/Divine cargo and repair purchase/settlement receipts, exact
-  discounts and cost basis, no ownership-transfer or resale exploit.
-- [ ] Runtime property configuration, kill switch, separate naval/land
-  values, staff commands and audit, retention evaluation.
+- [x] Ordinary/Divine cargo and repair purchase discounts, exact cost basis.
+  Inert until the scorer sets economic eligibility (see below).
+- [x] Runtime property configuration, kill switch, separate naval/land
+  values, staff commands and audit. (Retention evaluation remains.)
 - [ ] End-to-end native/gameplay/MariaDB tests, adversarial review, green CI
   on exact head, and production Phase 2 evidence validation.
 
@@ -148,8 +151,8 @@ publication; explicit bootstrap additionally reads the historical qualification
 windows. If the Phase 3 snapshot fails, a fresh observation-only publication
 marks Phase 3 unavailable. Runtime consumers must reject missing/unavailable
 Phase 3 data on the latest row, never fall back to an older grant. A failed
-bootstrap attempt does not authorize a grant. The game does not consume the
-recommendation yet; publication alone cannot grant benefits.
+bootstrap attempt does not authorize a grant. Publication alone cannot grant
+benefits: the game also needs the switches below.
 
 Staff preview (read-only credentials; no publication or activation):
 
@@ -157,3 +160,61 @@ Staff preview (read-only credentials; no publication or activation):
 
 The preview reconstructs a proposed tier from the supplied historical interval;
 it is not authoritative live state and does not authorize bootstrap.
+
+## Runtime (game server)
+
+`src/world/racewar_assistance.c` reads the latest `racewar_score` row of the
+running season once a minute, malformed or not (a bad latest row revokes rather
+than letting an older row speak). It grants nothing unless that row carries a
+Phase 3 controller state of the current revision and season that is
+`available`, and only from the end of its hour for two hours. A failed read
+keeps the last decision, which still expires on that clock.
+
+Properties, all default `0` (off):
+
+| Property | Effect |
+| --- | --- |
+| `racewar.assist.enabled` | Global kill switch for every benefit below. |
+| `racewar.assist.land` | PvE damage/protection outside ship rooms. |
+| `racewar.assist.naval` | Ship hull/sail damage against NPC ships, and boarding fights in ship rooms. |
+| `racewar.assist.epics` | Epic stone bonus, frozen in the prepared zone touch receipt. |
+| `racewar.assist.cargo` | Cargo purchase discount (also needs economic eligibility). |
+| `racewar.assist.repair` | Ship repair discount (also needs economic eligibility). |
+| `racewar.bartender.enabled` | Fixed bartender epics replace the old 46+ random quest epics. Independent of `racewar.assist.enabled`, which only decides whether a tier above baseline is paid. |
+| `racewar.bartender.epics.t0`..`t4` | Per-tier payout, clamped to 1..25/30/35/40/50. |
+| `racewar.bartender.dailyCap` | Epic-paying completions per account per UTC day, clamped to 1..8. |
+
+Combat scales once per delivered hit (`raw_damage`), only between a mortal and a
+natural NPC. Staff, pets, charmed or switched NPCs, NPCs following a player and
+trap casters count as unknown and are unchanged. So do guards, protectors and every
+NPC in a hometown: fighting a faction's defenders is racewar, not PvE. A player ship counts only while
+its owner is aboard and every other mortal aboard is on the owner's side; ram
+recoil and other attacker-less damage is unchanged. The only NPC-ship epic payout
+(Cyric's Revenge via the ship-PvP frag path) receives no bonus.
+
+The epic stone bonus is computed on the eligible base after the mandatory
+modifiers (task penalty, faction epic modifier, difficulty dial) and is stored per
+participant (`zone_touch_outcome_participant.assist_bonus`, zone touch payload v6).
+The scorer subtracts it from earned epics, so assistance never raises the assisted
+side's score.
+
+Cargo and repair discounts additionally require `economic_eligible` on the
+published row, which the scorer keeps false; population-only grants and staff
+overrides never discount. The discounted cargo price is the slot's cost basis.
+
+Staff: `world racewar` shows the live state, switches and published score.
+`world racewar override <-4..4|clear>` (Greater God and above) replaces the
+published tier until cleared or the season resets. It is stored in
+`racewar_assist_override`, reloaded every minute and at boot (so it survives
+copyover), wizlogged and written to the wizcmds log. Players: `racewar` lists the benefits in force.
+
+Activation order (owner permission required for production): validate Phase 2
+evidence, set `RACEWAR_SCORE_PHASE3=1` on the scorer, review the preview, decide
+on `--phase3-bootstrap`, confirm `world racewar`, then turn on
+`racewar.assist.enabled` and the individual switches.
+
+## Still open before release
+
+- Production publication tests, retention evaluation, gameplay/MariaDB
+  end-to-end journeys (including bartender quests on a running server), adversarial review, green CI and production Phase 2
+  evidence validation.

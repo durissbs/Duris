@@ -61,6 +61,7 @@ using namespace std;
 #include "world/timers.h"
 #include "item/trophy.h"
 #include "telemetry/telemetry_runtime.h"
+#include "world/racewar_assistance.h"
 
 extern long boot_time;
 extern P_room world;
@@ -821,6 +822,13 @@ bool epic_prepare_pvp_award(P_char ch, P_char victim, double base, int ordinary_
 	return true;
 }
 
+void epic_publish_quest_award(P_char ch, int amount)
+{
+	// Exact fixed credit: no errand, Nexus, potion, bonus skill, dial or task effect.
+	send_to_char_f(ch, "You have gained %d epic point%s.\n", amount, amount == 1 ? "" : "s");
+	epiclog(56, "%s received %d epic points (bartender)", GET_NAME(ch), amount);
+}
+
 void epic_publish_pvp_award(P_char ch, int amount)
 {
 	if (!ch || IS_NPC(ch) || amount < 1)
@@ -1296,10 +1304,43 @@ int epic_stone(P_obj obj, P_char ch, int cmd, char *arg)
 			ready = prepare_stone_award(participant, zone_number, epic_value,
 						    precise_base, errand != 0, touch.touched_at,
 						    &award);
-			touch.awards[i] = { award.amount, errand,
+			// Phase 3 assistance: an additive, capped bonus on the eligible base,
+			// frozen in this prepared receipt so recovery pays exactly what was
+			// prepared. The eligible base carries the mandatory modifiers (task
+			// penalty, faction epic modifier, difficulty dial) but no discretionary
+			// bonus. The bonus is recorded apart so the racewar score excludes it.
+			const int assist =
+				racewar_assistance_rates(participant, racewar_benefit::epics).epics;
+			int bonus = 0;
+			if (ready && assist)
+			{
+				double mandatory = get_property(IS_RACEWAR_EVIL(participant) ?
+									"epic.gain.modifier.evil" :
+									"epic.gain.modifier.good",
+								1.0) *
+						   difficulty_multiplier(DIFFICULTY_EPIC_GAIN);
+				if (award.task_penalty)
+					mandatory *= get_property("epic.errand.penaltyMod", 0.25);
+				const double eligible = epic_value * mandatory;
+				if (std::isfinite(eligible) && eligible >= 1 && eligible <= INT_MAX)
+					bonus = racewar_assistance::epic_bonus(
+						racewar_assistance::epic_source::zone_pve,
+						static_cast<int>(eligible), award.amount, assist,
+						100);
+				award.amount += bonus;
+				if (bonus)
+					logit(LOG_STATUS,
+					      "RACEWAR ASSIST: %s +%d epics at zone %d (base %d)",
+					      GET_NAME(participant), bonus, zone_number,
+					      static_cast<int>(eligible));
+			}
+			touch.awards[i] = { award.amount,
+					    errand,
 					    static_cast<uint8_t>((award.blessing ? 1 : 0) |
 								 (award.task_penalty ? 2 : 0)),
-					    award.boon_id, award.base };
+					    award.boon_id,
+					    award.base,
+					    bonus };
 		}
 		if (!ready || !zone_touch_transaction_submit(touch))
 		{

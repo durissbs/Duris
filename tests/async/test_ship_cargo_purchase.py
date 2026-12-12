@@ -27,6 +27,7 @@ harness = r'''
 #include "core/utility.h"
 #include "economy/divine_trade_runtime.h"
 #include "world/epic_bonus.h"
+#include "world/racewar_assistance.h"
 #include "net/comm.h"
 #include <charconv>
 #include <cmath>
@@ -51,6 +52,11 @@ static std::string purchase_messages;
 int cargo_sell_price(int, bool) { ++quotes; return price; }
 int contra_sell_price(int) { ++quotes; return price; }
 float get_epic_bonus(P_char, int) { return discount; }
+static int assist_cargo = 0;
+racewar_assistance::benefits racewar_assistance_rates(P_char, racewar_benefit benefit) {
+    assert(benefit == racewar_benefit::cargo);
+    return {0, 0, 0, assist_cargo, 0};
+}
 bool can_buy_contraband(P_ship, int) { return true; }
 bool divine_trade_runtime_purchase(P_char, P_ship, int, int, int, int, divine_trade_goods) {
     ++trade_calls;
@@ -196,6 +202,20 @@ int main() {
             currency_transaction_release_world_quest(44);
             GET_COPPER(&captain.ch) = 0;
             refused("2");
+        }
+        // Phase 3: the cargo discount applies after the epic bonus, to cargo only,
+        // and the discounted price is the slot's cost basis.
+        if (type == SLOT_CARGO) {
+            ship.slot[0].clear();
+            GET_COPPER(&captain.ch) = 1000;
+            assist_cargo = 25;
+            reset_observers();
+            assert(buy(&captain.ch, &ship, two) == TRUE);
+            // 2 crates at 100 less the 25% epic bonus is 150; 25% off that rounds down to 112.
+            assert(GET_MONEY(&captain.ch) == 1000 - 112 && ship.slot[0].val1 == 112);
+            assist_cargo = 0;
+            ship.slot[0].clear();
+            GET_SILVER(&captain.ch) = GET_GOLD(&captain.ch) = GET_PLATINUM(&captain.ch) = 0;
         }
         GET_COPPER(&captain.ch) = 1000;
         trade_handled = true;

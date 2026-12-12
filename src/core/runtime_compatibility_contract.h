@@ -22,7 +22,7 @@ constexpr const char *RUNTIME_BASELINE_ID = "duris-schema-2026-08-27-session11";
 constexpr const char *RUNTIME_BASELINE_FINGERPRINT =
 	"db13d7a42bf82bcbd32bac8d83224913c755fefd000ade6d4e798b1bd4f494dd";
 constexpr unsigned RUNTIME_BASELINE_TABLE_COUNT = 170;
-constexpr unsigned RUNTIME_CURRENT_TABLE_COUNT = 209;
+constexpr unsigned RUNTIME_CURRENT_TABLE_COUNT = 212;
 constexpr const char *RUNTIME_TABLE_SQL_LIST =
 	"'account_banks','account_bound_reward_pwipe_state','account_bound_reward_summons',"
 	"'account_bound_rewards','account_characters','account_erasure_evidence',"
@@ -33,7 +33,8 @@ constexpr const char *RUNTIME_TABLE_SQL_LIST =
 	"'artifact_guild_outcome','artifact_guild_outcome_delta','artifact_mana','artifacts',"
 	"'artifacts_mortal','associations','auction_bid_history','auction_item_custody',"
 	"'auction_item_pickups','auction_ledger','auction_money_pickups',"
-	"'auction_reconciliation_quarantine','auctions','boon_reward_outcome',"
+	"'auction_reconciliation_quarantine','auctions','bartender_epic_day',"
+	"'bartender_epic_receipt','boon_reward_outcome',"
 	"'boon_reward_outcome_entry','boons','boons_progress','boons_shop','cargo_trade','categories',"
 	"'changes','classes','collector_catalog_state','collector_deaths','collector_ledger',"
 	"'collector_listings','collector_reconciliation_quarantine','combat_frag_baseline',"
@@ -62,7 +63,8 @@ constexpr const char *RUNTIME_TABLE_SQL_LIST =
 	"'player_spellbooks','player_timers','player_undead_slots','player_witnesses','poll_options',"
 	"'poll_votes','polls','prepstatement_duris_sql','private_chest_log','private_chests','progress',"
 	"'pvp_encounter','pvp_encounter_participant',"
-	"'quest_trophy','races','racewar_collector_run','racewar_score','racewar_stat_mods',"
+	"'quest_trophy','races','racewar_assist_override','racewar_collector_run',"
+	"'racewar_score','racewar_stat_mods',"
 	"'saved_item_affects','saved_item_extra_descr','saved_item_recovery_handoff','saved_items',"
 	"'season_reset_state','server_reboots','session_audit_outcome','ship_armor',"
 	"'ship_cargo_market_mods','ship_cargo_prices','ship_crew','ship_sink_event','ship_slots',"
@@ -76,9 +78,9 @@ constexpr const char *RUNTIME_TABLE_SQL_LIST =
 	"'zone_story_quest_state_part','zone_touch_outcome','zone_touch_outcome_participant',"
 	"'zone_touches','zone_trophy','zones'";
 constexpr const char *RUNTIME_MYSQL8_METADATA_FINGERPRINT =
-	"23dfaa816ff3461a9b18ce11d34aac56852bf83c1ef5ba85d8462c8e55deee9a";
+	"60791b3d821cd84bf535b7c07cce24793c0f422b19a8ea6c686eded34c3a7031";
 constexpr const char *RUNTIME_MARIADB10_11_METADATA_FINGERPRINT =
-	"8f953605a2bd0f56df92af24d5a2f4f8c3b231f32d54f774cefff2082473a2f0";
+	"5279001c5ffbb1188322ea608ca522c26572bb48416d5a6b6ab3976a3ad45305";
 /* Includes the six telemetry stores introduced by migration 0014, the two
  * rollup stores introduced by migration 0017, the five Collector authority
  * stores introduced by migration 0018, corpse catalog authority introduced by
@@ -118,15 +120,17 @@ constexpr const char *RUNTIME_MARIADB10_11_METADATA_FINGERPRINT =
  * Migration 0061 stores the zone-story quest state across rows.
  * Migration 0062 remembers why a character last left the game.
  * Migration 0063 keeps outcome factions and adds the racewar analytics tables.
+ * Migration 0066 adds the bartender epic account-day cap and receipts, the staff
+ * assistance override and the per-participant stone assistance column.
  * Fingerprints are measured on MySQL 8 and MariaDB 10.11. */
-constexpr const char *RUNTIME_MIGRATION_HEAD_ID = "0065_pvp_encounters";
-constexpr unsigned RUNTIME_MIGRATION_HEAD_SEQUENCE = 66;
+constexpr const char *RUNTIME_MIGRATION_HEAD_ID = "0066_racewar_bartender_settlement";
+constexpr unsigned RUNTIME_MIGRATION_HEAD_SEQUENCE = 67;
 constexpr const char *RUNTIME_MIGRATION_APPLY_CHECKSUM =
-	"376a4a7ffe18768ed50723441127d28ce2e43e9b242a91e863320b4c075b5d30";
+	"cf9283e4f14e84fc052cf966757cc4f26a4a5cb294595da056abe8c88124188c";
 constexpr const char *RUNTIME_MIGRATION_VERIFY_CHECKSUM =
-	"646f290ff44ca64fd5e9fb931636e03ab0ff5a647e01c176fe54b32c4dda7b91";
+	"7ca4511c2e85e15154bce27ff939ad372940ff21cf9f9a7c04b23db83532ab4b";
 constexpr const char *RUNTIME_MIGRATION_HISTORY_CHECKSUM =
-	"fee95f6bc80da8227e9cee08c3579297a24b4ce2afec43e74baf17e8d089eea1";
+	"264e3cbcc88f2cba545257ca39f035838ce78180377a9b6257f40216ecba737d";
 constexpr const char *LOOKUP_DATASET_NAME = "race_class";
 constexpr unsigned LOOKUP_DATASET_VERSION = 1;
 constexpr const char *RUNTIME_DB_CHARACTER_SET = "utf8mb4";

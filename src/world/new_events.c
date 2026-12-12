@@ -50,6 +50,7 @@
 #include "world/specs.prototypes.h"
 #include "magic/spells.h"
 #include "world/vnum.obj.h"
+#include "world/racewar_assistance.h"
 
 #define FUNCTION_NAMES_FILE "lib/misc/event_names"
 #define NEVENT_BUDGET_USEC_DEFAULT 25000L
@@ -2099,6 +2100,12 @@ void ne_init_events(void)
 	// Increases and notifies people if they've ranked up in feudal surname.
 	nevent_register_periodic_job("surname-update", event_update_surnames, 45 * WAIT_SEC,
 				     300 * WAIT_SEC, nevent_periodic_policy::fixed_delay, true);
+
+	// Phase 3 racewar assistance: the hourly scorer's latest decision. Every grant
+	// expires two hours after its hour, so a failed read never extends one.
+	nevent_register_periodic_job("racewar-assistance", racewar_assistance_refresh_event,
+				     10 * WAIT_SEC, 60 * WAIT_SEC,
+				     nevent_periodic_policy::fixed_delay, true);
 
 	// Revisioned local player checkpoints do not depend on Redis availability.
 	nevent_register_periodic_job("dirty-player-checkpoint", event_flush_dirty_players,

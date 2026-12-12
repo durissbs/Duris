@@ -63,6 +63,11 @@ def evaluate(controller, *, hour, score, full_window, population_verified,
         suspended = suspended if suspended is not None else old.hour + 1
     if old.tier and not old.available and suspended is None:
         suspended = old.hour
+    # A skipped observation invalidates population-only authority; it must
+    # build a new independently verified severe streak before granting again.
+    if controller.population_only and not contiguous:
+        old = replace(old, tier=0, candidate=0, streak=0, available=False)
+        suspended = None
     # Contiguous unavailable hours are counted below; qualified recovery hours
     # do not age the outage. Only a skipped stretch is judged by elapsed time.
     if suspended is not None and not contiguous and hour - suspended >= OUTAGE_RESET_HOURS:

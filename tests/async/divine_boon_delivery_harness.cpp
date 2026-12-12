@@ -242,6 +242,19 @@ void affect_remove(P_char ch, affected_type *)
 {
 	ch->affected = nullptr;
 }
+int quest_awards = 0;
+int recover_calls = 0;
+uint64_t recover_watermark = UINT64_MAX;
+void world_quest_bartender_recover(uint32_t, uint64_t watermark)
+{
+	++recover_calls;
+	recover_watermark = watermark;
+}
+void epic_publish_quest_award(P_char ch, int)
+{
+	assert(ch->only.pc->divine_boon_delivery_applying);
+	++quest_awards;
+}
 void epic_publish_pvp_award(P_char ch, int amount)
 {
 	assert(ch->only.pc->divine_boon_delivery_applying);
@@ -444,6 +457,10 @@ int main(int argc, char **argv)
 	divine_boon_delivery_player_ready(&player);
 	divine_boon_delivery_completed(second);
 	assert(pc.epics == 100 && captures.empty());
+	// The gap below `second` may be a missed bartender read: recover once per watermark.
+	assert(recover_calls == 1 && recover_watermark == 0);
+	divine_boon_delivery_completed(second);
+	assert(recover_calls == 1);
 	affected_type task = {};
 	task.modifier = SPILL_BLOOD;
 	player.affected = &task;
@@ -479,6 +496,24 @@ int main(int argc, char **argv)
 	missing.previous = 7;
 	assert(!divine_boon_delivery_recover(&player, { first, missing }));
 	assert(pc.epics == 100 && pc.divine_boon_delivery_seq == 0); // Validate before publication.
+	// A bartender award continues the same chain: exactly its amount, once, no effects.
+	divine_epic_delivery bartender;
+	critical_operation_id quest_operation = {};
+	quest_operation.bytes[0] = 7;
+	assert(!divine_epic_delivery_from_bartender(quest_operation, 1, 0, 12, 9, 1000,
+						    &bartender));
+	assert(divine_epic_delivery_from_bartender(quest_operation, 1, 25, 12, 9, 1000,
+						   &bartender));
+	auto boon_quest = bartender;
+	boon_quest.boon_id = 3;
+	assert(!divine_epic_delivery_valid(boon_quest));
+	assert(divine_boon_delivery_recover(&player, { first, second, bartender }));
+	assert(pc.epics == 925 && pc.divine_boon_delivery_seq == 12 && quest_awards == 1);
+	assert(divine_boon_delivery_recover(&player, { bartender }) && pc.epics == 925);
+	pc.epics = 100;
+	pc.divine_boon_delivery_seq = 0;
+	pc.divine_boon_delivery_ready = false;
+	captures.clear();
 	assert(!player_save_pipeline_load_held(1));
 	command_pending = true;
 	assert(player_save_pipeline_load_held(1));

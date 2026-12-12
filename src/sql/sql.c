@@ -5470,6 +5470,18 @@ bool sql_world_quest_finish_async(P_char ch, const std::vector<P_obj> &rewards,
 		quest.final_kill_reward = final_kill_reward;
 		quest.reward = values;
 		quest.escrow_fee = escrow_fee;
+		if (values.bartender_epic > 0)
+		{
+			// Frozen here; the save settles it with the history (bartender_settlement).
+			quest.bartender_epics = values.bartender_epic;
+			quest.bartender_cap = values.bartender_cap;
+			quest.bartender_tier = values.bartender_tier;
+			quest.accepted_level = ch->only.pc->quest_level;
+			quest.quest_started = ch->only.pc->quest_started;
+			quest.racewar = static_cast<uint8_t>(GET_RACEWAR(ch));
+			if (ch->desc && ch->desc->account)
+				quest.account_name = ch->desc->account->acct_name;
+		}
 		quest.target = ch->only.pc->quest_mob_vnum;
 		quest.level = GET_LEVEL(ch);
 		quest.giver = ch->only.pc->quest_giver;

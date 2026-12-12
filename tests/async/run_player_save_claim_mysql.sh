@@ -60,7 +60,7 @@ read -r -a MYSQL_CFLAGS <<< "$(mysql_config --cflags)"
 read -r -a MYSQL_LIBS <<< "$(mysql_config --libs)"
 g++ -std=c++20 -Wall -Wextra -Wpedantic -Werror -pthread -Isrc \
     "${MYSQL_CFLAGS[@]}" tests/async/player_save_claim_mysql_harness.cpp tests/async/harness_stubs.cpp \
-    src/player/player_snapshot_repository.c src/player/player_snapshot_codec.c \
+    src/player/player_snapshot_repository.c src/world/bartender_settlement.c src/player/player_snapshot_codec.c \
     src/item/item_claim_repository.c src/item/item_claim.c src/persistence/dupe_log.c \
     src/sql/item_extra_descr_codec.c src/persistence/persistence_observability.c \
     src/economy/collector_repository.c src/economy/collector_policy.c \
@@ -76,7 +76,7 @@ g++ -std=c++20 -Wall -Wextra -Wpedantic -Werror -pthread -ffunction-sections -fd
     -Isrc "${MYSQL_CFLAGS[@]}" tests/async/player_load_filter_mysql_harness.cpp tests/async/harness_stubs.cpp \
     src/player/player_load_repository.c src/player/player_load_topology.c \
     src/combat/combat_outcome_command.c src/guild/artifact_guild_command.c src/world/zone_touch_command.c src/world/epic_command.c src/economy/currency_command.c src/persistence/critical_command.c \
-    src/player/player_snapshot_repository.c src/player/player_snapshot_codec.c \
+    src/player/player_snapshot_repository.c src/world/bartender_settlement.c src/player/player_snapshot_codec.c \
     src/economy/collector_policy.c src/economy/collector_codec.c src/economy/collector_command.c \
     src/item/item_claim_repository.c src/item/item_claim.c src/persistence/dupe_log.c \
     src/sql/item_extra_descr_codec.c src/persistence/persistence_observability.c \
@@ -113,7 +113,7 @@ reset_remaining=$("${MYSQL[@]}" "$DB_NAME" < "$WORK/flight-reset.sql")
 g++ -std=c++20 -Wall -Wextra -Wpedantic -Werror -pthread -ffunction-sections -fdata-sections \
     -Isrc "${MYSQL_CFLAGS[@]}" tests/async/zone_story_state_mysql_harness.cpp tests/async/harness_stubs.cpp \
     src/sql/zone_story_quest_state_repository.c src/sql/sql_async.c \
-    src/player/player_snapshot_repository.c src/player/player_snapshot_codec.c \
+    src/player/player_snapshot_repository.c src/world/bartender_settlement.c src/player/player_snapshot_codec.c \
     src/item/item_claim_repository.c src/item/item_claim.c src/persistence/dupe_log.c \
     src/sql/item_extra_descr_codec.c src/persistence/persistence_observability.c \
     -Wl,--gc-sections "${MYSQL_LIBS[@]}" -lcrypto \

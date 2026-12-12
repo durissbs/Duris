@@ -89,6 +89,7 @@
 #include "ships/ships.h"
 #include "combat/chaos_config.h"
 #include "magic/spells.h"
+#include "world/racewar_assistance.h"
 
 extern char buf[MAX_STRING_LENGTH];
 extern char arg1[MAX_STRING_LENGTH];
@@ -1573,6 +1574,14 @@ int sell_ship(P_char ch, P_ship ship, const char *arg)
 	return TRUE;
 }
 
+// Phase 3 repair discount for an owner repairing their own ship. It needs the
+// scorer's economic eligibility, which stays false until production validation.
+static int assisted_repair_cost(P_char ch, int cost)
+{
+	return racewar_assistance::repair_price(
+		cost, racewar_assistance_rates(ch, racewar_benefit::repair).repair);
+}
+
 /*
  * "repair all" -- price up and carry out every outstanding repair: sails,
  * all four armour arcs, all four internal arcs, and every damaged weapon.
@@ -1625,6 +1634,7 @@ int repair_all(P_char ch, P_ship ship)
 		return TRUE;
 	}
 
+	cost = assisted_repair_cost(ch, cost);
 	if (GET_MONEY(ch) < cost)
 	{
 		send_to_char_f(ch, "&+gIt will cost costs &n%s &+gto repair your ship!&n\n",
@@ -1673,6 +1683,7 @@ int repair_sail(P_char ch, P_ship ship)
 
 	int cost = total_damage * 2000;
 
+	cost = assisted_repair_cost(ch, cost);
 	if (GET_MONEY(ch) < cost)
 	{
 		send_to_char_f(
@@ -1728,6 +1739,7 @@ int repair_armor(P_char ch, P_ship ship, char *arg)
 		}
 
 		cost = total_damage * 1000;
+		cost = assisted_repair_cost(ch, cost);
 		if (GET_MONEY(ch) < cost)
 		{
 			send_to_char_f(ch, "&+gThis will cost &n%s &+gto repair!&n\n",
@@ -1780,6 +1792,7 @@ int repair_armor(P_char ch, P_ship ship, char *arg)
 	}
 	cost = total_damage * 1000;
 	buildtime = 75 + total_damage;
+	cost = assisted_repair_cost(ch, cost);
 	if (GET_MONEY(ch) < cost)
 	{
 		send_to_char_f(ch, "&+gThis will cost &n%s &+gto repair!&n\n", coin_stringv(cost));
@@ -1826,6 +1839,7 @@ int repair_internal(P_char ch, P_ship ship, char *arg)
 		}
 
 		cost = total_damage * 1000;
+		cost = assisted_repair_cost(ch, cost);
 		if (GET_MONEY(ch) < cost)
 		{
 			send_to_char_f(ch, "&+gThis will cost &n%s &+gto repair!&n\n",
@@ -1880,6 +1894,7 @@ int repair_internal(P_char ch, P_ship ship, char *arg)
 	}
 	cost = total_damage * 1000;
 	buildtime = 75 + total_damage;
+	cost = assisted_repair_cost(ch, cost);
 	if (GET_MONEY(ch) < cost)
 	{
 		send_to_char_f(ch, "&+gThis will cost &n%s &+gto repair!&n\n", coin_stringv(cost));
@@ -1950,6 +1965,7 @@ int repair_weapon(P_char ch, P_ship ship, char *arg)
 		buildtime = 75;
 	}
 
+	cost = assisted_repair_cost(ch, cost);
 	if (GET_MONEY(ch) < cost)
 	{
 		send_to_char_f(ch, "&+gThis will cost &n%s &+gto repair!&n\n", coin_stringv(cost));
@@ -2267,6 +2283,12 @@ int buy_cargo(P_char ch, P_ship ship, char *arg)
 		send_to_char("The merchants cannot quote that cargo order.\r\n", ch);
 		return TRUE;
 	}
+
+	// Phase 3 cargo discount for the owner's own ship. It needs the scorer's economic
+	// eligibility (still false). The discounted price is the slot's cost basis, so
+	// the Divine and ordinary settlements and the trade record all use it.
+	cost = racewar_assistance::cargo_price(
+		cost, racewar_assistance_rates(ch, racewar_benefit::cargo).cargo);
 
 	if (GET_MONEY(ch) < cost)
 	{

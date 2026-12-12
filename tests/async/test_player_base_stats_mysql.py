@@ -157,7 +157,7 @@ def main():
     binary.parent.mkdir(parents=True, exist_ok=True)
     sources = ['tests/async/player_base_stats_mysql_harness.cpp',
                'tests/async/harness_stubs.cpp',
-               'src/player/player_snapshot_repository.c', 'src/player/player_snapshot_codec.c',
+               'src/player/player_snapshot_repository.c', 'src/world/bartender_settlement.c', 'src/player/player_snapshot_codec.c',
                'src/item/item_claim_repository.c', 'src/item/item_claim.c',
                'src/persistence/dupe_log.c', 'src/sql/item_extra_descr_codec.c',
                'src/persistence/persistence_observability.c',

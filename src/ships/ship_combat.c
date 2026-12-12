@@ -91,6 +91,7 @@
 #include "abilities/abilities.h"
 #include "sql/sql.h"
 #include "sql/sql_async.h"
+#include "world/racewar_assistance.h"
 #include <algorithm>
 #include <string>
 
@@ -963,8 +964,46 @@ void volley_hit_event(P_char /*ch*/, P_char /*victim*/, P_obj /*obj*/, void *dat
  * Note the sail is reduced without clamping here; update_ship_status() is
  * what floors it at zero and recomputes the resulting speed.
  */
+// Phase 3 naval PvE assistance. A ship acts for a side only when that is proven:
+// an NPC ship is natural; a player ship acts for its owner's side while the owner
+// is aboard and every other mortal aboard is on that side. Borrowed, escorted or
+// mixed crews and unknown attackers (ram recoil, debris) get nothing.
+static racewar_assistance::actor ship_actor(P_ship ship, int *side)
+{
+	*side = 0;
+	if (!ship)
+		return racewar_assistance::actor::unknown;
+	if (IS_NPC_SHIP(ship))
+		return racewar_assistance::actor::natural_npc;
+	P_char owner = captain_is_aboard(ship);
+	if (!owner || IS_TRUSTED(owner))
+		return racewar_assistance::actor::unknown;
+	for (int i = 0; i < ship->room_count; i++)
+		for (P_char ch = world[real_room(ship->room[i].roomnum)].people; ch;
+		     ch = ch->next_in_room)
+			if (IS_PC(ch) && GET_RACEWAR(ch) != GET_RACEWAR(owner))
+				return racewar_assistance::actor::unknown;
+	*side = GET_RACEWAR(owner);
+	return racewar_assistance::actor::mortal;
+}
+
+static int assisted_ship_damage(P_ship attacker, P_ship target, int dam)
+{
+	const int side = racewar_assistance::assisted_faction(racewar_assistance_signed_tier());
+	const int tier = racewar_assistance_tier(side, racewar_benefit::naval);
+	if (!tier || !attacker || !target)
+		return dam;
+	int attacker_side, target_side;
+	const auto source = ship_actor(attacker, &attacker_side);
+	const auto victim = ship_actor(target, &target_side);
+	return static_cast<int>(racewar_assistance::damage(dam, source, victim, attacker_side,
+							   target_side, side, tier,
+							   racewar_assistance::defaults(tier)));
+}
+
 int damage_sail(P_ship attacker, P_ship target, int dam)
 {
+	dam = assisted_ship_damage(attacker, target, dam);
 	/* A warship's rigging is built to take fire. */
 	if (IS_WARSHIP(target))
 		dam = (int)(dam * get_property("warship.sails.damage.reduction", 1.0));
@@ -1019,6 +1058,7 @@ int damage_sail(P_ship attacker, P_ship target, int dam)
  */
 int damage_hull(P_ship attacker, P_ship target, int dam, int arc, int armor_pierce)
 {
+	dam = assisted_ship_damage(attacker, target, dam);
 	P_char captain = captain_is_aboard(target);
 
 	if (captain)

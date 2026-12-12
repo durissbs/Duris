@@ -11293,7 +11293,7 @@ int world_quest(P_char ch, P_char pl, int cmd, char *arg)
 		     player_world_quest_ask_reward_pending(pl->only.pc->quest_accomplished) ||
 		     pl->only.pc->quest_accomplished == PLAYER_WORLD_QUEST_KILL_REWARD_PENDING ||
 		     pl->only.pc->quest_accomplished == PLAYER_WORLD_QUEST_KILL_REWARD_UNSECURED ||
-		     pl->only.pc->quest_accomplished == PLAYER_WORLD_QUEST_KILL_HISTORY_PENDING))
+		     player_world_quest_kill_history_pending(pl->only.pc->quest_accomplished)))
 		{
 			act("$n says, 'Woah, nice work! Congratulations!'", TRUE, ch, 0, pl,
 			    TO_VICT);

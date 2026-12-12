@@ -98,6 +98,8 @@ bool epic_prepare_pvp_award(P_char ch, P_char victim, double base, int ordinary_
 			    int spill_blood, int64_t prepared_at,
 			    combat_outcome_participant *prepared);
 void epic_publish_pvp_award(P_char ch, int amount);
+// A committed Phase 3 bartender award: the message and log only, no other effect.
+void epic_publish_quest_award(P_char ch, int amount);
 const char *epic_prestige(P_char);
 void init_guild_frags();
 void epic_publish_zone_touch(const zone_touch_result &result);

@@ -92,6 +92,8 @@ MANUAL_ONLY_TEST_NAMES = frozenset(
     {
         "test_account_recovery_mysql_journey.py",
         "test_artifact_population_repository.py",
+        # make test-db runs this on disposable MariaDB with no further arguments.
+        "test_bartender_settlement_mysql.py",
         "test_discord_game_journey.py",
         "test_epic_task_catalog_mysql.py",
         "test_epic_task_recovery_journey.py",
@@ -121,6 +123,7 @@ MANUAL_ONLY_TEST_NAMES = frozenset(
         "test_kept_character_recovery_journey.py",
         "test_kept_starter_grant_journey.py",
         "test_legacy_trap_journey.py",
+        "test_racewar_phase3_journey.py",
         "test_connection_limit_journey.py",
         "test_castle_key_reset_journey.py",
         "test_character_stat_choice_journey.py",

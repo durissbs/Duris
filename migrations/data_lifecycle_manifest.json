@@ -7376,6 +7376,96 @@
       "dependencies": [
         "database:pvp_encounter"
       ]
+    },
+    {
+      "id": "database:bartender_epic_day",
+      "kind": "database_table",
+      "locator": "bartender_epic_day",
+      "data_category": "account_state",
+      "data_subject_key": "account_id",
+      "technical_purpose": "Phase 3 bartender epic cap: epic-paying completions per account incarnation and UTC day.",
+      "controller_decision": {
+        "status": "pending",
+        "reference": "PENDING-CONTROLLER-DECISION"
+      },
+      "export_rule": {
+        "disposition": "pending",
+        "subject_route": "direct_account",
+        "decision": {
+          "status": "pending",
+          "reference": "PENDING-SHARED-DISCLOSURE-DECISION"
+        },
+        "excluded_fields": [],
+        "shared_fields": []
+      },
+      "season_action": "retain",
+      "active_retention": "pending_controller_decision",
+      "archive_retention": "pending_controller_decision",
+      "terminal_action": "retain",
+      "exception": "none",
+      "protected_record": false,
+      "dependencies": []
+    },
+    {
+      "id": "database:bartender_epic_receipt",
+      "kind": "database_table",
+      "locator": "bartender_epic_receipt",
+      "data_category": "player_or_character_state",
+      "data_subject_key": "player_id",
+      "technical_purpose": "Phase 3 bartender fixed epic receipt per quest completion; positive amounts are prepared epic deliveries.",
+      "controller_decision": {
+        "status": "pending",
+        "reference": "PENDING-CONTROLLER-DECISION"
+      },
+      "export_rule": {
+        "disposition": "pending",
+        "subject_route": "direct_player",
+        "decision": {
+          "status": "pending",
+          "reference": "PENDING-SHARED-DISCLOSURE-DECISION"
+        },
+        "excluded_fields": [],
+        "shared_fields": []
+      },
+      "season_action": "retain",
+      "active_retention": "pending_controller_decision",
+      "archive_retention": "pending_controller_decision",
+      "terminal_action": "retain",
+      "exception": "none",
+      "protected_record": false,
+      "dependencies": []
+    },
+    {
+      "id": "database:racewar_assist_override",
+      "kind": "database_table",
+      "locator": "racewar_assist_override",
+      "data_category": "operational_metadata",
+      "data_subject_key": "optional_operator_identity",
+      "technical_purpose": "Phase 3 staff override of the published racewar assistance tier, bound to a season.",
+      "controller_decision": {
+        "status": "pending",
+        "reference": "PENDING-CONTROLLER-DECISION"
+      },
+      "export_rule": {
+        "disposition": "exclude",
+        "subject_route": "lifecycle_metadata",
+        "decision": {
+          "status": "not_required",
+          "reference": "TECHNICAL-METADATA-EXCLUSION"
+        },
+        "excluded_fields": [
+          "initiated_by",
+          "reason"
+        ],
+        "shared_fields": []
+      },
+      "season_action": "retain",
+      "active_retention": "pending_controller_decision",
+      "archive_retention": "pending_controller_decision",
+      "terminal_action": "retain",
+      "exception": "none",
+      "protected_record": false,
+      "dependencies": []
     }
   ]
 }

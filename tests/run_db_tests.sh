@@ -97,6 +97,7 @@ death_level_projection $DB python3 tests/async/run_death_level_projection_journe
 epic_task_recovery_journey $DB python3 tests/async/test_epic_task_recovery_journey.py --server SERVER_BINARY
 kept_character_chaos_matrix $DB python3 tests/async/test_kept_character_matrix.py --backend mariadb --server SERVER_BINARY --chaos
 divine_boon_zone $DB python3 tests/async/test_divine_boon_zone_journey.py --backend mariadb --server SERVER_BINARY
+racewar_phase3_journey $DB python3 tests/async/test_racewar_phase3_journey.py --server SERVER_BINARY
 rested_checkpoint $DB python3 tests/async/run_mysql_rested_checkpoint_journey.py --server SERVER_BINARY
 nexus_journey $DB python3 tests/async/test_mysql_nexus_journey.py --server SERVER_BINARY
 world_recovery $DB python3 tests/async/run_world_recovery_journey.py SERVER_BINARY
@@ -197,6 +198,7 @@ collector_item_owner tests/async/run_collector_item_owner_schema_mysql.sh
 leaderboard_scoring $DB python3 tests/async/test_leaderboard_scoring.py
 artifact_mana tests/async/run_artifact_mana_mysql.sh
 epic_task_catalog $DB python3 tests/async/test_epic_task_catalog_mysql.py
+bartender_settlement $DB python3 tests/async/test_bartender_settlement_mysql.py
 private_chest_purchase $DB python3 tests/async/run_private_chest_purchase_mysql.py
 telemetry_reports_mariadb python3 tests/async/run_telemetry_reports_mysql.py --image mariadb:10.11
 launcher_stop $DB python3 tests/async/run_launcher_stop_journey.py

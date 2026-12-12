@@ -237,8 +237,15 @@ def epics(start: int, end: int, complete: bool) -> Domain:
         f"WHERE {between('e.created_at', start, end)} AND {eligible('e')} AND e.delta>0 "
         f"AND e.reason_type IN ({SCORED_EPICS}) GROUP BY e.racewar")
     earned = {int(side): (int(amount), int(players)) for side, amount, players in rows}
-    return share(earned.get(1, (0, 0))[0], earned.get(2, (0, 0))[0],
-                 sum(players for _amount, players in earned.values()), complete)
+    # Phase 3 stone assistance is paid inside the zone award: leave it out, or the
+    # controller would score its own assistance as the assisted side's earnings.
+    assist = {int(side): int(amount) for side, amount in run_sql(
+        "SELECT p.racewar, SUM(p.assist_bonus) FROM zone_touch_outcome o "
+        "JOIN zone_touch_outcome_participant p ON p.operation_id=o.operation_id "
+        f"WHERE {between('o.created_at', start, end)} AND {eligible('p')} "
+        "AND p.assist_bonus>0 GROUP BY p.racewar")}
+    good, evil = (max(0, earned.get(side, (0, 0))[0] - assist.get(side, 0)) for side in (1, 2))
+    return share(good, evil, sum(players for _amount, players in earned.values()), complete)
 
 
 # An account incarnation: its name and creation time as the login audit committed them.
