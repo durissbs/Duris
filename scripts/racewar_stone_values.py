@@ -17,6 +17,7 @@ from racewar_score_job import (EARNED_EPICS, HOUR, LAG, STAFF_LEVEL, WINDOW,
                                between, eligible, run_sql, season, observation_start)
 
 BASE_VERSION = 5
+ASSIST_VERSION = 6
 RECEIPT_BYTES = 1024
 SIDES = (1, 2)
 
@@ -30,7 +31,9 @@ def configured_values(group, receipt_size, header, metadata):
         flags, base, intended = struct.unpack("<Bii", bytes.fromhex(metadata))
     except (ValueError, struct.error):
         return None
-    if version != BASE_VERSION or flags not in (0, 1, 3):
+    if version not in (BASE_VERSION, ASSIST_VERSION) or flags not in (0, 1, 3):
+        return None
+    if version == ASSIST_VERSION and not flags & 1:
         return None
     # The committed projection omits artifact child descriptors (count=0).
     expected_size = 47 + 13 * group
@@ -38,6 +41,8 @@ def configured_values(group, receipt_size, header, metadata):
         expected_size += 16 * group
     if flags & 2:
         expected_size += 2
+    if version == ASSIST_VERSION:
+        expected_size += 4 * group
     if payload_size != expected_size or base <= 0 or intended <= 0:
         return None
     return base, intended
@@ -149,15 +154,17 @@ def read_snapshot(start, end):
     child = ("UNHEX(LEFT(SHA2(CONCAT(t.operation_id,UNHEX('3241545A'),"
              + pid_bytes + "),256),32))")
     flags = "ORD(SUBSTRING(t.receipt,43+4*t.group_size,1))"
-    stride = f"IF(({flags} & 1)<>0,25,9)"
+    stride = f"IF(({flags} & 1)<>0,25,9)+IF(t.receipt_version={ASSIST_VERSION},4,0)"
     amount = ("CAST(CONV(HEX(REVERSE(SUBSTRING(t.receipt,"
-              f"52+4*t.group_size+p.participant_index*{stride},4))),16,10) AS UNSIGNED)")
+              f"52+4*t.group_size+p.participant_index*({stride}),4))),16,10) AS UNSIGNED)")
     receipt_pid = ("CAST(CONV(HEX(REVERSE(SUBSTRING(t.receipt,"
                    "23+4*p.participant_index,4))),16,10) AS UNSIGNED)")
     return run_sql(
-        "WITH touches AS (SELECT o.operation_id,o.zone_number,o.group_size,i.result_payload receipt "
+        "WITH touches AS (SELECT o.operation_id,o.zone_number,o.group_size,"
+        "i.result_payload receipt,i.payload_version receipt_version "
         "FROM zone_touch_outcome o LEFT JOIN critical_operation_inbox i "
-        "ON i.operation_id=o.operation_id AND i.status=1 AND i.result_code=0 AND i.payload_version=5 "
+        "ON i.operation_id=o.operation_id AND i.status=1 AND i.result_code=0 "
+        f"AND i.payload_version IN ({BASE_VERSION},{ASSIST_VERSION}) "
         f"WHERE {between('o.created_at', start, end)}) "
         "SELECT 'zone',HEX(t.operation_id),t.zone_number,t.group_size,"
         "COALESCE(OCTET_LENGTH(t.receipt),0),COALESCE(HEX(SUBSTRING(t.receipt,1,4)),''),"
