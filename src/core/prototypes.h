@@ -3255,6 +3255,7 @@ void panic_corruption(const char *component, const char *fmt, ...);
 bool require_char(P_char ch, const char *component, const char *fmt, ...);
 bool require_data(const void *data, const char *component, const char *fmt, ...);
 void request_shutdown(int shutdown_type, const char *issuer, const char *reason);
+void launcher_shutdown_request();
 
 int distance_from_shore(int);
 int dir_from_keyword(char *);

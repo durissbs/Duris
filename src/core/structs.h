@@ -2767,6 +2767,9 @@ struct TimedShutdownData
 	} eShutdownType;
 	char IssuedBy[50];
 	char Reason[256];
+	// Scheduled from the host (scripts/schedule_reboot.sh), not by a player: it does not
+	// cancel when a character named IssuedBy leaves the game.
+	bool from_launcher = false;
 };
 
 #define REG_TROLL 0
