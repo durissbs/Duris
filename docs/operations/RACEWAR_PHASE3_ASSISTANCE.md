@@ -195,9 +195,12 @@ master switch for immediate revocation.
 
 The historical exception is off by default. It uses three non-overlapping
 24-hour windows from the active season. Each must show complete collector
-coverage, at least ten attributable accounts across both factions, zero
-ambiguity, and the same faction below 35% of account-hours. There is no
-per-faction activity or stone minimum. An old login without an incarnation can
+coverage, at least ten attributable accounts across both factions, and zero
+ambiguity. The same faction must have less than 35% of account-hours across
+the combined 72 hours and in at least two individual windows. Its share may
+reach 40% in an individual window. The combined share uses the sum of
+account-hours across the three windows, so busier windows carry more weight.
+There is no per-faction activity or stone minimum. An old login without an incarnation can
 be attributed only if a later immutable login proves exactly one incarnation
 that already existed at that old login. Historical stone rewards are excluded
 from this decision. The normal scorer and its thresholds are unchanged.

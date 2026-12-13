@@ -10,6 +10,8 @@ from racewar_assistance import REVISION
 
 TRANSITION_SECONDS = job.HISTORICAL_PHASE3_SECONDS
 MIN_ACCOUNTS = 10
+HISTORICAL_SHARE_LIMIT = Fraction(7, 20)
+HISTORICAL_DAILY_MAX = Fraction(2, 5)
 
 
 @dataclass(frozen=True)
@@ -21,8 +23,8 @@ class HistoricalAssistance:
     retired: bool = False
 
 
-def population_side(end):
-    """Return the disadvantaged side, zero if balanced, or None if unverified."""
+def population_hours(end):
+    """Return both sides' account-hours for a verified 24-hour window."""
     start = end - job.DAY
     if job.domain_health(start, end)["population"] != "verified":
         return None
@@ -41,17 +43,39 @@ def population_side(end):
     total = good + evil
     if not total:
         return None
+    return good, evil
+
+
+def population_side(end):
+    """Return the disadvantaged side, zero if balanced, or None if unverified."""
+    hours = population_hours(end)
+    if hours is None:
+        return None
+    good, evil = hours
+    total = good + evil
     return 1 if 20 * good < 7 * total else -1 if 20 * evil < 7 * total else 0
 
 
 def bootstrap_history(end, begun):
-    """Three non-overlapping, complete 24-hour windows; no per-side minimum."""
+    """Qualify the weaker faction across three complete 24-hour windows."""
     if end - TRANSITION_SECONDS < begun:
         return None
-    sides = [population_side(end - days * job.DAY) for days in (2, 1, 0)]
-    if sides[0] in (-1, 1) and sides.count(sides[0]) == len(sides):
-        return HistoricalAssistance(3 * sides[0])
-    return None
+    windows = []
+    for days in (2, 1, 0):
+        hours = population_hours(end - days * job.DAY)
+        if hours is None:
+            return None
+        windows.append(hours)
+
+    good, evil = (sum(side_hours) for side_hours in zip(*windows))
+    weaker = 0 if good < evil else 1
+    if min(good, evil) / (good + evil) >= HISTORICAL_SHARE_LIMIT:
+        return None
+    daily_shares = [hours[weaker] / sum(hours) for hours in windows]
+    if (sum(share < HISTORICAL_SHARE_LIMIT for share in daily_shares) < 2
+            or max(daily_shares) > HISTORICAL_DAILY_MAX):
+        return None
+    return HistoricalAssistance(3 if weaker == 0 else -3)
 
 
 def parse_history(data):
