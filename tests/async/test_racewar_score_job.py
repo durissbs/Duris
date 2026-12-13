@@ -312,7 +312,7 @@ def stone_report_journey(now):
     sql = ["SET FOREIGN_KEY_CHECKS=0", "SET time_zone='+00:00'",
            "INSERT INTO critical_operation_inbox(operation_id,command_hash,keys_hash,command_type,"
            "schema_version,payload_version,status,result_payload) "
-           f"VALUES({parent},UNHEX(REPEAT('00',32)),UNHEX(REPEAT('00',32)),1,1,5,1,"
+           f"VALUES({parent},UNHEX(REPEAT('00',32)),UNHEX(REPEAT('00',32)),12,1,5,1,"
            f"UNHEX('{receipt.hex()}'))",
            "INSERT INTO zone_touch_outcome(operation_id,zone_number,toucher_pid,boot_time,touched_at,"
            f"group_size,epic_value,alignment_delta,created_at) VALUES({parent},77,{pids[0]},"
@@ -336,6 +336,7 @@ def stone_report_journey(now):
                 job.ENV + "PASSWORD": os.environ["DB_PASSWD"]})
     with patch.dict(os.environ, env):
         rows = read_snapshot(start, start + H)
+        restricted_scorer_journey(start, rows)
         report = zone_summary(row[1:] for row in rows if row[0] == "zone")
         assert report["known_nominal_good"] == report["known_nominal_evil"] == "400", report
         assert report["known_nominal_other"] == "400", report
@@ -351,6 +352,38 @@ def stone_report_journey(now):
         report = zone_summary(row[1:] for row in rows if row[0] == "zone")
         assert report["unmatched_awards"] == 1 and report["observed_nominal_evil_pct"] is None, report
     print("paired stone report MariaDB journey passed")
+
+
+def restricted_scorer_journey(start, expected_rows):
+    """Real database account: required queries succeed; raw data stays denied."""
+    from racewar_phase2_readiness import coverage_checks
+    from racewar_stone_values import read_snapshot
+
+    database = os.environ["DB_NAME"]
+    account = "'racewar_view_test'@'%'"
+    password = "disposable-racewar-view-test"
+    mysql(f"CREATE USER {account} IDENTIFIED BY '{password}'")
+    try:
+        for table in ("racewar_stone_receipt", "racewar_divine_receipt",
+                      "racewar_telemetry_progression", "racewar_telemetry_gap",
+                      "epic_ledger", "cargo_trade", "xp_gain_hour"):
+            mysql(f"GRANT SELECT ON {database}.{table} TO {account}")
+        expected = coverage_checks(start, start + H, (1, 1))
+        with patch.dict(os.environ, {job.ENV + "USER": "racewar_view_test",
+                                     job.ENV + "PASSWORD": password}):
+            assert sorted(map(tuple, read_snapshot(start, start + H))) == sorted(map(tuple, expected_rows))
+            assert coverage_checks(start, start + H, (1, 1)) == expected
+            for query in ("SELECT result_payload FROM critical_operation_inbox LIMIT 1",
+                          "SELECT * FROM telemetry_interval LIMIT 1",
+                          "SELECT result_payload FROM racewar_stone_receipt LIMIT 1",
+                          "SELECT pid FROM racewar_telemetry_progression LIMIT 1"):
+                command, env = job.mysql_command("-e", query)
+                denied = subprocess.run(command, env=env, capture_output=True, text=True)
+                assert denied.returncode != 0 and (
+                    "denied" in denied.stderr.lower() or "unknown column" in denied.stderr.lower()), denied.stderr
+    finally:
+        mysql(f"DROP USER {account}")
+    print("Restricted scorer database access journey passed")
 
 
 def durable_observation_journey(now):

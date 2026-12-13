@@ -44,7 +44,10 @@ Nothing below changes gameplay.
 ### Enabling
 
 1. Apply migrations through `0064` and deploy the server built from this change.
-2. Create a scoring account with read access to the facts and write access to scores:
+2. Before deploying the scorer, install `deploy/sql/racewar_scorer_views.sql` in
+   the target database as a stable database administrator/definer with SELECT on
+   the underlying tables. Re-run the script when its view definitions change.
+   Create a scoring account with read access to the facts and write access to scores:
 
    ```sql
    CREATE USER 'duris_racewar'@'127.0.0.1' IDENTIFIED BY '<password>';
@@ -62,8 +65,25 @@ Nothing below changes gameplay.
    GRANT SELECT (pid, account_name) ON <db>.account_characters TO 'duris_racewar'@'127.0.0.1';
    GRANT SELECT ON <db>.season_reset_state TO 'duris_racewar'@'127.0.0.1';
    GRANT SELECT ON <db>.racewar_collector_run TO 'duris_racewar'@'127.0.0.1';
+   GRANT SELECT ON <db>.racewar_stone_receipt TO 'duris_racewar'@'127.0.0.1';
+   GRANT SELECT ON <db>.racewar_divine_receipt TO 'duris_racewar'@'127.0.0.1';
+   GRANT SELECT ON <db>.racewar_telemetry_progression TO 'duris_racewar'@'127.0.0.1';
+   GRANT SELECT ON <db>.racewar_telemetry_gap TO 'duris_racewar'@'127.0.0.1';
    GRANT SELECT, INSERT ON <db>.racewar_score TO 'duris_racewar'@'127.0.0.1';
    ```
+
+   For an existing installation, pause the hourly scorer, install the views and
+   grant access to them first. Deploy the updated scorer before resuming.
+   Inspect `SHOW GRANTS FOR 'duris_racewar'@'127.0.0.1'` and revoke any existing
+   direct SELECT grants on `critical_operation_inbox` and `telemetry_interval`:
+   `REVOKE SELECT ON <db>.critical_operation_inbox FROM 'duris_racewar'@'127.0.0.1';`
+   and `REVOKE SELECT ON <db>.telemetry_interval FROM 'duris_racewar'@'127.0.0.1';`
+   (run each only if present). Remove any broader inherited or database-wide
+   grants that would still expose either table. Verify the scorer can query all
+   four views but cannot read either raw table. The views expose only settled
+   receipt fields and anonymous progression/gap diagnostics, not raw payloads,
+   encounter records or telemetry actor identifiers. Do not use the scorer as
+   the view definer. These are operator-managed views, not gameplay migrations.
 
 3. Put `RACEWAR_SCORE_DB_DATABASE`, `RACEWAR_SCORE_DB_USER` and
    `RACEWAR_SCORE_DB_PASSWORD` in `~/.config/duris/racewar-score.env` (mode 0600), then

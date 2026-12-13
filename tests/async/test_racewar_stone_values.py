@@ -106,9 +106,11 @@ class StoneValues(unittest.TestCase):
         sql = query.call_args.args[0]
         self.assertIn("UNHEX('3241545A')", sql)
         self.assertIn("e.delta=", sql)
-        self.assertIn("i.payload_version IN (5,6)", sql)
-        self.assertIn("p.participant_index*(IF(", sql)
-        self.assertIn("+IF(t.receipt_version=6,4,0)", sql)
+        self.assertIn("FROM racewar_stone_receipt", sql)
+        self.assertIn("p.pid=p.receipt_pid", sql)
+        self.assertIn("e.delta=p.receipt_amount", sql)
+        self.assertNotIn("critical_operation_inbox", sql)
+        self.assertNotIn("result_payload", sql)
         self.assertIn("UNION ALL", sql)
         actual = actual_epics([["1", "1", "12"], ["23", "2", "30"],
                                ["9", "2", "100"], ["2", "1", "3"]])
