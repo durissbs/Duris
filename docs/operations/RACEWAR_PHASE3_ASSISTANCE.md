@@ -161,6 +161,36 @@ Staff preview (read-only credentials; no publication or activation):
 The preview reconstructs a proposed tier from the supplied historical interval;
 it is not authoritative live state and does not authorize bootstrap.
 
+## Optional automatic first publication
+
+For an unattended cutover, install the opt-in `phase3-auto.conf` drop-in for
+`duris-racewar-score.service` and reload the user service manager. This uses
+the existing hourly timer and the existing scorer database account. Leave
+`RACEWAR_SCORE_PHASE3` unset in the primary scorer environment. The activation
+environment named in the drop-in is created only after the first qualified
+Phase 3 publication commits.
+
+Before the cutover, an owner can enable the game switches and hot-reload
+properties while no live Phase 3 grant or staff override exists. Missing
+authority continues to grant no adaptive assistance. The automatic check
+replays the exact next settled hour and its preceding 47 observations using
+the existing controller and coverage checks. A verified sustained
+progression target can initialize directly at its qualified tier, including
+Tier 4. The verified population-only path remains capped at Tier 3. An
+unqualified hour records only the observation score and leaves bootstrap
+unused.
+
+The publication carries a durable automatic-bootstrap marker. If the process
+stops after committing that decision, the next run recovers the activation
+environment from that marker without repeating bootstrap. Subsequent hourly
+runs use ordinary Phase 3 publishing and its unavailable fallback.
+
+For read-only verification, run `racewar_phase3_auto.py --readiness-only
+--activation-env PATH` with the scorer environment. Inspect the hourly log
+for progression and population-only streaks. To remove automatic activation,
+remove the opt-in drop-in and reload the user service manager. Use the game
+master switch for immediate revocation.
+
 ## Runtime (game server)
 
 `src/world/racewar_assistance.c` reads the latest `racewar_score` row of the

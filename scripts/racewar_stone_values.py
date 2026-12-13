@@ -17,6 +17,7 @@ from racewar_score_job import (EARNED_EPICS, HOUR, LAG, STAFF_LEVEL, WINDOW,
                                between, eligible, run_sql, season, observation_start)
 
 BASE_VERSION = 5
+ASSIST_VERSION = 6
 RECEIPT_BYTES = 1024
 SIDES = (1, 2)
 
@@ -30,7 +31,9 @@ def configured_values(group, receipt_size, header, metadata):
         flags, base, intended = struct.unpack("<Bii", bytes.fromhex(metadata))
     except (ValueError, struct.error):
         return None
-    if version != BASE_VERSION or flags not in (0, 1, 3):
+    if version not in (BASE_VERSION, ASSIST_VERSION) or flags not in (0, 1, 3):
+        return None
+    if version == ASSIST_VERSION and not flags & 1:
         return None
     # The committed projection omits artifact child descriptors (count=0).
     expected_size = 47 + 13 * group
@@ -38,6 +41,8 @@ def configured_values(group, receipt_size, header, metadata):
         expected_size += 16 * group
     if flags & 2:
         expected_size += 2
+    if version == ASSIST_VERSION:
+        expected_size += 4 * group
     if payload_size != expected_size or base <= 0 or intended <= 0:
         return None
     return base, intended
@@ -146,29 +151,19 @@ def read_snapshot(start, end):
     # parent bytes || domain 0x5a544132 (LE32) || participant pid (LE64).
     # Fixed receipt offsets are covered by the C++ codec regression.
     pid_bytes = "REVERSE(UNHEX(LPAD(HEX(p.pid),16,'0')))"
-    child = ("UNHEX(LEFT(SHA2(CONCAT(t.operation_id,UNHEX('3241545A'),"
+    child = ("UNHEX(LEFT(SHA2(CONCAT(p.operation_id,UNHEX('3241545A'),"
              + pid_bytes + "),256),32))")
-    flags = "ORD(SUBSTRING(t.receipt,43+4*t.group_size,1))"
-    stride = f"IF(({flags} & 1)<>0,25,9)"
-    amount = ("CAST(CONV(HEX(REVERSE(SUBSTRING(t.receipt,"
-              f"52+4*t.group_size+p.participant_index*{stride},4))),16,10) AS UNSIGNED)")
-    receipt_pid = ("CAST(CONV(HEX(REVERSE(SUBSTRING(t.receipt,"
-                   "23+4*p.participant_index,4))),16,10) AS UNSIGNED)")
     return run_sql(
-        "WITH touches AS (SELECT o.operation_id,o.zone_number,o.group_size,i.result_payload receipt "
-        "FROM zone_touch_outcome o LEFT JOIN critical_operation_inbox i "
-        "ON i.operation_id=o.operation_id AND i.status=1 AND i.result_code=0 AND i.payload_version=5 "
-        f"WHERE {between('o.created_at', start, end)}) "
-        "SELECT 'zone',HEX(t.operation_id),t.zone_number,t.group_size,"
-        "COALESCE(OCTET_LENGTH(t.receipt),0),COALESCE(HEX(SUBSTRING(t.receipt,1,4)),''),"
-        "COALESCE(HEX(SUBSTRING(t.receipt,43+4*t.group_size,9)),''),"
+        "SELECT 'zone',HEX(p.operation_id),p.zone_number,p.group_size,"
+        "p.receipt_size,p.receipt_header,p.receipt_metadata,"
         "p.participant_index,p.racewar,p.level,"
-        f"CASE WHEN e.pid=p.pid AND p.pid={receipt_pid} AND e.delta={amount} "
-        f"AND e.delta>0 AND e.reason_type=IF(({flags} & 1)<>0,23,1) "
-        "AND e.reason_id=t.zone_number AND e.racewar=p.racewar AND e.level=p.level "
+        "CASE WHEN e.pid=p.pid AND p.pid=p.receipt_pid AND e.delta=p.receipt_amount "
+        "AND e.delta>0 AND e.reason_type=IF((p.receipt_flags & 1)<>0,23,1) "
+        "AND e.reason_id=p.zone_number AND e.racewar=p.racewar AND e.level=p.level "
         "THEN e.delta ELSE NULL END "
-        "FROM touches t LEFT JOIN zone_touch_outcome_participant p ON p.operation_id=t.operation_id "
+        "FROM racewar_stone_receipt p "
         f"LEFT JOIN epic_ledger e ON e.operation_id={child} "
+        f"WHERE {between('p.created_at', start, end)} "
         "UNION ALL SELECT 'epic',e.reason_type,e.racewar,SUM(e.delta),"
         "NULL,NULL,NULL,NULL,NULL,NULL,NULL FROM epic_ledger e "
         f"WHERE {between('e.created_at', start, end)} AND {eligible('e')} AND e.delta>0 "

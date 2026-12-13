@@ -103,12 +103,8 @@ def coverage_checks(start, end, telemetry_scope=None):
         "SELECT 'cargo',COUNT(*),COALESCE(SUM(amount_copper),0) FROM cargo_trade "
         f"WHERE {between('occurred_at', start, end)} AND action=2 AND amount_copper>0 "
         "UNION ALL SELECT 'divine',COUNT(*),"
-        "COALESCE(SUM(CAST(CONV(HEX(REVERSE(SUBSTRING(result_payload,33,8))),16,10)"
-        " AS UNSIGNED)),0) FROM critical_operation_inbox WHERE command_type=19 "
-        "AND status=1 AND result_code=0 AND OCTET_LENGTH(result_payload)=48 "
-        "AND HEX(SUBSTRING(result_payload,37,4))='00000000' "
-        "AND HEX(SUBSTRING(result_payload,33,4))<>'00000000' "
-        f"AND {between('committed_at', start, end)} "
+        "COALESCE(SUM(amount_copper),0) FROM racewar_divine_receipt WHERE "
+        f"{between('committed_at', start, end)} "
         "UNION ALL SELECT 'xp',COALESCE(SUM(gains),0),COALESCE(SUM(applied_xp),0) "
         f"FROM xp_gain_hour WHERE {between('hour_start', start, end)}")
     evidence = {kind: {"count": int(count), "amount": int(amount)}
@@ -134,12 +130,11 @@ def coverage_checks(start, end, telemetry_scope=None):
         rows = run_sql(
             "SELECT CONCAT('progression_',COALESCE(progression_observation_status,0)),"
             "COUNT(*),COALESCE(SUM(progression_applied_xp),0) "
-            "FROM telemetry_interval WHERE record_kind=6 AND progression_kind=1 "
-            "AND progression_source NOT IN (4,6) AND progression_before_level BETWEEN 1 AND 56 "
-            f"AND {scope} AND {window} GROUP BY progression_observation_status "
+            "FROM racewar_telemetry_progression WHERE "
+            f"{scope} AND {window} GROUP BY progression_observation_status "
             "UNION ALL SELECT 'scope_gaps',COUNT(*),COALESCE(SUM(dropped_records),0) "
-            "FROM telemetry_interval WHERE record_kind=4 "
-            f"AND (COALESCE(start_utc_usec,0)=0 OR start_utc_usec < {end * 1000000}) "
+            "FROM racewar_telemetry_gap WHERE "
+            f"(COALESCE(start_utc_usec,0)=0 OR start_utc_usec < {end * 1000000}) "
             f"AND (COALESCE(end_utc_usec,0)=0 OR end_utc_usec > {start * 1000000}) "
             f"AND (COALESCE(environment_id,0) IN (0,{environment})) "
             f"AND (COALESCE(season_id,0) IN (0,{season_id}))")
