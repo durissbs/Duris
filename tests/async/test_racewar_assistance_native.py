@@ -92,6 +92,27 @@ int main()
     assert(!racewar_assistance_parse(R"({"controller":{"state":{"available":true,)"
                                      R"("hour":1000.5,"revision":8,"season":8,"tier":1}}})",
                                      7, start, &d));
+    const char *historical = R"({"controller":{"state":{"available":false,)"
+        R"("hour":1000,"revision":8,"season":8,"tier":0}},"economic_eligible":false,)"
+        R"("historical_assistance":{"tier":3,"activated_at":3604500,"expires_at":3863700,)"
+        R"("eligible":true,"retired":false}})";
+    assert(racewar_assistance_parse(historical, 7, start, &d));
+    assert(d.tier == 3 && d.available && d.population_only && !d.economic_eligible);
+    assert(racewar_assistance_decision_tier(d, 7, 3604499) == 0);
+    assert(racewar_assistance_decision_tier(d, 7, 3604500) == 3);
+    assert(racewar_assistance_decision_tier(d, 8, 3604500) == 0);
+    assert(racewar_assistance_decision_tier(d, 7, start + 3600 + 7200) == 0);
+    d.hour = d.historical_expires_at / 3600 - 1;
+    assert(racewar_assistance_decision_tier(d, 7, 3863699) == 3);
+    assert(racewar_assistance_decision_tier(d, 7, 3863700) == 0);
+    assert(!racewar_assistance_parse(R"({"controller":{"state":{"available":false,)"
+        R"("hour":1000,"revision":8,"season":8,"tier":0}},"economic_eligible":true,)"
+        R"("historical_assistance":{"tier":3,"activated_at":3604500,"expires_at":3863700,)"
+        R"("eligible":true,"retired":false}})", 7, start, &d) && !d.loaded);
+    assert(!racewar_assistance_parse(R"({"controller":{"state":{"available":false,)"
+        R"("hour":1000,"revision":8,"season":8,"tier":0}},)"
+        R"("historical_assistance":{"tier":3,"activated_at":3604500,"expires_at":3863701,)"
+        R"("eligible":true,"retired":false}})", 7, start, &d) && !d.loaded);
 }
 ''')
     subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror",

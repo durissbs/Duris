@@ -11,6 +11,7 @@ from unittest.mock import DEFAULT, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import racewar_phase3_auto as auto  # noqa: E402
 from racewar_assistance import Controller, REVISION  # noqa: E402
+from racewar_phase3_history import HistoricalAssistance  # noqa: E402
 from racewar_scoring import State  # noqa: E402
 
 
@@ -69,6 +70,30 @@ class AutomaticPhase3(unittest.TestCase):
                 self.assertTrue(row.call_args.kwargs["assistance"]["controller"]["bootstrap_used"])
                 self.assertTrue(row.call_args.kwargs["assistance"]["automatic_bootstrap"])
 
+    def test_historical_path_requires_explicit_opt_in_and_leaves_normal_controller_unavailable(self):
+        latest = 100 * auto.job.HOUR
+        now = latest + auto.job.HOUR + auto.job.LAG
+        previous = State(season=3, revision=auto.job.POLICY_REVISION, hour=99)
+        proposed = self.state(tier=0, available=False)
+        details = {"controller": asdict(proposed), "good_score": None, "economic_eligible": False}
+        with patch.object(auto.job, "consistent_snapshot", return_value=nullcontext()), \
+                patch.object(auto.job, "season", return_value=(2, 0)), \
+                patch.object(auto.job, "observation_start", return_value=0), \
+                patch.object(auto, "load_controller", return_value=(None, False)), \
+                patch.object(auto.job, "last_state", return_value=previous), \
+                patch.object(auto, "evaluate_hour", return_value=(proposed, details)), \
+                patch.object(auto.job, "artifacts", return_value={}), \
+                patch.object(auto, "bootstrap_history", return_value=HistoricalAssistance(3)) as legacy, \
+                patch.object(auto.job, "score_hour", return_value=(None, "ready row")) as row:
+            self.assertIsNone(auto.prepare(now))
+            legacy.assert_not_called()
+            row.assert_not_called()
+            self.assertEqual(auto.prepare(now, historical=True), (2, 99, "ready row", 3))
+            legacy.assert_called_once_with(latest + auto.job.HOUR, 0)
+            self.assertTrue(row.call_args.kwargs["historical_start"])
+            self.assertFalse(details["controller"]["state"]["available"])
+            self.assertEqual(details["historical_assistance"]["activated_at"], 0)
+
     @patch.dict(auto.os.environ, {"RACEWAR_SCORE_PHASE3": "0"})
     def test_switch_follows_commit_and_interrupted_commit_can_be_recovered(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -109,4 +134,3 @@ class AutomaticPhase3(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

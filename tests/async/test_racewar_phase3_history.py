@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Check the legacy Tier 3 exception and hard transition boundary."""
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+import racewar_phase3_history as history  # noqa: E402
+
+
+class HistoricalPhase3(unittest.TestCase):
+    def test_three_disjoint_windows_and_no_per_side_minimum(self):
+        end = 10 * history.job.DAY
+        with patch.object(history, "population_side", side_effect=[1, 1, 1]) as read:
+            self.assertEqual(history.bootstrap_history(end, 0), history.HistoricalAssistance(3))
+        self.assertEqual([args.args[0] for args in read.call_args_list],
+                         [end - 2 * history.job.DAY, end - history.job.DAY, end])
+        for sides in ([1, 1, None], [1, 1, -1], [1, 1, 0]):
+            with patch.object(history, "population_side", side_effect=sides):
+                self.assertIsNone(history.bootstrap_history(end, 0))
+        with patch.object(history, "population_side") as read:
+            self.assertIsNone(history.bootstrap_history(end, end - history.TRANSITION_SECONDS + 1))
+            read.assert_not_called()
+
+    def test_population_boundary_and_invalid_evidence(self):
+        with patch.object(history.job, "domain_health", return_value={"population": "verified"}), \
+                patch.object(history.job, "run_sql", return_value=[["1"]]) as frontier, \
+                patch.object(history.job, "account_hour_rows"), \
+                patch.object(history, "account_evidence") as evidence:
+            cases = [
+                ("0", "100", 10, 0, 1), ("34", "66", 10, 0, 1),
+                ("35", "65", 10, 0, 0), ("66", "34", 10, 0, -1),
+                ("0", "100", 9, 0, None), ("0", "100", 10, 1, None),
+            ]
+            for good, evil, accounts, unknown, expected in cases:
+                evidence.return_value = dict(good_hours=good, evil_hours=evil,
+                                             unique_accounts=accounts, ambiguous_rows=unknown)
+                self.assertEqual(history.population_side(history.job.DAY), expected)
+            frontier.return_value = [["0"]]
+            evidence.reset_mock()
+            self.assertIsNone(history.population_side(history.job.DAY))
+            evidence.assert_not_called()
+
+    def test_transition_is_bounded_suspends_and_never_overrides_normal_authority(self):
+        end = 1000 * history.job.HOUR
+        now = end + history.job.LAG
+        old = history.HistoricalAssistance(3, now, now + history.TRANSITION_SECONDS)
+        ordinary = {"good_score": None, "controller": {"state": {"available": False}}}
+        with patch.object(history, "population_side", return_value=1):
+            self.assertTrue(history.revalidate_history(old, ordinary, end, now).eligible)
+            self.assertFalse(history.revalidate_history(old, ordinary, end - history.job.HOUR, now).eligible)
+            self.assertTrue(history.revalidate_history(old, ordinary, end, old.expires_at).retired)
+        with patch.object(history, "population_side", return_value=None):
+            suspended = history.revalidate_history(old, ordinary, end, now)
+        self.assertFalse(suspended.eligible)
+        self.assertFalse(suspended.retired)
+        self.assertEqual(suspended.expires_at, old.expires_at)
+        with patch.object(history, "population_side", return_value=0):
+            self.assertTrue(history.revalidate_history(old, ordinary, end, now).retired)
+        for qualified in [
+            {"good_score": "50", "controller": {"state": {"available": False}}},
+            {"good_score": None, "controller": {"state": {"available": True}}},
+        ]:
+            with patch.object(history, "population_side") as population:
+                self.assertTrue(history.revalidate_history(old, qualified, end, now).retired)
+                population.assert_not_called()
+
+    def test_historical_identity_is_opt_in_and_rejects_conflicting_anchors(self):
+        with patch.object(history.job, "run_sql", return_value=[]) as select:
+            history.job.account_hour_rows(0, history.job.HOUR)
+            self.assertNotIn("COUNT(DISTINCT v.account_created_at)", select.call_args.args[0])
+            history.job.account_hour_rows(0, history.job.HOUR, historical_identity=True)
+            sql = select.call_args.args[0]
+            self.assertIn("COUNT(DISTINCT v.account_created_at)=1", sql)
+            self.assertIn("v.account_created_at<=s.occurred_at", sql)
+            self.assertIn("v.occurred_at>=s.occurred_at", sql)
+            self.assertNotIn("FROM account_characters", sql)
+
+
+if __name__ == "__main__":
+    unittest.main()

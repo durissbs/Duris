@@ -191,6 +191,58 @@ for progression and population-only streaks. To remove automatic activation,
 remove the opt-in drop-in and reload the user service manager. Use the game
 master switch for immediate revocation.
 
+## Owner-approved historical Tier 3 transition
+
+The historical exception is off by default. It uses three non-overlapping
+24-hour windows from the active season. Each must show complete collector
+coverage, at least ten attributable accounts across both factions, zero
+ambiguity, and the same faction below 35% of account-hours. There is no
+per-faction activity or stone minimum. An old login without an incarnation can
+be attributed only if a later immutable login proves exactly one incarnation
+that already existed at that old login. Historical stone rewards are excluded
+from this decision. The normal scorer and its thresholds are unchanged.
+
+With the existing hourly auto-bootstrap drop-in installed, set
+`RACEWAR_SCORE_PHASE3_HISTORICAL_TIER3=1` in the primary scorer environment
+only after owner approval and after the running game is verified to contain
+the transition reader. Do not pre-create the activation environment. The
+next eligible unpublished hour can use this exception if there is no prior
+Phase 3 controller and no current normal authority. No eligible hour leaves
+the one-time bootstrap unused. A valid ordinary decision takes precedence.
+
+The first committed decision records activation and expiry in the database
+statement that publishes it. The 72-hour limit is measured from that moment.
+Each hourly decision still expires after two hours, and the native reader
+enforces the absolute limit even if the publishing service becomes unavailable.
+During the transition the scorer checks the latest verified 24-hour population
+window. Missing or ambiguous evidence suspends the grant. A verified window
+that no longer qualifies for the same faction, or a qualified normal decision,
+ends the transition permanently. An interrupted publisher can recover the
+one-time decision and its original expiry from the journal. The transition
+cannot authorize cargo or repair discounts.
+
+The release uses the existing `racewar_score.domains` JSON and scorer
+permissions. It requires no schema migration or new grants. Verify that the
+running database has migration 0066 and the documented Phase 3 grants.
+
+### Production handoff
+
+1. Build with `PERSISTENCE_BACKEND=mariadb BUILD_PROFILE=production` from the
+   approved release commit. Prepare recovery of the current binary and the
+   normal game properties. Leave the historical environment flag absent.
+2. Obtain explicit owner authorization for the cutover. Follow the normal
+   deployment guide for installation and the single scheduled reboot. Verify
+   the new running binary, a fresh collector segment, and the enabled master
+   switch with no staff override before setting the historical flag.
+3. Check the latest three settled population windows with
+   `racewar_phase3_history.bootstrap_history` inside a read-only scorer
+   snapshot. Then enable the flag and let the existing timer publish. Check
+   the first Phase 3 row for its committed tier and timestamps, the live game
+   for the matching faction and benefits, and the next hourly publication.
+4. For immediate revocation, disable the game master switch. Remove the
+   historical flag to disarm an unused launch. After activation, do not delete
+   the journal or activation environment to attempt a second bootstrap.
+
 ## Runtime (game server)
 
 `src/world/racewar_assistance.c` reads the latest `racewar_score` row of the

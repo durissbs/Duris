@@ -8,6 +8,7 @@ import time
 
 import racewar_score_job as job
 from racewar_assistance import SUSTAINED_HOURS, initial
+from racewar_phase3_history import attach_history, bootstrap_history
 from racewar_phase3_publish import (evaluate_hour, guarded_insert, load_controller,
                                     publish_with_fallback)
 from racewar_scoring import State
@@ -54,19 +55,22 @@ def write_switch(path):
 
 def prior_automatic_bootstrap_tier(epoch):
     rows = job.run_sql(
-        "SELECT JSON_EXTRACT(domains,'$.phase3.controller.state.tier') FROM racewar_score WHERE "
+        "SELECT COALESCE(JSON_EXTRACT(domains,'$.phase3.historical_assistance.tier'),"
+        "JSON_EXTRACT(domains,'$.phase3.controller.state.tier')) FROM racewar_score WHERE "
         f"season_epoch={epoch} AND JSON_VALID(domains) AND "
         "JSON_EXTRACT(domains,'$.phase3.automatic_bootstrap')=true AND "
         "JSON_EXTRACT(domains,'$.phase3.bootstrap_requested')=true AND "
         "JSON_EXTRACT(domains,'$.phase3.controller.bootstrap_used')=true AND "
-        "JSON_EXTRACT(domains,'$.phase3.controller.state.available')=true AND "
+        "((JSON_EXTRACT(domains,'$.phase3.controller.state.available')=true AND "
         "JSON_EXTRACT(domains,'$.phase3.controller.state.tier') BETWEEN -4 AND 4 AND "
-        "JSON_EXTRACT(domains,'$.phase3.controller.state.tier')<>0 "
+        "JSON_EXTRACT(domains,'$.phase3.controller.state.tier')<>0) OR "
+        "(JSON_EXTRACT(domains,'$.phase3.historical_assistance.eligible')=true AND "
+        "JSON_EXTRACT(domains,'$.phase3.historical_assistance.tier') IN (-3,3))) "
         "ORDER BY hour_start DESC LIMIT 1")
     return int(rows[0][0]) if rows else 0
 
 
-def prepare(now):
+def prepare(now, *, historical=False):
     """Return a qualified row and its lease from a single read-only snapshot."""
     with job.consistent_snapshot():
         active, observed = job.season(), job.observation_start()
@@ -100,7 +104,14 @@ def prepare(now):
         ready = detail is not None and qualifies(controller)
         print(f"Phase 3 readiness: progression={controller.stable_hours}/{SUSTAINED_HOURS}, "
               f"severe population={abs(controller.severe)}/{SUSTAINED_HOURS}, ready={ready}")
-        if not ready:
+        # The one-time historical exception is independently authorized, and
+        # is never a substitute for a currently qualified normal decision.
+        legacy = None
+        if historical and not ready and detail is not None and detail.get("good_score") is None \
+                and not controller.state.available:
+            legacy = bootstrap_history(latest + job.HOUR, begun)
+            print(f"Historical Tier 3 readiness: {bool(legacy)}")
+        if not ready and legacy is None:
             return None
 
         state = old or State(season=epoch + 1, revision=job.POLICY_REVISION,
@@ -109,15 +120,18 @@ def prepare(now):
         detail["controller"]["bootstrap_used"] = True
         detail["bootstrap_requested"] = True
         detail["automatic_bootstrap"] = True
-        _, row = job.score_hour(epoch, state, latest, begun, job.artifacts(), assistance=detail)
-        return epoch, expected, row, controller.state.tier
+        if legacy is not None:
+            attach_history(detail, legacy)
+        _, row = job.score_hour(epoch, state, latest, begun, job.artifacts(), assistance=detail,
+                                historical_start=legacy is not None)
+        return epoch, expected, row, legacy.tier if legacy is not None else controller.state.tier
 
 
 def run(now, activation_env, *, readiness_only=False):
     if not readiness_only and os.environ.get("RACEWAR_SCORE_PHASE3") == "1":
         publish_with_fallback(now)
         return
-    candidate = prepare(now)
+    candidate = prepare(now, historical=os.environ.get("RACEWAR_SCORE_PHASE3_HISTORICAL_TIER3") == "1")
     if readiness_only:
         print("Phase 3 readiness check made no database or environment changes")
         return
@@ -150,4 +164,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

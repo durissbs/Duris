@@ -170,11 +170,16 @@ struct racewar_assistance_decision
 	bool available;
 	bool population_only;
 	bool economic_eligible;
+	int64_t historical_activated_at = 0;
+	int64_t historical_expires_at = 0;
 };
 
 // Mirrors scripts/racewar_assistance.py: REVISION and MAX_AGE.
 constexpr int RACEWAR_ASSISTANCE_REVISION = 8;
 constexpr int64_t RACEWAR_ASSISTANCE_MAX_AGE = 2 * 3600;
+constexpr int64_t RACEWAR_HISTORICAL_DURATION = 72 * 3600;
+constexpr int64_t RACEWAR_ASSISTANCE_MAX_HOUR =
+	(std::numeric_limits<int64_t>::max() - RACEWAR_ASSISTANCE_MAX_AGE) / 3600 - 1;
 
 // Pure: the signed tier a decision authorizes at `now` for the running season.
 // Zero when it is missing, from another season or revision, unavailable or stale.
@@ -184,10 +189,14 @@ inline int racewar_assistance_decision_tier(const racewar_assistance_decision &d
 	if (!decision.loaded || decision.epoch != epoch ||
 	    decision.season != static_cast<int64_t>(epoch) + 1 ||
 	    decision.revision != RACEWAR_ASSISTANCE_REVISION || !decision.available ||
-	    decision.hour < 0 || decision.tier < -4 || decision.tier > 4)
+	    decision.hour < 0 || decision.hour > RACEWAR_ASSISTANCE_MAX_HOUR ||
+	    decision.tier < -4 || decision.tier > 4)
 		return 0;
 	const int64_t end = (decision.hour + 1) * 3600;
 	if (now < end || now >= end + RACEWAR_ASSISTANCE_MAX_AGE)
+		return 0;
+	if (decision.historical_expires_at &&
+	    (now < decision.historical_activated_at || now >= decision.historical_expires_at))
 		return 0;
 	return decision.tier;
 }
@@ -197,8 +206,12 @@ inline bool racewar_assistance_json_int(const cJSON *object, const char *name, i
 	const cJSON *item = cJSON_GetObjectItemCaseSensitive(object, name);
 	if (!cJSON_IsNumber(item))
 		return false;
-	*value = static_cast<int64_t>(cJSON_GetNumberValue(item));
-	return static_cast<double>(*value) == cJSON_GetNumberValue(item);
+	const double number = cJSON_GetNumberValue(item);
+	const double min = static_cast<double>(std::numeric_limits<int64_t>::min());
+	if (!(number >= min && number < -min))
+		return false;
+	*value = static_cast<int64_t>(number);
+	return static_cast<double>(*value) == number;
 }
 
 // Pure: parse the racewar_score phase3 JSON. False leaves nothing authorized.
@@ -211,12 +224,13 @@ inline bool racewar_assistance_parse(const char *phase3_json, uint64_t epoch, in
 	const cJSON *state = cJSON_GetObjectItemCaseSensitive(controller, "state");
 	int64_t season = 0, revision = 0, hour = 0, tier = 0;
 	const cJSON *available = cJSON_GetObjectItemCaseSensitive(state, "available");
-	const bool ok =
-		cJSON_IsObject(state) && racewar_assistance_json_int(state, "season", &season) &&
-		racewar_assistance_json_int(state, "revision", &revision) &&
-		racewar_assistance_json_int(state, "hour", &hour) &&
-		racewar_assistance_json_int(state, "tier", &tier) && cJSON_IsBool(available) &&
-		hour * 3600 == hour_start && tier >= -4 && tier <= 4;
+	bool ok = cJSON_IsObject(state) && racewar_assistance_json_int(state, "season", &season) &&
+		  racewar_assistance_json_int(state, "revision", &revision) &&
+		  racewar_assistance_json_int(state, "hour", &hour) &&
+		  racewar_assistance_json_int(state, "tier", &tier) && cJSON_IsBool(available) &&
+		  hour_start >= 0 && hour_start % 3600 == 0 && hour == hour_start / 3600 &&
+		  season >= 0 && season <= std::numeric_limits<int>::max() && revision >= 0 &&
+		  revision <= std::numeric_limits<int>::max() && tier >= -4 && tier <= 4;
 	if (ok)
 	{
 		decision->loaded = true;
@@ -230,7 +244,38 @@ inline bool racewar_assistance_parse(const char *phase3_json, uint64_t epoch, in
 			cJSON_GetObjectItemCaseSensitive(controller, "population_only"));
 		decision->economic_eligible =
 			cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(phase3, "economic_eligible"));
+		const cJSON *historical =
+			cJSON_GetObjectItemCaseSensitive(phase3, "historical_assistance");
+		if (historical)
+		{
+			int64_t activated = 0, expires = 0, historical_tier = 0;
+			const cJSON *eligible =
+				cJSON_GetObjectItemCaseSensitive(historical, "eligible");
+			const cJSON *retired =
+				cJSON_GetObjectItemCaseSensitive(historical, "retired");
+			ok = cJSON_IsObject(historical) && cJSON_IsBool(eligible) &&
+			     cJSON_IsBool(retired) &&
+			     racewar_assistance_json_int(historical, "tier", &historical_tier) &&
+			     (historical_tier == 3 || historical_tier == -3) &&
+			     racewar_assistance_json_int(historical, "activated_at", &activated) &&
+			     activated > 0 &&
+			     racewar_assistance_json_int(historical, "expires_at", &expires) &&
+			     expires > activated &&
+			     expires - activated == RACEWAR_HISTORICAL_DURATION;
+			if (ok && cJSON_IsTrue(eligible))
+			{
+				ok = !cJSON_IsTrue(retired) && !decision->available &&
+				     !decision->economic_eligible;
+				decision->tier = static_cast<int>(historical_tier);
+				decision->available = true;
+				decision->population_only = true;
+				decision->historical_activated_at = activated;
+				decision->historical_expires_at = expires;
+			}
+		}
 	}
+	if (!ok)
+		*decision = {};
 	cJSON_Delete(phase3);
 	return ok;
 }

@@ -67,6 +67,7 @@ ENV = "RACEWAR_SCORE_DB_"
 POLICY_REVISION = 6
 HOUR = 3600
 DAY = 24 * HOUR
+HISTORICAL_PHASE3_SECONDS = 3 * DAY
 WINDOW = DAY
 LAG = 10 * 60  # let hourly XP flushes and queued writes land first
 MAX_HOURS_PER_RUN = 7 * 24
@@ -255,7 +256,8 @@ ACCOUNT_INCARNATION = ("IF(s.account_name IS NULL OR s.account_name='' OR s.acco
                        "CONCAT(HEX(LOWER(s.account_name)),'@',UNIX_TIMESTAMP(s.account_created_at)))")
 
 
-def account_hour_rows(start: int, end: int, *, cargo_only=False, exclude_quest_epics=False):
+def account_hour_rows(start: int, end: int, *, cargo_only=False, exclude_quest_epics=False,
+                      historical_identity=False):
     """Return observed outcome/account-hour attribution; never expose rows publicly."""
     hour = "FLOOR(UNIX_TIMESTAMP({})/3600)"
     quest_filter = " AND e.reason_type<>5" if exclude_quest_epics else ""
@@ -282,8 +284,20 @@ def account_hour_rows(start: int, end: int, *, cargo_only=False, exclude_quest_e
     # Resolve ownership from immutable login observations, not today's character map.
     # Facts here are already grouped by hour (including XP batches). If ownership
     # changed during that hour, the original actor cannot be resolved safely.
+    identity = ACCOUNT_INCARNATION
+    if historical_identity:
+        # A later immutable login can prove exactly one incarnation spanning the
+        # old login. Never use today's character owner or guess across a name reuse.
+        anchor = ("(SELECT IF(COUNT(DISTINCT v.account_created_at)=1,MAX(v.account_created_at),NULL) "
+                  "FROM session_audit_outcome v WHERE v.account_name=s.account_name "
+                  "AND v.event_type=1 AND v.is_staff=0 AND v.occurred_at>=s.occurred_at "
+                  "AND v.account_created_at<=s.occurred_at)")
+        created = f"COALESCE(s.account_created_at,{anchor})"
+        identity = (f"IF(s.account_name IS NULL OR s.account_name='' OR {created} IS NULL,'?',"
+                    f"CONCAT(HEX(LOWER(s.account_name)),'@',UNIX_TIMESTAMP({created})))")
+
     def account_at(boundary):
-        return (f"(SELECT {ACCOUNT_INCARNATION} FROM session_audit_outcome s "
+        return (f"(SELECT {identity} FROM session_audit_outcome s "
                 "WHERE s.pid=u.pid AND s.event_type=1 "
                 f"AND s.occurred_at < FROM_UNIXTIME({boundary}) "
                 "ORDER BY s.occurred_at DESC, s.operation_id DESC LIMIT 1)")
@@ -291,7 +305,7 @@ def account_hour_rows(start: int, end: int, *, cargo_only=False, exclude_quest_e
     return run_sql(
         f"SELECT u.racewar, u.h, {account_at('(u.h+1)*3600')}, "
         f"{account_at('u.h*3600')}, "
-        f"(SELECT COUNT(DISTINCT {ACCOUNT_INCARNATION}) "
+        f"(SELECT COUNT(DISTINCT {identity}) "
         "FROM session_audit_outcome s WHERE s.pid=u.pid AND s.event_type=1 "
         "AND s.occurred_at >= FROM_UNIXTIME(u.h*3600) "
         "AND s.occurred_at < FROM_UNIXTIME((u.h+1)*3600)) "
@@ -417,7 +431,7 @@ def last_state(epoch: int) -> State | None:
 
 
 def score_hour(epoch: int, state: State, hour_start: int, begun: int,
-               held: dict[str, int], *, assistance=None) -> tuple[State, str]:
+               held: dict[str, int], *, assistance=None, historical_start=False) -> tuple[State, str]:
     end = hour_start + HOUR
     start = end - WINDOW
     full = start >= begun
@@ -441,11 +455,17 @@ def score_hour(epoch: int, state: State, hour_start: int, begun: int,
     detail["artifacts"] = {**held, "scored": False}
     if assistance is not None:
         detail["phase3"] = assistance
+    domains = f"'{json.dumps(detail, sort_keys=True)}'"
+    if historical_start:
+        # The database timestamps the grant in the same statement that publishes it.
+        path = "$.phase3.historical_assistance"
+        domains = (f"JSON_SET({domains},'{path}.activated_at',UNIX_TIMESTAMP(),"
+                   f"'{path}.expires_at',UNIX_TIMESTAMP()+{HISTORICAL_PHASE3_SECONDS})")
     good = "NULL" if score.good is None else f"{float(score.good):.6f}"
     row = (f"({epoch},FROM_UNIXTIME({hour_start}),{POLICY_REVISION},{score.coverage},{good},"
            f"{'NULL' if wanted is None else wanted},{state.tier},{state.candidate},{state.streak},"
            f"{'NULL' if state.last_transition is None else state.last_transition},"
-           f"{int(state.available)},'{json.dumps(detail, sort_keys=True)}')")
+           f"{int(state.available)},{domains})")
     return state, row
 
 

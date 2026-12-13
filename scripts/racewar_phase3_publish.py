@@ -11,6 +11,7 @@ import sys
 import racewar_score_job as job
 from racewar_assistance import REVISION, Controller, evaluate, initial, sparse_stones_verified
 from racewar_phase2_readiness import shadow_score, window_evidence
+from racewar_phase3_history import attach_history, load_history, revalidate_history
 from racewar_phase3_preview import cargo_candidate
 from racewar_scoring import Score, State
 
@@ -103,6 +104,7 @@ def publish(now, *, bootstrap=False, observation_only=False, reason=None):
         state = old or State(season=epoch + 1, revision=job.POLICY_REVISION,
                              hour=latest // job.HOUR - 1)
         controller, exists = (initial(epoch), False) if observation_only else load_controller(epoch)
+        history = None if observation_only or not exists else load_history(epoch)
         if bootstrap and exists:
             print("Phase 3 bootstrap refused: a durable decision already exists")
             bootstrap = False
@@ -127,6 +129,9 @@ def publish(now, *, bootstrap=False, observation_only=False, reason=None):
             else:
                 controller, detail = evaluate_hour(controller, start, begun,
                                                    bootstrap=bootstrap and start == first)
+                if history is not None:
+                    history = revalidate_history(history, detail, start + job.HOUR, now)
+                    attach_history(detail, history)
             if bootstrap and not observation_only and start == first:
                 # Persist consumption even if the historical target did not qualify.
                 controller = replace(controller, bootstrap_used=True)
