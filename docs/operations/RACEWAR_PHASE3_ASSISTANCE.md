@@ -20,29 +20,31 @@ epic bonus addresses access to higher-value content, not just kill speed.
 No PvP changes. Native NPC stats are unchanged. No bonus to redemption,
 player-ship PvP, salvage, bounty or transfers. Land/naval configurable separately.
 
-Use Phase 2's normalized 24-hour score, 75% nominal configured stone value and
-25% unique active account-hours. Thresholds: neutral >=45%, tier 1 >=40%,
-tier 2 >=35%, tier 3 >=25%, tier 4 below 25%. Require verified complete
-windows; normal escalation 24h, recovery 48h, one step/day, reverse through
-neutral. Severe population (<30% over 48 consecutive qualified observations)
-can accelerate to tier 3, respecting transition cooldown, only when the
-progression target has remained at least tier 3 or the stone sample is verified
-but sparse. The latter is explicitly population-only and capped at tier 3;
-no substitute progression score or economic grant. One explicit
-initialization may seed the sustained historical target after 48 verified hours,
-including T4 (50% damage, 30% protection, 20% eligible epics). This exception
-to ordinary escalation requires an explicit operator command; it is not
-automatic and does not override economic eligibility.
-Suspend benefits on missing/stale evidence (two-hour age limit), wipe or disable.
-Retain a normal tier during short telemetry gaps, without granting benefits.
-Reset after 48 unavailable hours (longer than the one-day window, so one
-collector gap cannot discard it) or neutral/opposite evidence; require two
-consecutive agreeing qualified hours before restoring at most the fresh target.
-Population-only grants must independently satisfy their severe evidence gate.
-Economic candidate requires both under 40% of ordinary cargo volume and
-positive net realized profit, ten independently attributed trading accounts
-and at least two port/commodity pairs. This is a diagnostic, not authority:
-economic eligibility stays false until production validation and safe settlement.
+Phase 3 scores **75% verified stone progression and 25% active account-hours**
+over the same witnessed hours. The weaker faction's weighted share sets the
+target: neutral at 45% or above, Tier 1 from 40%, Tier 2 from 35%, Tier 3 from
+25%, and Tier 4 below 25%. There is no additional faction population-share gate.
+
+Use the longest trailing window within the current season and the attested
+collector history, up to 168 hours and at least 72 hours. The collector must
+verify 95% of elapsed time and 94% of complete hours, with no gap over one
+hour and an attested window end. Both metrics exclude every partially
+covered hour. Require at least ten reconciled competitive stone touches and
+ten attributable accounts, with no unresolved account-hour attribution.
+
+Use normalized stone values if all qualifying touches have them. If any
+qualifying touch has a legacy payout without a normalized value, recompute
+the whole window on one actual-payout basis. Verify the committed parent,
+participants, exact child ledger identity and award, faction, level, zone and
+reason. Subtract receipt-backed assistance additions. Other epic sources
+never contribute to progression.
+
+The first qualified nonzero decision can initialize directly at the computed
+tier. The witnessed historical window supplies the evidence for that first
+decision. Subsequent changes use 24-hour escalation, 48-hour recovery, at most
+one step per day and reversal through neutral. Missing or stale authority
+suspends benefits. Keep the two-hour lease, 48-hour unavailable reset, and
+two agreeing observations for recovery. Economic eligibility stays false.
 
 ## Bartender quest progression (approved addition)
 
@@ -143,114 +145,38 @@ ordinary non-epic reward preservation.
 - [ ] End-to-end native/gameplay/MariaDB tests, adversarial review, green CI
   on exact head, and production Phase 2 evidence validation.
 
-The controller journal is opt-in through RACEWAR_SCORE_PHASE3=1 in the existing
-staff scorer environment, or --phase3. Explicit first-publication bootstrap uses
---phase3-bootstrap; it is consumed by the first durable decision. Existing
-hourly records are not rewritten. Normal catch-up is limited to six hours per
-publication; explicit bootstrap additionally reads the historical qualification
-windows. If the Phase 3 snapshot fails, a fresh observation-only publication
-marks Phase 3 unavailable. Runtime consumers must reject missing/unavailable
-Phase 3 data on the latest row, never fall back to an older grant. A failed
-bootstrap attempt does not authorize a grant. Publication alone cannot grant
-benefits: the game also needs the switches below.
+## Scorer rollout and first publication
 
-Staff preview (read-only credentials; no publication or activation):
+Install the updated restricted views from `deploy/sql/racewar_scorer_views.sql`
+using the existing view definer and existing scorer grants. The revised stone
+view exposes the verified legacy layout and separate assistance bonus. There
+are no new game tables, raw grants, native protocol changes or game reboot.
+Save the previous view definition and scorer commit before installation.
 
-    python3 scripts/racewar_phase3_preview.py --hours 168 --bootstrap-preview
+The optional `phase3-auto.conf` drop-in uses the existing hourly timer. With
+`RACEWAR_SCORE_PHASE3` unset in the primary environment, it evaluates the next
+unpublished settled hour. Run the same entry point with `--readiness-only`
+and its normal `--activation-env` argument to preview that next hour without
+publishing. Record the verified hours, touch count, score and proposed tier.
+An already-scored hour is immutable. Let the next eligible hour publish.
 
-The preview reconstructs a proposed tier from the supplied historical interval;
-it is not authoritative live state and does not authorize bootstrap.
+The first qualified decision commits before the activation environment is
+written. An interrupted activation recovers from the durable publication marker.
+Unqualified hours publish observations and leave the one-time initialization
+unused. Readiness errors attempt a fresh guarded observation-only publication,
+then report the failure. Subsequent hourly runs use the same progression policy
+and ordinary transition safeguards. Keep the script's existing decision format
+and native-compatible controller revision when changing scoring evidence.
 
-## Optional automatic first publication
+The prior population-only historical Tier 3 launch has been retired.
+Existing historical authority continues to be checked and expires under its
+original lease. The progression scorer publishes normal controller decisions
+directly and does not create a separate historical grant.
 
-For an unattended cutover, install the opt-in `phase3-auto.conf` drop-in for
-`duris-racewar-score.service` and reload the user service manager. This uses
-the existing hourly timer and the existing scorer database account. Leave
-`RACEWAR_SCORE_PHASE3` unset in the primary scorer environment. The activation
-environment named in the drop-in is created only after the first qualified
-Phase 3 publication commits.
-
-Before the cutover, an owner can enable the game switches and hot-reload
-properties while no live Phase 3 grant or staff override exists. Missing
-authority continues to grant no adaptive assistance. The automatic check
-replays the exact next settled hour and its preceding 47 observations using
-the existing controller and coverage checks. A verified sustained
-progression target can initialize directly at its qualified tier, including
-Tier 4. The verified population-only path remains capped at Tier 3. An
-unqualified hour records only the observation score and leaves bootstrap
-unused. If automatic readiness evaluation fails, the scorer attempts a fresh,
-guarded observation-only publication and reports failure without activating
-Phase 3. Readiness-only checks never publish observations.
-
-The publication carries a durable automatic-bootstrap marker. If the process
-stops after committing that decision, the next run recovers the activation
-environment from that marker without repeating bootstrap. Subsequent hourly
-runs use ordinary Phase 3 publishing and its unavailable fallback.
-
-For read-only verification, run `racewar_phase3_auto.py --readiness-only
---activation-env PATH` with the scorer environment. Inspect the hourly log
-for progression and population-only streaks. To remove automatic activation,
-remove the opt-in drop-in and reload the user service manager. Use the game
-master switch for immediate revocation.
-
-## Owner-approved historical Tier 3 transition
-
-The historical exception is off by default. It uses three non-overlapping
-24-hour windows from the active season. Each must show complete collector
-coverage, at least ten attributable accounts across both factions, and zero
-ambiguity. The same faction must have less than 35% of account-hours across
-the combined 72 hours and in at least two individual windows, in any order.
-Its share must be at most 40% in every window. The combined share uses the sum
-of account-hours across the three windows, so busier windows carry more weight.
-The separate hourly continuation check still uses the latest verified window.
-There is no per-faction activity or stone minimum. An old login without an incarnation can
-be attributed only if a later immutable login proves exactly one incarnation
-that already existed at that old login. Historical stone rewards are excluded
-from this decision. The normal scorer and its thresholds are unchanged.
-
-With the existing hourly auto-bootstrap drop-in installed, set
-`RACEWAR_SCORE_PHASE3_HISTORICAL_TIER3=1` in the primary scorer environment
-only after owner approval and after the running game is verified to contain
-the transition reader. Do not pre-create the activation environment. The
-next eligible unpublished hour can use this exception if there is no prior
-Phase 3 controller and no current normal authority. No eligible hour leaves
-the one-time bootstrap unused. A valid ordinary decision takes precedence.
-
-The first committed decision records activation and expiry in the database
-statement that publishes it. The 72-hour limit is measured from that moment.
-Each hourly decision still expires after two hours, and the native reader
-enforces the absolute limit even if the publishing service becomes unavailable.
-During the transition the scorer checks the latest verified 24-hour population
-window. Missing or ambiguous evidence suspends the grant. A verified window
-that no longer qualifies for the same faction, or a qualified normal decision,
-ends the transition permanently. An interrupted publisher can recover the
-one-time decision and its original expiry from the journal. A controller row
-that drops the historical record (including a rollback to an older scorer) or
-changes policy revision permanently retires historical authority. Explicit
-observation-only failure rows may suspend it without resetting its expiry. The transition
-cannot authorize cargo or repair discounts.
-
-The release uses the existing `racewar_score.domains` JSON and scorer
-permissions. It requires no schema migration or new grants. Verify that the
-running database has migration 0066 and the documented Phase 3 grants.
-
-### Production handoff
-
-1. Build with `PERSISTENCE_BACKEND=mariadb BUILD_PROFILE=production` from the
-   approved release commit. Prepare recovery of the current binary and the
-   normal game properties. Leave the historical environment flag absent.
-2. Obtain explicit owner authorization for the cutover. Follow the normal
-   deployment guide for installation and the single scheduled reboot. Verify
-   the new running binary, a fresh collector segment, and the enabled master
-   switch with no staff override before setting the historical flag.
-3. Check the latest three settled population windows with
-   `racewar_phase3_history.bootstrap_history` inside a read-only scorer
-   snapshot. Then enable the flag and let the existing timer publish. Check
-   the first Phase 3 row for its committed tier and timestamps, the live game
-   for the matching faction and benefits, and the next hourly publication.
-4. For immediate revocation, disable the game master switch. Remove the
-   historical flag to disarm an unused launch. After activation, do not delete
-   the journal or activation environment to attempt a second bootstrap.
+For a compatible scorer rollback, restore the saved view and scorer revision.
+Use the game's master switch for immediate revocation if required. Preserve
+the journal and activation environment across rollbacks. Do not consume a
+second initialization in the same season.
 
 ## Runtime (game server)
 
@@ -299,11 +225,8 @@ published tier until cleared or the season resets. It is stored in
 `racewar_assist_override`, reloaded every minute and at boot (so it survives
 copyover), wizlogged and written to the wizcmds log. Players: `racewar` lists the benefits in force.
 
-Activation order (owner permission required for production): validate Phase 2
-evidence, set `RACEWAR_SCORE_PHASE3=1` on the scorer, review the preview, decide
-on `--phase3-bootstrap`, confirm `world racewar`, then turn on
-`racewar.assist.enabled` and the individual switches.
-
+Verify the restricted evidence, owner approval, the first committed score and
+the live player command using the scorer rollout above.
 ## Still open before release
 
 - Production publication tests, retention evaluation, gameplay/MariaDB

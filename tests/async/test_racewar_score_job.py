@@ -290,6 +290,7 @@ def stone_report_journey(now):
     # The disposable schema wrapper already applied the real migrations. Seed a
     # separate hour with a byte-accurate v5 projected receipt and child ledgers.
     from racewar_stone_values import read_snapshot, zone_summary, actual_epics
+    from racewar_progression import stone_rows, stone_totals
 
     start = (now // H + 1) * H
     stamp = f"FROM_UNIXTIME({start})"
@@ -337,6 +338,7 @@ def stone_report_journey(now):
     with patch.dict(os.environ, env):
         rows = read_snapshot(start, start + H)
         restricted_scorer_journey(start, rows)
+        assert stone_totals(stone_rows(start, start + H), {start//H}) == (1, 1, [150, 400], [400, 400], 0)
         report = zone_summary(row[1:] for row in rows if row[0] == "zone")
         assert report["known_nominal_good"] == report["known_nominal_evil"] == "400", report
         assert report["known_nominal_other"] == "400", report
@@ -351,6 +353,22 @@ def stone_report_journey(now):
         rows = read_snapshot(start, start + H)
         report = zone_summary(row[1:] for row in rows if row[0] == "zone")
         assert report["unmatched_awards"] == 1 and report["observed_nominal_evil_pct"] is None, report
+        # Decode the earlier v4 payout layout and v6's exact assistance bonus through SQL.
+        mysql(f"UPDATE epic_ledger SET delta=70 WHERE operation_id={child}")
+        award_start = 47 + 4 * group
+        old = payload[:award_start-9] + payload[award_start:]
+        boosted = payload[:award_start] + b"".join(
+            payload[award_start+25*i:award_start+25*(i+1)] + struct.pack("<i", 20 if i == 0 else 0)
+            for i in range(group)) + payload[-2:]
+        for version, body, bonus in ((4, old, 0), (6, boosted, 20)):
+            projection = (struct.pack("<HH", version, len(body)) + body).ljust(1024, b"\0")
+            mysql(f"UPDATE critical_operation_inbox SET payload_version={version},"
+                  f"result_payload=UNHEX('{projection.hex()}') WHERE operation_id={parent}; "
+                  f"UPDATE zone_touch_outcome_participant SET assist_bonus={bonus} "
+                  f"WHERE operation_id={parent} AND participant_index=0")
+            total = stone_totals(stone_rows(start, start + H), {start//H})
+            assert total == (1, int(version == 6), [150-bonus, 400],
+                             [400, 400] if version == 6 else [0, 0], bonus), total
     print("paired stone report MariaDB journey passed")
 
 

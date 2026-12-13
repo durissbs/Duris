@@ -9,11 +9,10 @@ import json
 import sys
 
 import racewar_score_job as job
-from racewar_assistance import REVISION, Controller, evaluate, initial, sparse_stones_verified
-from racewar_phase2_readiness import shadow_score, window_evidence
+from racewar_assistance import REVISION, Controller, evaluate, initial
 from racewar_phase3_history import attach_history, load_history, revalidate_history
-from racewar_phase3_preview import cargo_candidate
-from racewar_scoring import Score, State
+from racewar_progression import score_window
+from racewar_scoring import State, target
 
 PHASE3_BATCH_HOURS = 6
 # Exit status after the observation fallback; the service does not retry it.
@@ -44,25 +43,17 @@ def load_controller(epoch):
 
 
 def evaluate_hour(controller, start, begun, bootstrap=False):
-    end = start + job.HOUR
-    begin = end - job.WINDOW
-    if begin < begun:
-        state = evaluate(controller, hour=start // job.HOUR, score=Score(None, 0),
-                         full_window=False, population_verified=False, good_hours=0, evil_hours=0)
-        return state, {"controller": asdict(state), "economic_candidate": False,
-                       "economic_eligible": False, "good_score": None}
-    stones, activity, health, verified = window_evidence(begin, end, exclude_quest_epics=True)
-    score = shadow_score(stones, activity, full_window=True, verified=verified)["score"]
-    state = evaluate(controller, hour=start // job.HOUR, score=score, full_window=True,
-                     good_hours=activity["good_hours"], evil_hours=activity["evil_hours"],
-                     population_verified=health["population"] == "verified"
-                     and not activity["ambiguous_rows"] and activity["unique_accounts"] >= 10,
-                     sparse_verified=sparse_stones_verified(stones, activity, verified),
-                     bootstrap=bootstrap)
-    economics = (state.state.available and state.state.tier != 0 and not state.population_only
-                 and health["cargo"] == "verified" and cargo_candidate(state.state.tier, begin, end))
+    score, evidence = score_window(start + job.HOUR, begun)
+    hour = start // job.HOUR
+    state = evaluate(controller, hour=hour, score=score, full_window=score.good is not None,
+                     population_verified=False, good_hours=0, evil_hours=0)
+    wanted = target(score)
+    if bootstrap and wanted and controller.state.hour == -1 and not controller.bootstrap_used:
+        state = replace(state, state=replace(state.state, tier=wanted, candidate=0, streak=0,
+                                             last_transition=hour), bootstrap_used=True)
     return state, {"controller": asdict(state), "good_score": str(score.good) if score.good is not None else None,
-                   "economic_candidate": bool(economics), "economic_eligible": False}
+                   "progression_evidence": evidence,
+                   "economic_candidate": False, "economic_eligible": False}
 
 
 def guarded_insert(epoch, expected, rows):
@@ -114,12 +105,8 @@ def publish(now, *, bootstrap=False, observation_only=False, reason=None):
             print("no new completed hour; no Phase 3 publication")
             return 0
         last = min(latest, first + (PHASE3_BATCH_HOURS - 1) * job.HOUR)
-        if bootstrap and not observation_only:
-            # Only an explicit first publication can replay historical state.
-            # The last 48 hours must individually qualify; no fabricated score.
-            for start in range(first - 47 * job.HOUR, first, job.HOUR):
-                if start >= 0 and start + job.HOUR - job.WINDOW >= begun:
-                    controller, _ = evaluate_hour(controller, start, begun)
+        if bootstrap and first != latest:
+            raise ValueError("observation journal must catch up before first Phase 3 publication")
         rows = []
         held = job.artifacts()
         for start in range(first, last + 1, job.HOUR):
@@ -132,10 +119,9 @@ def publish(now, *, bootstrap=False, observation_only=False, reason=None):
                 if history is not None:
                     history = revalidate_history(history, detail, start + job.HOUR, now)
                     attach_history(detail, history)
-            if bootstrap and not observation_only and start == first:
-                # Persist consumption even if the historical target did not qualify.
-                controller = replace(controller, bootstrap_used=True)
-                detail["controller"] = asdict(controller)
+            if bootstrap and not observation_only:
+                if not controller.bootstrap_used:
+                    raise ValueError("no qualified first Phase 3 decision")
                 detail["bootstrap_requested"] = True
             state, row = job.score_hour(epoch, state, start, begun, held, assistance=detail)
             rows.append(row)

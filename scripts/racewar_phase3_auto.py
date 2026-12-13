@@ -8,24 +8,13 @@ import tempfile
 import time
 
 import racewar_score_job as job
-from racewar_assistance import SUSTAINED_HOURS, initial
-from racewar_phase3_history import attach_history, bootstrap_history
+from racewar_assistance import initial
 from racewar_phase3_publish import (PHASE3_FAILED, evaluate_hour, guarded_insert,
                                     load_controller, publish, publish_with_fallback)
 from racewar_scoring import State
 
 
 SWITCH = b"RACEWAR_SCORE_PHASE3=1\n"
-
-
-def qualifies(controller):
-    """Keep both existing readiness paths and the sustained-evidence gate."""
-    tier = controller.state.tier
-    if not controller.state.available or not tier:
-        return False
-    if controller.population_only:
-        return abs(tier) == 3 and controller.severe == (1 if tier > 0 else -1) * SUSTAINED_HOURS
-    return controller.stable_target == tier and controller.stable_hours >= SUSTAINED_HOURS
 
 
 def write_switch(path):
@@ -71,7 +60,7 @@ def prior_automatic_bootstrap_tier(epoch):
     return int(rows[0][0]) if rows else 0
 
 
-def prepare(now, *, historical=False):
+def prepare(now):
     """Return a qualified row and its lease from a single read-only snapshot."""
     with job.consistent_snapshot():
         active, observed = job.season(), job.observation_start()
@@ -96,36 +85,22 @@ def prepare(now, *, historical=False):
             print("Phase 3 readiness: observation journal must catch up")
             return None
         begun = max(observed, season_start)
-        controller = initial(epoch)
-        history = range(latest - (SUSTAINED_HOURS - 1) * job.HOUR, latest + job.HOUR, job.HOUR)
-        detail = None
-        for start in history:
-            if start >= 0:
-                controller, detail = evaluate_hour(controller, start, begun, bootstrap=start == latest)
-        ready = detail is not None and qualifies(controller)
-        print(f"Phase 3 readiness: progression={controller.stable_hours}/{SUSTAINED_HOURS}, "
-              f"severe population={abs(controller.severe)}/{SUSTAINED_HOURS}, ready={ready}")
-        # The one-time historical exception is independently authorized, and
-        # is never a substitute for a currently qualified normal decision.
-        legacy = None
-        if historical and not ready and detail is not None and detail.get("good_score") is None \
-                and not controller.state.available:
-            legacy = bootstrap_history(latest + job.HOUR, begun)
-            print(f"Historical Tier 3 readiness: {bool(legacy)}")
-        if not ready and legacy is None:
+        controller, detail = evaluate_hour(initial(epoch), latest, begun, bootstrap=True)
+        evidence = detail["progression_evidence"]
+        print(f"Phase 3 progression readiness: hours={evidence['verified_hours']}, "
+              f"touches={evidence.get('stone_touches', 0)}, score={detail['good_score']}, "
+              f"tier={controller.state.tier}, ready={controller.bootstrap_used}, "
+              f"reason={evidence.get('unavailable', 'none')}")
+        if not controller.bootstrap_used:
             return None
 
         state = old or State(season=epoch + 1, revision=job.POLICY_REVISION,
                              hour=latest // job.HOUR - 1)
         # Explicit bootstrap is consumed only for the ready first authority row.
-        detail["controller"]["bootstrap_used"] = True
         detail["bootstrap_requested"] = True
         detail["automatic_bootstrap"] = True
-        if legacy is not None:
-            attach_history(detail, legacy)
-        _, row = job.score_hour(epoch, state, latest, begun, job.artifacts(), assistance=detail,
-                                historical_start=legacy is not None)
-        return epoch, expected, row, legacy.tier if legacy is not None else controller.state.tier
+        _, row = job.score_hour(epoch, state, latest, begun, job.artifacts(), assistance=detail)
+        return epoch, expected, row, controller.state.tier
 
 
 def run(now, activation_env, *, readiness_only=False):
@@ -133,7 +108,7 @@ def run(now, activation_env, *, readiness_only=False):
         publish_with_fallback(now)
         return
     try:
-        candidate = prepare(now, historical=os.environ.get("RACEWAR_SCORE_PHASE3_HISTORICAL_TIER3") == "1")
+        candidate = prepare(now)
     except (Exception, SystemExit) as error:
         if readiness_only:
             raise
