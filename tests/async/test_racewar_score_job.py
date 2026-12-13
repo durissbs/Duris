@@ -69,7 +69,7 @@ class MeasureTests(unittest.TestCase):
         from racewar_assistance import REVISION, initial
         old = initial(5)
         old = replace(old, state=replace(old.state, revision=REVISION-1, hour=10))
-        with patch.object(job, "run_sql", return_value=[[json.dumps(asdict(old)), str(10*H)]]):
+        with patch.object(job, "run_sql", return_value=[[json.dumps(asdict(old)), str(10*H), "NULL"]]):
             controller, exists = phase3.load_controller(5)
         self.assertTrue(exists)
         self.assertEqual(controller.state.revision, REVISION)
