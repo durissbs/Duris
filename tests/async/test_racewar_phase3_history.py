@@ -46,7 +46,7 @@ class HistoricalPhase3(unittest.TestCase):
                     result = history.bootstrap_history(end, 0)
                 self.assertEqual(result, history.HistoricalAssistance(tier) if tier else None)
 
-    def test_bootstrap_and_continuation_agree_on_latest_window(self):
+    def test_bootstrap_accepts_any_order_and_preserves_continuation_gate(self):
         end = 10 * history.job.DAY
         now = end + history.job.LAG
         ordinary = {"good_score": None, "controller": {"state": {"available": False}}}
@@ -59,16 +59,13 @@ class HistoricalPhase3(unittest.TestCase):
                         windows = [pair[::-1] for pair in windows]
                     with patch.object(history, "population_hours", side_effect=windows):
                         grant = history.bootstrap_history(end, 0)
-                    if latest_share >= 35:
-                        self.assertIsNone(grant)
-                        continue
                     self.assertEqual(grant, history.HistoricalAssistance(3 * side))
                     grant = replace(grant, activated_at=now, expires_at=now + history.TRANSITION_SECONDS)
-                    # Unchanged rolling evidence at the next publication stays eligible.
                     with patch.object(history, "population_hours", return_value=windows[-1]):
                         result = history.revalidate_history(grant, ordinary, end + history.job.HOUR,
                                                             now + history.job.HOUR)
-                    self.assertEqual(result, grant)
+                    expected = replace(grant, eligible=False, retired=True) if latest_share >= 35 else grant
+                    self.assertEqual(result, expected)
 
     def test_population_boundary_and_invalid_evidence(self):
         with patch.object(history.job, "domain_health", return_value={"population": "verified"}), \

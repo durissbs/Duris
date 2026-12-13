@@ -73,9 +73,7 @@ def bootstrap_history(end, begun):
     if min(good, evil) / (good + evil) >= HISTORICAL_SHARE_LIMIT:
         return None
     daily_shares = [hours[weaker] / sum(hours) for hours in windows]
-    # Do not consume the one-time grant if the continuation gate is already false.
-    if (daily_shares[-1] >= HISTORICAL_SHARE_LIMIT
-            or sum(share < HISTORICAL_SHARE_LIMIT for share in daily_shares) < 2
+    if (sum(share < HISTORICAL_SHARE_LIMIT for share in daily_shares) < 2
             or max(daily_shares) > HISTORICAL_DAILY_MAX):
         return None
     return HistoricalAssistance(3 if weaker == 0 else -3)

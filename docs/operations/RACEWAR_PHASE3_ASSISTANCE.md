@@ -199,11 +199,10 @@ The historical exception is off by default. It uses three non-overlapping
 24-hour windows from the active season. Each must show complete collector
 coverage, at least ten attributable accounts across both factions, and zero
 ambiguity. The same faction must have less than 35% of account-hours across
-the combined 72 hours and in at least two individual windows, including the
-most recent window. Its share may reach 40% in one older window. Requiring the
-most recent window to qualify avoids consuming the one-time grant when the
-unchanged continuation gate is already false. The combined share uses the sum
+the combined 72 hours and in at least two individual windows, in any order.
+Its share must be at most 40% in every window. The combined share uses the sum
 of account-hours across the three windows, so busier windows carry more weight.
+The separate hourly continuation check still uses the latest verified window.
 There is no per-faction activity or stone minimum. An old login without an incarnation can
 be attributed only if a later immutable login proves exactly one incarnation
 that already existed at that old login. Historical stone rewards are excluded
