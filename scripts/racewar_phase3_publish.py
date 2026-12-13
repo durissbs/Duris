@@ -104,7 +104,7 @@ def publish(now, *, bootstrap=False, observation_only=False, reason=None):
         state = old or State(season=epoch + 1, revision=job.POLICY_REVISION,
                              hour=latest // job.HOUR - 1)
         controller, exists = (initial(epoch), False) if observation_only else load_controller(epoch)
-        history = None if observation_only or not exists else load_history(epoch)
+        history = None if observation_only or not exists else load_history(epoch, now)
         if bootstrap and exists:
             print("Phase 3 bootstrap refused: a durable decision already exists")
             bootstrap = False

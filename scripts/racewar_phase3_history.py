@@ -5,6 +5,7 @@ import json
 
 import racewar_score_job as job
 from racewar_phase2_readiness import account_evidence
+from racewar_assistance import REVISION
 
 
 TRANSITION_SECONDS = job.HISTORICAL_PHASE3_SECONDS
@@ -53,15 +54,11 @@ def bootstrap_history(end, begun):
     return None
 
 
-def load_history(epoch):
-    rows = job.run_sql(
-        "SELECT JSON_EXTRACT(domains,'$.phase3.historical_assistance') FROM racewar_score "
-        f"WHERE season_epoch={epoch} AND JSON_VALID(domains) AND "
-        "JSON_EXTRACT(domains,'$.phase3.historical_assistance') IS NOT NULL "
-        "ORDER BY hour_start DESC LIMIT 1")
-    if not rows:
-        return None
-    data = json.loads(rows[0][0])
+def parse_history(data):
+    """Persisted authority must contain every field; candidate defaults are unsafe."""
+    if not isinstance(data, dict) or set(data) != {
+            "tier", "activated_at", "expires_at", "eligible", "retired"}:
+        raise ValueError("incomplete historical Phase 3 authority")
     result = HistoricalAssistance(**data)
     if (type(result.tier) is not int or result.tier not in (-3, 3)
             or type(result.activated_at) is not int or type(result.expires_at) is not int
@@ -71,6 +68,76 @@ def load_history(epoch):
             or (result.retired and result.eligible)):
         raise ValueError("invalid historical Phase 3 authority")
     return result
+
+
+def validate_history_chain(rows, epoch, latest):
+    """Never revive authority dropped by a rollback or another policy revision."""
+    retired = replace(latest, eligible=False, retired=True)
+    if not rows:
+        return retired
+    seen = False
+    previous = None
+    for timestamp, payload in rows:
+        detail = json.loads(payload) if payload != "NULL" else None
+        if not isinstance(detail, dict):
+            return retired
+        controller = detail.get("controller")
+        if controller is None:
+            # Only an explicit observation fallback can interrupt the chain.
+            if (seen and detail.get("unavailable") is True
+                    and detail.get("economic_eligible") is False
+                    and "historical_assistance" not in detail):
+                continue
+            return retired
+        if not isinstance(controller, dict) or "historical_assistance" not in detail:
+            return retired
+        state = controller.get("state")
+        if (not isinstance(state, dict) or state.get("season") != epoch + 1
+                or state.get("revision") != REVISION
+                or state.get("hour") != int(timestamp) // job.HOUR
+                or state.get("available") is not False
+                or "good_score" not in detail or detail["good_score"] is not None
+                or detail.get("economic_eligible") is not False
+                or controller.get("bootstrap_used") is not True):
+            return retired
+        record = parse_history(detail["historical_assistance"])
+        if (record.tier, record.activated_at, record.expires_at) != (
+                latest.tier, latest.activated_at, latest.expires_at) or record.retired:
+            return retired
+        if not seen:
+            if (detail.get("automatic_bootstrap") is not True
+                    or detail.get("bootstrap_requested") is not True
+                    or not record.eligible or int(timestamp) + job.HOUR > record.activated_at):
+                return retired
+            seen = True
+        elif detail.get("automatic_bootstrap") is True or detail.get("bootstrap_requested") is True:
+            return retired
+        previous = record
+    return latest if seen and previous == latest else retired
+
+
+def load_history(epoch, now):
+    rows = job.run_sql(
+        "SELECT JSON_EXTRACT(domains,'$.phase3.historical_assistance') FROM racewar_score "
+        f"WHERE season_epoch={epoch} AND JSON_VALID(domains) AND "
+        "JSON_EXTRACT(domains,'$.phase3.historical_assistance') IS NOT NULL "
+        "ORDER BY hour_start DESC LIMIT 1")
+    if not rows:
+        return None
+    result = parse_history(json.loads(rows[0][0]))
+    if result.retired or now >= result.expires_at:
+        return replace(result, eligible=False, retired=True)
+    # Include ALL rows since the first receipt, not only rows that retained
+    # history. A controller-less observation fallback is the sole exception.
+    chain = job.run_sql(
+        "SELECT UNIX_TIMESTAMP(hour_start),"
+        "IF(JSON_VALID(domains),JSON_EXTRACT(domains,'$.phase3'),NULL) "
+        f"FROM racewar_score WHERE season_epoch={epoch} AND hour_start >= "
+        f"(SELECT MIN(hour_start) FROM racewar_score WHERE season_epoch={epoch} "
+        "AND JSON_VALID(domains) AND "
+        "JSON_EXTRACT(domains,'$.phase3.historical_assistance') IS NOT NULL) "
+        "ORDER BY hour_start")
+    return validate_history_chain(chain, epoch, result)
 
 
 def revalidate_history(history, detail, hour_end, now):

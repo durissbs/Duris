@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Check the legacy Tier 3 exception and hard transition boundary."""
+from dataclasses import asdict, replace
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -65,6 +67,57 @@ class HistoricalPhase3(unittest.TestCase):
             with patch.object(history, "population_side") as population:
                 self.assertTrue(history.revalidate_history(old, qualified, end, now).retired)
                 population.assert_not_called()
+
+    def test_persisted_authority_requires_all_fields(self):
+        record = asdict(history.HistoricalAssistance(3, 360000, 360000 + history.TRANSITION_SECONDS))
+        for key in record:
+            with self.subTest(key=key):
+                incomplete = dict(record)
+                del incomplete[key]
+                with self.assertRaises(ValueError):
+                    history.parse_history(incomplete)
+        for key, value in (("eligible", 1), ("retired", None), ("tier", True)):
+            with self.assertRaises(ValueError):
+                history.parse_history(dict(record, **{key: value}))
+        self.assertEqual(history.parse_history(record), history.HistoricalAssistance(**record))
+
+    def test_durable_chain_does_not_resurrect_after_rollback_or_revision(self):
+        epoch = 2
+        start = 100 * history.job.HOUR
+        grant = history.HistoricalAssistance(3, start + history.job.HOUR + 600,
+                                             start + history.job.HOUR + 600 + history.TRANSITION_SECONDS)
+        suspended = replace(grant, eligible=False)
+        retired = replace(grant, eligible=False, retired=True)
+
+        def row(offset, record=grant, *, initial=False, revision=history.REVISION, ordinary=False):
+            detail = {"controller": {"state": {"season": epoch + 1, "revision": revision,
+                                               "hour": 100 + offset, "available": ordinary},
+                                     "bootstrap_used": True},
+                      "good_score": "50" if ordinary else None, "economic_eligible": False}
+            if record is not None:
+                detail["historical_assistance"] = asdict(record)
+            if initial:
+                detail.update(automatic_bootstrap=True, bootstrap_requested=True)
+            return [str(start + offset * history.job.HOUR), json.dumps(detail)]
+
+        first = row(0, initial=True)
+        fallback = [str(start + history.job.HOUR), json.dumps(
+            {"unavailable": True, "reason": "ValueError", "economic_eligible": False})]
+        for chain in ([first, row(1, suspended), row(2)], [first, fallback, row(2)]):
+            with patch.object(history.job, "run_sql",
+                              side_effect=[[[json.dumps(asdict(grant))]], chain]):
+                self.assertEqual(history.load_history(epoch, grant.activated_at + 7200), grant)
+        for chain in ([first, row(1, None, ordinary=True), row(2, None), row(3)],
+                      [first, row(1, None), row(2)],
+                      [row(0, initial=True, revision=history.REVISION - 1), row(1)],
+                      [first, row(1, retired), row(2)],
+                      [row(0), row(1)]):
+            with patch.object(history.job, "run_sql",
+                              side_effect=[[[json.dumps(asdict(grant))]], chain]):
+                self.assertEqual(history.load_history(epoch, grant.activated_at + 10800), retired)
+        with patch.object(history.job, "run_sql", return_value=[[json.dumps(asdict(retired))]]) as sql:
+            self.assertEqual(history.load_history(epoch, grant.activated_at), retired)
+            sql.assert_called_once()
 
     def test_historical_identity_is_opt_in_and_rejects_conflicting_anchors(self):
         with patch.object(history.job, "run_sql", return_value=[]) as select:

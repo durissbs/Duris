@@ -218,7 +218,10 @@ During the transition the scorer checks the latest verified 24-hour population
 window. Missing or ambiguous evidence suspends the grant. A verified window
 that no longer qualifies for the same faction, or a qualified normal decision,
 ends the transition permanently. An interrupted publisher can recover the
-one-time decision and its original expiry from the journal. The transition
+one-time decision and its original expiry from the journal. A controller row
+that drops the historical record (including a rollback to an older scorer) or
+changes policy revision permanently retires historical authority. Explicit
+observation-only failure rows may suspend it without resetting its expiry. The transition
 cannot authorize cargo or repair discounts.
 
 The release uses the existing `racewar_score.domains` JSON and scorer
