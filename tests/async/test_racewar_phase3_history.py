@@ -31,12 +31,12 @@ class HistoricalPhase3(unittest.TestCase):
         cases = [
             ("production replay", [(69, 106), (41, 100), (44, 82)], 3),
             ("Evil disadvantaged", [(106, 69), (100, 41), (82, 44)], -3),
-            ("inclusive daily 40 percent", [(29, 71), (30, 70), (40, 60)], 3),
-            ("one daily window at 35 percent", [(29, 71), (30, 70), (35, 65)], 3),
-            ("combined share exactly 35 percent", [(34, 66), (31, 69), (40, 60)], None),
-            ("weight by account-hours", [(1, 99), (30, 70), (390, 610)], None),
-            ("only one day below 35 percent", [(20, 80), (35, 65), (39, 61)], None),
-            ("daily share above 40 percent", [(10, 90), (20, 80), (41, 59)], None),
+            ("inclusive older daily 40 percent", [(40, 60), (29, 71), (30, 70)], 3),
+            ("older daily window at 35 percent", [(29, 71), (35, 65), (30, 70)], 3),
+            ("combined share exactly 35 percent", [(40, 60), (34, 66), (31, 69)], None),
+            ("weight by account-hours", [(390, 610), (1, 99), (30, 70)], None),
+            ("only one day below 35 percent", [(35, 65), (39, 61), (20, 80)], None),
+            ("daily share above 40 percent", [(41, 59), (10, 90), (20, 80)], None),
             ("missing middle window", [(10, 90), None, (20, 80)], None),
         ]
         for name, windows, tier in cases:
@@ -45,6 +45,30 @@ class HistoricalPhase3(unittest.TestCase):
                 with patch.object(history, "population_hours", side_effect=hours):
                     result = history.bootstrap_history(end, 0)
                 self.assertEqual(result, history.HistoricalAssistance(tier) if tier else None)
+
+    def test_bootstrap_and_continuation_agree_on_latest_window(self):
+        end = 10 * history.job.DAY
+        now = end + history.job.LAG
+        ordinary = {"good_score": None, "controller": {"state": {"available": False}}}
+        for side in (1, -1):
+            for latest_share in (34, 35, 40):
+                with self.subTest(side=side, latest_share=latest_share):
+                    shares = (29, 30, latest_share)
+                    windows = [(Fraction(s), Fraction(100 - s)) for s in shares]
+                    if side == -1:
+                        windows = [pair[::-1] for pair in windows]
+                    with patch.object(history, "population_hours", side_effect=windows):
+                        grant = history.bootstrap_history(end, 0)
+                    if latest_share >= 35:
+                        self.assertIsNone(grant)
+                        continue
+                    self.assertEqual(grant, history.HistoricalAssistance(3 * side))
+                    grant = replace(grant, activated_at=now, expires_at=now + history.TRANSITION_SECONDS)
+                    # Unchanged rolling evidence at the next publication stays eligible.
+                    with patch.object(history, "population_hours", return_value=windows[-1]):
+                        result = history.revalidate_history(grant, ordinary, end + history.job.HOUR,
+                                                            now + history.job.HOUR)
+                    self.assertEqual(result, grant)
 
     def test_population_boundary_and_invalid_evidence(self):
         with patch.object(history.job, "domain_health", return_value={"population": "verified"}), \

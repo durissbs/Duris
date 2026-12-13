@@ -2,6 +2,7 @@
 """Run the hourly scorer and automatically bootstrap only verified Tier evidence."""
 import argparse
 import os
+import sys
 from pathlib import Path
 import tempfile
 import time
@@ -9,8 +10,8 @@ import time
 import racewar_score_job as job
 from racewar_assistance import SUSTAINED_HOURS, initial
 from racewar_phase3_history import attach_history, bootstrap_history
-from racewar_phase3_publish import (evaluate_hour, guarded_insert, load_controller,
-                                    publish_with_fallback)
+from racewar_phase3_publish import (PHASE3_FAILED, evaluate_hour, guarded_insert,
+                                    load_controller, publish, publish_with_fallback)
 from racewar_scoring import State
 
 
@@ -131,7 +132,16 @@ def run(now, activation_env, *, readiness_only=False):
     if not readiness_only and os.environ.get("RACEWAR_SCORE_PHASE3") == "1":
         publish_with_fallback(now)
         return
-    candidate = prepare(now, historical=os.environ.get("RACEWAR_SCORE_PHASE3_HISTORICAL_TIER3") == "1")
+    try:
+        candidate = prepare(now, historical=os.environ.get("RACEWAR_SCORE_PHASE3_HISTORICAL_TIER3") == "1")
+    except (Exception, SystemExit) as error:
+        if readiness_only:
+            raise
+        # The failed preparation snapshot has closed. Preserve the observation
+        # journal using the guarded publisher; never create an activation switch.
+        print(f"Phase 3 readiness unavailable: {error}", file=sys.stderr)
+        publish(now, observation_only=True, reason=type(error).__name__)
+        raise SystemExit(PHASE3_FAILED) from error
     if readiness_only:
         print("Phase 3 readiness check made no database or environment changes")
         return

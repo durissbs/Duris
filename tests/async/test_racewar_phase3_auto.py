@@ -41,6 +41,33 @@ class AutomaticPhase3(unittest.TestCase):
             calls["guarded_insert"].assert_not_called()
             calls["write_switch"].assert_not_called()
 
+    @patch.dict(auto.os.environ, {"RACEWAR_SCORE_PHASE3": "0",
+                                 "RACEWAR_SCORE_PHASE3_HISTORICAL_TIER3": "1"})
+    def test_prepare_failure_preserves_observation_without_activation(self):
+        with patch.multiple(auto, prepare=DEFAULT, publish=DEFAULT,
+                            guarded_insert=DEFAULT, write_switch=DEFAULT) as calls:
+            calls["prepare"].side_effect = ValueError("historical evidence query failed")
+            with patch.object(auto.job, "run") as observation:
+                with self.assertRaises(SystemExit) as failed:
+                    auto.run(3600, Path("/unused"))
+                self.assertEqual(failed.exception.code, auto.PHASE3_FAILED)
+                calls["prepare"].assert_called_once_with(3600, historical=True)
+                calls["publish"].assert_called_once_with(3600, observation_only=True, reason="ValueError")
+                observation.assert_not_called()
+                calls["guarded_insert"].assert_not_called()
+                calls["write_switch"].assert_not_called()
+
+                calls["publish"].reset_mock()
+                with self.assertRaisesRegex(ValueError, "historical evidence"):
+                    auto.run(3600, Path("/unused"), readiness_only=True)
+                calls["publish"].assert_not_called()
+                calls["publish"].side_effect = RuntimeError("observation failed")
+                with self.assertRaisesRegex(RuntimeError, "observation failed"):
+                    auto.run(3600, Path("/unused"))
+                calls["guarded_insert"].assert_not_called()
+                calls["write_switch"].assert_not_called()
+                observation.assert_not_called()
+
     def test_prepare_only_builds_authority_from_the_exact_ready_hour(self):
         latest = 100 * auto.job.HOUR
         now = latest + auto.job.HOUR + auto.job.LAG
