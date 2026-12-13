@@ -493,7 +493,8 @@ def phase3_publication_journey(now):
             state = evaluate(controller, hour=start // H, score=Score(Fraction(20), 100),
                              full_window=True, population_verified=True, good_hours=40,
                              evil_hours=60, bootstrap=bootstrap)
-            return state, {"controller": asdict(state), "economic_eligible": False}
+            return state, {"controller": asdict(state), "economic_eligible": False,
+                           "progression_evidence": {"policy": phase3.PROGRESSION_POLICY}}
 
         with patch.object(phase3, "evaluate_hour", side_effect=evaluated):
             self_now = (previous.hour + 2)*H + job.LAG

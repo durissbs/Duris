@@ -11,7 +11,7 @@ import sys
 import racewar_score_job as job
 from racewar_assistance import REVISION, Controller, evaluate, initial
 from racewar_phase3_history import attach_history, load_history, revalidate_history
-from racewar_progression import score_window
+from racewar_progression import POLICY as PROGRESSION_POLICY, score_window
 from racewar_scoring import State, target
 
 PHASE3_BATCH_HOURS = 6
@@ -24,13 +24,14 @@ COLUMNS = ("season_epoch,hour_start,policy_revision,coverage,good_score,target_t
 
 def load_controller(epoch):
     rows = job.run_sql(
-        "SELECT JSON_EXTRACT(domains,'$.phase3.controller'),UNIX_TIMESTAMP(hour_start) "
+        "SELECT JSON_EXTRACT(domains,'$.phase3.controller'),UNIX_TIMESTAMP(hour_start),"
+        "JSON_UNQUOTE(JSON_EXTRACT(domains,'$.phase3.progression_evidence.policy')) "
         f"FROM racewar_score WHERE season_epoch={epoch} AND "
         "JSON_VALID(domains) AND JSON_EXTRACT(domains,'$.phase3.controller') IS NOT NULL "
         "ORDER BY hour_start DESC LIMIT 1")
     if not rows:
         return initial(epoch), False
-    payload, timestamp = rows[0]
+    payload, timestamp, progression_policy = rows[0]
     data = json.loads(payload)
     state = State(**data.pop("state"))
     if state.season != epoch + 1 or state.revision != REVISION:
@@ -39,6 +40,12 @@ def load_controller(epoch):
     controller = Controller(state, **data)
     if state.hour != int(timestamp) // job.HOUR or not -4 <= state.tier <= 4:
         raise ValueError("invalid persisted Phase 3 controller")
+    if progression_policy != PROGRESSION_POLICY:
+        # Keep already granted authority and its cooldown. Older evidence
+        # cannot contribute observations to the new policy's next transition.
+        controller = replace(controller, state=replace(state, candidate=0, streak=0),
+                             severe=0, stable_target=0, stable_hours=0,
+                             recovery_target=0, recovery_hours=0)
     return controller, True
 
 

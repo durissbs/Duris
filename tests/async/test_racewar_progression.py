@@ -1,6 +1,8 @@
 """Permanent progression scoring, receipt integrity and startup boundaries."""
 
+from dataclasses import asdict, replace
 from fractions import Fraction
+import json
 from pathlib import Path
 import struct
 import sys
@@ -88,6 +90,20 @@ class ProgressionTest(unittest.TestCase):
             recovering, _ = publication.evaluate_hour(seeded, 73*H, 0, bootstrap=True)
         self.assertEqual(recovering.state.tier, 4)
         self.assertEqual(recovering.state.streak, 1)
+
+    def test_policy_change_preserves_tier_but_restarts_transition_evidence(self):
+        prior = initial(2)
+        prior = replace(prior, state=replace(prior.state, hour=72, tier=3, available=True,
+                                             candidate=4, streak=23, last_transition=40),
+                        stable_target=4, stable_hours=47, bootstrap_used=True)
+        record = [json.dumps(asdict(prior)), str(72*H)]
+        with patch.object(progression.job, "run_sql", return_value=[record+["NULL"]]):
+            updated, exists = publication.load_controller(2)
+        self.assertTrue(exists and updated.bootstrap_used)
+        self.assertEqual((updated.state.tier, updated.state.last_transition), (3, 40))
+        self.assertEqual((updated.state.candidate, updated.state.streak, updated.stable_hours), (0, 0, 0))
+        with patch.object(progression.job, "run_sql", return_value=[record+[progression.POLICY]]):
+            self.assertEqual(publication.load_controller(2), (prior, True))
 
 
 if __name__ == "__main__":

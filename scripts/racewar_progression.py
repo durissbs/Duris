@@ -93,15 +93,17 @@ def stone_totals(rows, hours):
         competitive = [0, 0]
         participants = 0
         indexes = set()
+        identities = set()
         for entry in entries:
             if entry[:9] != entries[0][:9]:
                 raise ValueError("inconsistent stone receipt")
             index, pid, side, level, bonus, receipt_pid, amount, receipt_bonus, *ledger = map(
                 number, entry[9:])
-            if (index is None or not 0 <= index < size or index in indexes or pid is None
-                    or level is None or level <= 0):
+            if (index is None or not 0 <= index < size or index in indexes or not pid
+                    or pid != receipt_pid or pid in identities or level is None or level <= 0):
                 raise ValueError("invalid stone participant attribution")
             indexes.add(index)
+            identities.add(pid)
             if level >= job.STAFF_LEVEL:
                 continue
             if side not in (1, 2, 3, 4):
@@ -110,8 +112,7 @@ def stone_totals(rows, hours):
             if side not in SIDES:
                 continue
             competitive[side - 1] += 1
-            if (pid != receipt_pid or amount is None or bonus is None
-                    or bonus != receipt_bonus or not 0 <= bonus <= amount):
+            if amount is None or bonus is None or bonus != receipt_bonus or not 0 <= bonus <= amount:
                 raise ValueError("stone receipt awarded amount or bonus did not reconcile")
             expected = [pid, side, level, 23 if flags is not None and flags & 1 else 1, zone, amount]
             if ledger != expected and not (amount == 0 and all(v is None for v in ledger)):
@@ -138,8 +139,10 @@ def stone_totals(rows, hours):
             continue
         touches += 1
         values = configured_values(size, receipt_size, header, metadata) if version >= 5 else None
-        if version == 5 and values is None:
-            raise ValueError("invalid configured value on a version 5 stone")
+        if version >= 5 and values is None:
+            base, intended = struct.unpack("<ii", bytes.fromhex(metadata)[1:])
+            if version != 6 or (base, intended) != (0, 0):
+                raise ValueError("invalid stone configuration metadata")
         if values:
             normalized += 1
         for i in range(2):
