@@ -2176,6 +2176,7 @@ struct hunt_data
 	int target_room; /* real room number for a room target */
 	vector<int> path; /* path returned by dijkstra */
 	int path_step;
+	bool returning_home; /* a home hunt must stop when the mob gains a master */
 };
 
 struct nevent_data

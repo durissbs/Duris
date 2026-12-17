@@ -1619,7 +1619,7 @@ void do_throw(P_char ch, char *argument, int /*cmd*/)
 		for (vict = world[victroom].people; vict; vict = tch)
 		{
 			tch = vict->next_in_room;
-			if (IS_NPC(vict))
+			if (IS_NPC(vict) && !(GET_MASTER(vict) && IS_AFFECTED(vict, AFF_CHARM)))
 			{
 				remember(vict, ch);
 				MobRetaliateRange(vict, ch);
@@ -2390,6 +2390,7 @@ void return_home(P_char ch, P_char /*victim*/, P_obj /*obj*/, void * /*data*/)
 	}
 
 	h_data.hunt_type = HUNT_JUSTICE_SPECROOM;
+	h_data.returning_home = true;
 	h_data.target_room = real_room(GET_BIRTHPLACE(ch));
 	h_data.huntFlags = 0;
 	h_data.retry = 0;
