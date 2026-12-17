@@ -143,6 +143,12 @@ bool summoned_pet_apply(P_char pet, const pet_restore_state &s)
 	pet->specials.act = s.act;
 	pet->player.m_class = s.primary_class;
 	pet->player.secondary_class = s.secondary_class;
+	if (s.kind == summoned_pet_kind::greater_ethereal_air)
+		pet->player.spec = SPEC_SWASHBUCKLER;
+	else if (s.kind == summoned_pet_kind::greater_ethereal_ice)
+		pet->player.spec = SPEC_GUARDIAN;
+	else if (s.kind == summoned_pet_kind::greater_ethereal_void)
+		pet->player.spec = SPEC_SWORDSMAN;
 	pet->player.level = s.level;
 	GET_RACE(pet) = s.race;
 	GET_SEX(pet) = s.sex;

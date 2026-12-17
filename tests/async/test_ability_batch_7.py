@@ -27,6 +27,9 @@ SPELL_ARCTIC_BLAST arctic_blast ethermancer.c
 SPELL_COLD_SNAP cold_snap ethermancer.c
 SPELL_COMET comet ethermancer.c
 SPELL_CONJURE_AIR conjure_air ethermancer.c
+SPELL_CONJURE_GREATER_AIR conjure_greater_air ethermancer.c
+SPELL_CONJURE_GREATER_ICE conjure_greater_ice ethermancer.c
+SPELL_CONJURE_GREATER_VOID conjure_greater_void ethermancer.c
 SPELL_CONJURE_ICE conjure_ice_elemental ethermancer.c
 SPELL_CONJURE_VOID conjure_void_elemental ethermancer.c
 SPELL_COSMIC_RIFT cosmic_rift ethermancer.c
@@ -89,7 +92,8 @@ PREFIXES = {
     ALCHEMIST: ("napalm_", "strong_acid_", "glass_bomb_", "nitrogen_", "grease_"),
 }
 # Older statics with the same prefixes.
-OLDER = {"wind_blade_grant_completed", "blood_tithe_body"}
+OLDER = {"wind_blade_grant_completed", "blood_tithe_body", "conjure_air_impl",
+         "conjure_ice_elemental_impl", "conjure_void_elemental_impl"}
 
 # What each handler (or the event or per-target callback doing its work) must call, per file.
 HANDLER_CALLS = {
@@ -130,10 +134,10 @@ HANDLER_CALLS = {
                              "af.modifier = frost_bolt_chill_strength()",
                              "add_event(event_frost_bolt, frost_bolt_first_delay()"],
         "spell_ethereal_form": ["int duration = ethereal_form_duration(ch)"],
-        "spell_conjure_air": ["conjure_air_huge_roll(live_rolls) < conjure_air_huge_chance()",
+        "conjure_air_impl": ["conjure_air_huge_roll(live_rolls) < conjure_air_huge_chance()",
                               "conjure_air_tempest_hit_points(ch, charisma)"],
-        "spell_conjure_void_elemental": ["conjure_void_star_hit_points(live_rolls, GET_LEVEL(mob), charisma)"],
-        "spell_conjure_ice_elemental": ["conjure_ice_frost_hit_points(live_rolls, GET_LEVEL(mob), charisma)"],
+        "conjure_void_elemental_impl": ["conjure_void_star_hit_points(live_rolls, GET_LEVEL(mob), charisma)"],
+        "conjure_ice_elemental_impl": ["conjure_ice_frost_hit_points(live_rolls, GET_LEVEL(mob), charisma)"],
         "spell_storm_empathy": ["af.duration = storm_empathy_duration(level)"],
         "spell_greater_ethereal_recharge": ["healpoints = greater_ethereal_recharge_healing(live_rolls, ch)"],
         "spell_ethereal_recharge": ["healpoints = ethereal_recharge_healing(live_rolls, level)",
@@ -560,6 +564,9 @@ int main() {
                                            "  Stopped by: any globe of invulnerability or spirit ward\n"
                                            "  If its first hit lands and a second save fails: strength -1\n"
                                            "  That strength loss lasts: 2-3 game hours (2.5-3.75 minutes)\n"));
+    assert(greater_ethereal_elemental_level(51) == 51);
+    assert(greater_ethereal_elemental_level(55) == 55);
+    assert(greater_ethereal_elemental_level(56) == 55);
     assert(conjure_air_facts(&ch) == "  Huge elemental: 15 in 101\n"
                                      "  Elemental's level: 22-45 at your level, 56\n"
                                      "  Its hit points: 144-376 with your charisma\n"
@@ -822,9 +829,9 @@ def check_sources():
     assert "is_linked_to(caster, passenger, LNK_CONSENT)" in allied
     assert "can_enter_room(member, location, FALSE)" in travel
     assert travel.index("if (IS_FIGHTING(member))") < travel.index("CharWait(member, lag)")
-    for handler, level_call in (("spell_conjure_air", "conjured_elemental_spec_level(level)"),
-                                ("spell_conjure_void_elemental", "conjured_elemental_spec_level(level)"),
-                                ("spell_conjure_ice_elemental", "conjured_elemental_spec_level(level)")):
+    for handler, level_call in (("conjure_air_impl", "conjured_elemental_spec_level(level)"),
+                                ("conjure_void_elemental_impl", "conjured_elemental_spec_level(level)"),
+                                ("conjure_ice_elemental_impl", "conjured_elemental_spec_level(level)")):
         body = function_bodies(code, rf"\bvoid\s+{handler}\s*\(")[0]
         for call in (level_call, "conjured_elemental_level(lvl)", "conjured_elemental_base(level)",
                      "conjured_elemental_roll(live_rolls, mlvl)", "conjured_elemental_roll_bonus(GET_LEVEL(mob))",

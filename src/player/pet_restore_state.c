@@ -154,7 +154,7 @@ bool valid(const pet_restore_state &s)
 		return !v.empty() && v.size() <= PET_RESTORE_STATE_MAX_TEXT &&
 		       v.find('\0') == std::string::npos;
 	};
-	return static_cast<uint32_t>(s.kind) <= 24 && s.charm_expires_at >= 0 &&
+	return static_cast<uint32_t>(s.kind) <= 27 && s.charm_expires_at >= 0 &&
 	       s.death_expires_at >= 0 && s.charm_expires_at <= INT64_MAX / 16 &&
 	       s.death_expires_at <= INT64_MAX / 16 && text_ok(s.name) &&
 	       text_ok(s.short_description) && text_ok(s.long_description) && s.level > 0 &&
@@ -254,5 +254,11 @@ bool summoned_pet_matches_prototype(summoned_pet_kind kind, int vnum)
 	if (kind == summoned_pet_kind::conjured_fire_elemental ||
 	    kind == summoned_pet_kind::conjured_fire_mephit)
 		return vnum == 1100 || (vnum >= 1110 && vnum <= 1112);
+	if (kind == summoned_pet_kind::greater_ethereal_air)
+		return vnum == 43;
+	if (kind == summoned_pet_kind::greater_ethereal_ice)
+		return vnum == 1157;
+	if (kind == summoned_pet_kind::greater_ethereal_void)
+		return vnum == 76;
 	return false;
 }

@@ -2941,6 +2941,9 @@ void spell_frost_bolt(int, P_char, char *, int, P_char, P_obj);
 void spell_arctic_blast(int, P_char, char *, int, P_char, P_obj);
 void spell_antimatter_collision(int, P_char, char *, int, P_char, P_obj);
 void spell_ethereal_form(int, P_char, char *, int, P_char, P_obj);
+void spell_conjure_greater_air(int, P_char, char *, int, P_char, P_obj);
+void spell_conjure_greater_ice(int, P_char, char *, int, P_char, P_obj);
+void spell_conjure_greater_void(int, P_char, char *, int, P_char, P_obj);
 void spell_conjure_air(int, P_char, char *, int, P_char, P_obj);
 void spell_storm_empathy(int, P_char, char *, int, P_char, P_obj);
 void spell_greater_ethereal_recharge(int level, P_char ch, char *arg, int type, P_char victim,

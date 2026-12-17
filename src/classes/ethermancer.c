@@ -23,6 +23,9 @@
 #include "cmd/interp.h"
 #include "core/utils.h"
 #include "item/wind_blade_owner.h"
+#include "item/objmisc.h"
+#include "player/pet_restore_runtime.h"
+#include "classes/necromancy.h"
 #include <stdio.h>
 #include <string.h>
 #include <vector>
@@ -614,6 +617,10 @@ std::string wind_blade_facts(P_char ch)
 			   fact("Hitroll during those attacks",
 				"+" + std::to_string(wind_blade_hitroll(lowest_rolls)) + " to +" +
 					std::to_string(wind_blade_hitroll(highest_rolls)));
+	if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_STARMAGUS))
+		return text + fact("Flail of Stars spell",
+				   GET_LEVEL(ch) >= 56 ? "Comet or Solar Flare, 1 in 60 hits" :
+							 "Comet, 1 in 60 hits");
 	const char *proc = wind_blade_procs_iceball(ch)	     ? "shattering iceball" :
 			   wind_blade_procs_frostbite(ch)    ? "frostbite" :
 			   wind_blade_procs_cone_of_cold(ch) ? "cone of cold" :
@@ -769,8 +776,8 @@ static void wind_blade_grant_completed(P_char actor, bool committed,
 		return;
 	}
 
-	act("&+cSwirling air solidifies into a slender sword.&n.", TRUE, actor, blade, 0, TO_ROOM);
-	act("&+cSwirling air solidifies into a slender sword.&n", TRUE, actor, blade, 0, TO_CHAR);
+	act("&+cSwirling ether solidifies into $p.&n", TRUE, actor, blade, 0, TO_ROOM);
+	act("&+cSwirling ether solidifies into $p.&n", TRUE, actor, blade, 0, TO_CHAR);
 	if (actor->equipment[PRIMARY_WEAPON])
 	{
 		send_to_char("You are now wielding another weapon, so the wind blade remains "
@@ -844,6 +851,22 @@ void grant_wind_blade(P_char ch)
 	if (wind_blade_gives_air_aura(ch))
 	{
 		SET_BIT(blade->bitvector2, AFF2_AIR_AURA);
+	}
+	// Retain the same owner-bound durable prototype and grant lifecycle.
+	if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_STARMAGUS))
+	{
+		blade->name = str_dup("flail stars star vapor");
+		blade->short_description = str_dup("&+Wa flail of &+Ystars&n");
+		blade->description = str_dup("&+WA flail of shimmering stars lies here.&n");
+		SET_BIT(blade->str_mask, STRUNG_KEYS | STRUNG_DESC1 | STRUNG_DESC2);
+		blade->value[0] = WEAPON_FLAIL;
+		blade->value[5] = SPELL_COMET;
+		if (GET_LEVEL(ch) >= 56)
+			blade->value[5] += 1000000000 + SPELL_SOLAR_FLARE * 1000;
+		blade->value[6] = GET_LEVEL(ch);
+		blade->value[7] = 60;
+		REMOVE_BIT(blade->bitvector2, AFF2_PROT_COLD | AFF2_AIR_AURA);
+		REMOVE_BIT(blade->bitvector3, AFF3_COLDSHIELD);
 	}
 	blade->timer[0] = 180;
 
@@ -1567,6 +1590,11 @@ static int conjured_elemental_level(int lvl)
 	return BOUNDED(10, lvl, 45);
 }
 
+static int greater_ethereal_elemental_level(int level)
+{
+	return MIN(level, 55);
+}
+
 static int conjured_elemental_spec_level(int level)
 {
 	return BOUNDED(10, level, 51);
@@ -1688,8 +1716,7 @@ std::string conjure_air_facts(P_char ch)
 				       "charisma");
 }
 
-void spell_conjure_air(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
-		       P_obj /*tar_obj*/)
+static void conjure_air_impl(int level, P_char ch, P_char victim, bool greater)
 {
 	P_char mob;
 	int sum, mlvl, lvl;
@@ -1703,6 +1730,10 @@ void spell_conjure_air(int level, P_char ch, char * /*arg*/, int /*type*/, P_cha
 		const char *message;
 	} summons[] = { { 1102, "&+CA gust of wind solidifies into&n $n." },
 			{ 43, "&+CA HUGE gust of wind solidifies into&n $n." } };
+
+	if (greater && (!IS_PC(ch) || GET_LEVEL(ch) < 51 ||
+			!GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS)))
+		return;
 
 	if (CHAR_IN_SAFE_ROOM(ch))
 	{
@@ -1744,7 +1775,9 @@ void spell_conjure_air(int level, P_char ch, char * /*arg*/, int /*type*/, P_cha
 		return;
 	}
 
-	GET_SIZE(mob) = SIZE_MEDIUM;
+	GET_SIZE(mob) = greater ? SIZE_LARGE : SIZE_MEDIUM;
+	if (greater)
+		mob->player.spec = SPEC_SWASHBUCKLER;
 	mob->player.m_class = CLASS_WARRIOR;
 	char_to_room(mob, ch->in_room, 0);
 
@@ -1753,7 +1786,9 @@ void spell_conjure_air(int level, P_char ch, char * /*arg*/, int /*type*/, P_cha
 	mlvl = conjured_elemental_base(level);
 	lvl = conjured_elemental_roll(live_rolls, mlvl);
 
-	if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS))
+	if (greater)
+		mob->player.level = greater_ethereal_elemental_level(GET_LEVEL(ch));
+	else if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS))
 		mob->player.level = conjured_elemental_spec_level(level);
 	else
 		mob->player.level = conjured_elemental_level(lvl);
@@ -1780,6 +1815,8 @@ void spell_conjure_air(int level, P_char ch, char * /*arg*/, int /*type*/, P_cha
 	mob->points.base_damroll = mob->points.damroll =
 		conjured_elemental_roll_bonus(GET_LEVEL(mob));
 	MonkSetSpecialDie(mob); /* 2d6 to 4d5 */
+	if (greater)
+		summoned_pet_mark(mob, summoned_pet_kind::greater_ethereal_air);
 
 	if (IS_PC(ch) && /*(GET_LEVEL(mob) > number((level - i * 4), level * 3 / 2)) */
 	    (GET_LEVEL(mob) > GET_LEVEL(ch)) &&
@@ -1805,12 +1842,33 @@ void spell_conjure_air(int level, P_char ch, char * /*arg*/, int /*type*/, P_cha
 		/* if the pet will stop being charmed after a bit, also make it suicide 2-11 real minutes later */
 		if (duration >= 0)
 		{
-			add_event(event_pet_death,
-				  conjured_elemental_death_delay(
-					  duration, conjured_elemental_late_death_roll(live_rolls)),
-				  mob, NULL, NULL, 0, NULL, 0);
+			const int delay = conjured_elemental_death_delay(
+				duration, conjured_elemental_late_death_roll(live_rolls));
+			if (greater)
+				schedule_pet_death(mob, delay);
+			else
+				add_event(event_pet_death, delay, mob, NULL, NULL, 0, NULL, 0);
 		}
 	}
+}
+
+
+void spell_conjure_air(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
+                         P_obj /*tar_obj*/)
+{
+	conjure_air_impl(level, ch, victim, false);
+}
+
+void spell_conjure_greater_air(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
+                               P_obj /*tar_obj*/)
+{
+	conjure_air_impl(level, ch, victim, true);
+}
+
+std::string conjure_greater_air_facts(P_char ch)
+{
+	return fact("Elemental's level", std::to_string(greater_ethereal_elemental_level(GET_LEVEL(ch)))) +
+	       "  Large Warrior / Swashbuckler; one elemental at a time.\n";
 }
 
 static int storm_empathy_duration(int level)
@@ -2971,7 +3029,7 @@ std::string supernova_facts(P_char ch)
 	       fact("Lasts if it fails", game_hours(cosmic_failed_duration(level))) +
 	       fact("You are then knocked out", seconds(supernova_knockout()) + ", left prone") +
 	       "  Safe rooms block it, and a crowd of players may not all be hit.\n"
-	       "  You must be outside to cast it, not indoors or underground.\n"
+	       "  Star Magi can cast it indoors or underground; others must be outside.\n"
 	       "  Globes and spirit wards do not stop it.\n"
 	       "  Spell damage modifiers and the target's defenses apply after.\n";
 }
@@ -3038,7 +3096,7 @@ void spell_supernova(int level, P_char ch, char * /*arg*/, int /*type*/, P_char 
 
 	room = ch->in_room;
 
-	if (!OUTSIDE(ch))
+	if (!GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_STARMAGUS) && !OUTSIDE(ch))
 	{
 		send_to_char("You must be outside to cast this spell!\n", ch);
 		return;
@@ -4153,14 +4211,17 @@ std::string conjure_void_elemental_facts(P_char ch)
 				       "charisma");
 }
 
-void spell_conjure_void_elemental(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
-				  P_obj /*tar_obj*/)
+static void conjure_void_elemental_impl(int level, P_char ch, P_char victim, bool greater)
 {
 	P_char mob;
 	int mlvl, lvl;
 	int i, j;
 	int charisma = conjured_elemental_charisma(ch);
 	struct follow_type *k;
+
+	if (greater && (!IS_PC(ch) || GET_LEVEL(ch) < 51 ||
+			!GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_STARMAGUS)))
+		return;
 
 	if (CHAR_IN_SAFE_ROOM(ch))
 	{
@@ -4194,7 +4255,9 @@ void spell_conjure_void_elemental(int level, P_char ch, char * /*arg*/, int /*ty
 		return;
 	}
 
-	GET_SIZE(mob) = SIZE_MEDIUM;
+	GET_SIZE(mob) = greater ? SIZE_LARGE : SIZE_MEDIUM;
+	if (greater)
+		mob->player.spec = SPEC_SWORDSMAN;
 	mob->player.m_class = CLASS_WARRIOR;
 	char_to_room(mob, ch->in_room, 0);
 
@@ -4204,7 +4267,9 @@ void spell_conjure_void_elemental(int level, P_char ch, char * /*arg*/, int /*ty
 	mlvl = conjured_elemental_base(level);
 	lvl = conjured_elemental_roll(live_rolls, mlvl);
 
-	if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_STARMAGUS))
+	if (greater)
+		mob->player.level = greater_ethereal_elemental_level(GET_LEVEL(ch));
+	else if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_STARMAGUS))
 		mob->player.level = conjured_elemental_spec_level(level);
 	else
 		mob->player.level = conjured_elemental_level(lvl);
@@ -4227,6 +4292,8 @@ void spell_conjure_void_elemental(int level, P_char ch, char * /*arg*/, int /*ty
 	mob->points.base_damroll = mob->points.damroll =
 		conjured_elemental_roll_bonus(GET_LEVEL(mob));
 	MonkSetSpecialDie(mob); /* 2d6 to 4d5 */
+	if (greater)
+		summoned_pet_mark(mob, summoned_pet_kind::greater_ethereal_void);
 
 	if (IS_PC(ch) && /*(GET_LEVEL(mob) > number((level - i * 4), level * 3 / 2)) */
 	    (GET_LEVEL(mob) > GET_LEVEL(ch)) &&
@@ -4252,12 +4319,33 @@ void spell_conjure_void_elemental(int level, P_char ch, char * /*arg*/, int /*ty
 		/* if the pet will stop being charmed after a bit, also make it suicide 2-11 real minutes later */
 		if (duration >= 0)
 		{
-			add_event(event_pet_death,
-				  conjured_elemental_death_delay(
-					  duration, conjured_elemental_late_death_roll(live_rolls)),
-				  mob, NULL, NULL, 0, NULL, 0);
+			const int delay = conjured_elemental_death_delay(
+				duration, conjured_elemental_late_death_roll(live_rolls));
+			if (greater)
+				schedule_pet_death(mob, delay);
+			else
+				add_event(event_pet_death, delay, mob, NULL, NULL, 0, NULL, 0);
 		}
 	}
+}
+
+
+void spell_conjure_void_elemental(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
+                         P_obj /*tar_obj*/)
+{
+	conjure_void_elemental_impl(level, ch, victim, false);
+}
+
+void spell_conjure_greater_void(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
+                               P_obj /*tar_obj*/)
+{
+	conjure_void_elemental_impl(level, ch, victim, true);
+}
+
+std::string conjure_greater_void_facts(P_char ch)
+{
+	return fact("Elemental's level", std::to_string(greater_ethereal_elemental_level(GET_LEVEL(ch)))) +
+	       "  Large Warrior / Swordsman; one elemental at a time.\n";
 }
 
 // A frost magus's ice elemental.
@@ -4283,14 +4371,17 @@ std::string conjure_ice_elemental_facts(P_char ch)
 				       "charisma");
 }
 
-void spell_conjure_ice_elemental(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
-				 P_obj /*tar_obj*/)
+static void conjure_ice_elemental_impl(int level, P_char ch, P_char victim, bool greater)
 {
 	P_char mob;
 	int mlvl, lvl;
 	int i, j;
 	int charisma = conjured_elemental_charisma(ch);
 	struct follow_type *k;
+
+	if (greater && (!IS_PC(ch) || GET_LEVEL(ch) < 51 ||
+			!GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS)))
+		return;
 
 	if (CHAR_IN_SAFE_ROOM(ch))
 	{
@@ -4324,7 +4415,9 @@ void spell_conjure_ice_elemental(int level, P_char ch, char * /*arg*/, int /*typ
 		return;
 	}
 
-	GET_SIZE(mob) = SIZE_MEDIUM;
+	GET_SIZE(mob) = greater ? SIZE_LARGE : SIZE_MEDIUM;
+	if (greater)
+		mob->player.spec = SPEC_GUARDIAN;
 	mob->player.m_class = CLASS_WARRIOR;
 	char_to_room(mob, ch->in_room, 0);
 
@@ -4333,7 +4426,9 @@ void spell_conjure_ice_elemental(int level, P_char ch, char * /*arg*/, int /*typ
 	mlvl = conjured_elemental_base(level);
 	lvl = conjured_elemental_roll(live_rolls, mlvl);
 
-	if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS))
+	if (greater)
+		mob->player.level = greater_ethereal_elemental_level(GET_LEVEL(ch));
+	else if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS))
 		mob->player.level = conjured_elemental_spec_level(level);
 	else
 		mob->player.level = conjured_elemental_level(lvl);
@@ -4356,6 +4451,8 @@ void spell_conjure_ice_elemental(int level, P_char ch, char * /*arg*/, int /*typ
 	mob->points.base_damroll = mob->points.damroll =
 		conjured_elemental_roll_bonus(GET_LEVEL(mob));
 	MonkSetSpecialDie(mob); /* 2d6 to 4d5 */
+	if (greater)
+		summoned_pet_mark(mob, summoned_pet_kind::greater_ethereal_ice);
 
 	if (IS_PC(ch) && /*(GET_LEVEL(mob) > number((level - i * 4), level * 3 / 2)) */
 	    (GET_LEVEL(mob) > GET_LEVEL(ch)) &&
@@ -4381,12 +4478,33 @@ void spell_conjure_ice_elemental(int level, P_char ch, char * /*arg*/, int /*typ
 		/* if the pet will stop being charmed after a bit, also make it suicide 2-11 real minutes later */
 		if (duration >= 0)
 		{
-			add_event(event_pet_death,
-				  conjured_elemental_death_delay(
-					  duration, conjured_elemental_late_death_roll(live_rolls)),
-				  mob, NULL, NULL, 0, NULL, 0);
+			const int delay = conjured_elemental_death_delay(
+				duration, conjured_elemental_late_death_roll(live_rolls));
+			if (greater)
+				schedule_pet_death(mob, delay);
+			else
+				add_event(event_pet_death, delay, mob, NULL, NULL, 0, NULL, 0);
 		}
 	}
+}
+
+
+void spell_conjure_ice_elemental(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
+                         P_obj /*tar_obj*/)
+{
+	conjure_ice_elemental_impl(level, ch, victim, false);
+}
+
+void spell_conjure_greater_ice(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
+                               P_obj /*tar_obj*/)
+{
+	conjure_ice_elemental_impl(level, ch, victim, true);
+}
+
+std::string conjure_greater_ice_facts(P_char ch)
+{
+	return fact("Elemental's level", std::to_string(greater_ethereal_elemental_level(GET_LEVEL(ch)))) +
+	       "  Large Warrior / Guardian; one elemental at a time.\n";
 }
 
 // Hits the armor absorbs before it breaks; casting it always doubles the roll.
