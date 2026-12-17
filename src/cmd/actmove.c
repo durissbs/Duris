@@ -123,7 +123,7 @@ int is_ice(P_char ch, int room)
 				return TRUE;
 		}
 
-	if (affected_by_spell(ch, SPELL_PATH_OF_FROST))
+	if (frost_path_allows(ch, room))
 		return TRUE;
 
 	return FALSE;
@@ -2540,14 +2540,7 @@ void do_move(P_char ch, char *argument, int cmd)
 	if ((removal_before != character_removal_generation && !char_in_list(ch)) || !IS_ALIVE(ch))
 		return;
 
-	if (moved)
-	{
-		if (affected_by_spell(ch, SPELL_PATH_OF_FROST))
-		{
-			make_ice(ch);
-		}
-	}
-	else
+	if (!moved)
 	{
 		REMOVE_BIT(ch->specials.affected_by3, AFF3_TRACKING);
 	}

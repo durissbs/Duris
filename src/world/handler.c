@@ -1692,7 +1692,8 @@ bool char_to_room(P_char ch, int room, int dir, bool ordinary_movement)
 			return FALSE;
 		}
 	}
-	if (world[room].sector_type == SECT_NEG_PLANE)
+	if (world[room].sector_type == SECT_NEG_PLANE ||
+	    ether_terrain_active(world[room], SPELL_VOID_TERRAIN))
 	{
 		negsector(ch);
 		if (!IS_ALIVE(ch))

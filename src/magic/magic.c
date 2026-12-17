@@ -4959,7 +4959,9 @@ std::string cyclone_facts(P_char ch)
 		    show({ cyclone_halved(hit.low), cyclone_halved(hit.high) })) +
 	       "  Elites always take half unless you are a tempest magus.\n" +
 	       fact("A flying target that fails a save",
-		    chance_under(cyclone_stun_chance() - 5 + 1, cyclone_stun_roll(lowest_rolls),
+		    chance_under(cyclone_stun_chance() +
+				 (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS) ? 10 : 0) - 5 + 1,
+				 cyclone_stun_roll(lowest_rolls),
 				 cyclone_stun_roll(highest_rolls)) +
 			    " to be stunned up to " + seconds(cyclone_stun())) +
 	       "  On the lowest five rolls, a further 1-in-3 roll stuns for one round.\n"
@@ -4998,7 +5000,7 @@ void spell_cyclone(int level, P_char ch, char * /*arg*/, int /*type*/, P_char vi
 		affchance = cyclone_stun_roll(live_rolls);
 
 		if (affchance > 5 &&
-		    affchance <= cyclone_stun_chance()) /* && (!check_wall(tch->in_room, door)) */
+		    affchance <= cyclone_stun_chance() + (casterIsTempestMagus ? 10 : 0)) /* && (!check_wall(tch->in_room, door)) */
 		{
 			act("The gail force of your spell sends $N flying through the room!", FALSE,
 			    ch, 0, victim, TO_CHAR);

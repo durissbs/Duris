@@ -327,12 +327,21 @@ void event_negsector(P_char ch, P_char /*victim*/, P_obj /*obj*/, void * /*data*
 {
 	struct affected_type *af, *next;
 
-	if (IS_TRUSTED(ch) || GET_RACE(ch) == RACE_UNDEAD || ch->in_room == NOWHERE ||
-	    ((world[ch->in_room].sector_type != SECT_NEG_PLANE)))
+	if (!IS_ALIVE(ch) || IS_TRUSTED(ch) || GET_RACE(ch) == RACE_UNDEAD || ch->in_room == NOWHERE ||
+	    (world[ch->in_room].sector_type != SECT_NEG_PLANE &&
+	     (!ether_terrain_active(world[ch->in_room], SPELL_VOID_TERRAIN) ||
+	      IS_ROOM(ch->in_room, ROOM_SAFE | ROOM_NO_MAGIC) ||
+	      (IS_NPC(ch) && !IS_PC_PET(ch)))))
 		return;
 
 	if (IS_AFFECTED5(ch, AFF5_PROT_UNDEAD))
 	{
+		if (world[ch->in_room].sector_type != SECT_NEG_PLANE)
+		{
+			// A temporary Void Terrain respects protection without consuming it.
+			add_event(event_negsector, 3, ch, 0, 0, 0, 0, 0);
+			return;
+		}
 		for (af = ch->affected; af; af = next)
 		{
 			next = af->next;
@@ -368,8 +377,11 @@ void event_negsector(P_char ch, P_char /*victim*/, P_obj /*obj*/, void * /*data*
 
 void negsector(P_char ch)
 {
-	if (IS_TRUSTED(ch) || GET_RACE(ch) == RACE_UNDEAD || ch->in_room == NOWHERE ||
-	    (IS_NPC(ch) && !IS_PC_PET(ch)) || ((world[ch->in_room].sector_type != SECT_NEG_PLANE)))
+	if (!IS_ALIVE(ch) || IS_TRUSTED(ch) || GET_RACE(ch) == RACE_UNDEAD || ch->in_room == NOWHERE ||
+	    (IS_NPC(ch) && !IS_PC_PET(ch)) ||
+	    (world[ch->in_room].sector_type != SECT_NEG_PLANE &&
+	     (!ether_terrain_active(world[ch->in_room], SPELL_VOID_TERRAIN) ||
+	      IS_ROOM(ch->in_room, ROOM_SAFE | ROOM_NO_MAGIC))))
 		return;
 
 	if (!get_scheduled(ch, event_negsector))

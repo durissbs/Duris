@@ -447,24 +447,44 @@ void spell_cold_snap(int level, P_char ch, char * /*arg*/, [[maybe_unused]] int 
 		spell_slow(level, ch, 0, 0, victim, tar_obj);
 }
 
-void spell_path_of_frost(int /*level*/, P_char ch, char * /*arg*/, [[maybe_unused]] int type,
+static int frost_path_duration()
+{
+	return 30 * WAIT_SEC;
+}
+
+std::string path_of_frost_facts(P_char /*ch*/)
+{
+	return fact("Duration", seconds(frost_path_duration())) +
+	       "  Allows you and nearby active allies to step onto ocean ice.\n"
+	       "  Does not leave public ice trails.\n";
+}
+
+bool frost_path_allows(P_char ch, int destination)
+{
+	if (!IS_ALIVE(ch) || !IS_PC(ch))
+		return false;
+	if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS) &&
+	    affected_by_spell(ch, SPELL_PATH_OF_FROST))
+		return true;
+	P_char caster = get_linking_char(ch, LNK_ETHEREAL);
+	return ethereal_alliance_active(caster, ch) &&
+	       GET_SPEC(caster, CLASS_ETHERMANCER, SPEC_FROSTMAGUS) &&
+	       affected_by_spell(caster, SPELL_PATH_OF_FROST) &&
+	       (caster->in_room == ch->in_room || caster->in_room == destination);
+}
+
+void spell_path_of_frost(int /*level*/, P_char ch, char * /*arg*/, int /*type*/,
 			 P_char /*victim*/, P_obj /*tar_obj*/)
 {
-	struct affected_type af;
-
-	if (affected_by_spell(ch, SPELL_PATH_OF_FROST))
-	{
-		send_to_char("You are frosty enough as it is..\r\n", ch);
+	if (!IS_PC(ch) || !GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS) ||
+	    affected_by_spell(ch, SPELL_PATH_OF_FROST))
 		return;
-	}
-
-	send_to_char("Your body emanates with a &+Cfrosty&n glow.\r\n", ch);
-
-	memset(&af, 0, sizeof(af));
+	struct affected_type af{};
 	af.type = SPELL_PATH_OF_FROST;
-	af.flags = AFFTYPE_SHORT;
-	af.duration = 980;
+	af.flags = AFFTYPE_SHORT | AFFTYPE_NOSAVE;
+	af.duration = frost_path_duration();
 	affect_to_char(ch, &af);
+	send_to_char("Your body emanates with a &+Cfrosty&n glow.\r\n", ch);
 }
 
 std::string mass_fly_facts(P_char ch)
@@ -1738,7 +1758,8 @@ static void conjure_air_impl(int level, P_char ch, P_char victim, bool greater)
 	if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS))
 	{
 		GET_MAX_HIT(mob) = GET_HIT(mob) = mob->points.base_hit =
-			conjure_air_tempest_hit_points(ch, charisma);
+			conjure_air_tempest_hit_points(ch, charisma) -
+			(greater ? 2 * (GET_LEVEL(ch) - GET_LEVEL(mob)) : 0);
 		/*
 		 GET_MAX_HIT(mob) = GET_HIT(mob) = mob->points.base_hit =
 		dice(GET_LEVEL(mob) / 2, 45) + GET_LEVEL(mob) + charisma;
@@ -2260,6 +2281,128 @@ void spell_induce_tupor(int /*level*/, P_char ch, char * /*arg*/, [[maybe_unused
 	StopMercifulAttackers(victim);
 }
 
+static int tailwind_duration()
+{
+	return 8;
+}
+
+static int tailwind_bonus()
+{
+	return 5;
+}
+
+std::string tailwind_facts(P_char /*ch*/)
+{
+	return fact("Duration", game_hours(tailwind_duration())) +
+	       fact("Vitality regeneration rating", "+" + std::to_string(tailwind_bonus())) +
+	       "  Benefits your co-located group; does not stack with Song of Flight.\n";
+}
+
+int ethereal_tailwind_bonus(P_char ch)
+{
+	if (!IS_ALIVE(ch) || ch->in_room == NOWHERE)
+		return 0;
+	for (auto *af = ch->affected; af; af = af->next)
+		if (af->type == SONG_FLIGHT && af->location == APPLY_MOVE_REG)
+			return 0;
+	const auto active = [ch](P_char caster)
+	{
+		return IS_ALIVE(caster) && IS_PC(caster) &&
+		       GET_SPEC(caster, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS) &&
+		       caster->in_room == ch->in_room && affected_by_spell(caster, SPELL_TAILWIND);
+	};
+	if (active(ch))
+		return tailwind_bonus();
+	for (auto *member = ch->group; member; member = member->next)
+		if (active(member->ch))
+			return tailwind_bonus();
+	return 0;
+}
+
+void spell_tailwind(int /*level*/, P_char ch, char * /*arg*/, int /*type*/, P_char /*victim*/,
+		    P_obj /*tar_obj*/)
+{
+	if (!IS_PC(ch) || !GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS))
+		return;
+	if (auto *existing = get_spell_from_char(ch, SPELL_TAILWIND))
+		existing->duration = MAX(existing->duration, tailwind_duration());
+	else
+	{
+		struct affected_type af{};
+		af.type = SPELL_TAILWIND;
+		af.duration = tailwind_duration();
+		affect_to_char(ch, &af);
+	}
+	send_to_char("A swift tailwind gathers around you.\r\n", ch);
+}
+
+static int ether_terrain_duration()
+{
+	return 60 * WAIT_SEC;
+}
+
+static bool ether_terrain_room_allowed(int room)
+{
+	extern const int top_of_world;
+	return room >= 0 && room <= top_of_world && !IS_HOMETOWN(room) &&
+	       !IS_ROOM(room, ROOM_SAFE | ROOM_NO_MAGIC | ROOM_GUILD | ROOM_INN | ROOM_UNDERWATER) &&
+	       NORMAL_PLANE(room) && world[room].sector_type != SECT_ROAD &&
+	       world[room].sector_type != SECT_OCEAN &&
+	       !ether_terrain_active(world[room], SPELL_TUNDRA_TERRAIN) &&
+	       !ether_terrain_active(world[room], SPELL_VOID_TERRAIN);
+}
+
+std::string tundra_terrain_facts(P_char /*ch*/)
+{
+	return fact("Duration", seconds(ether_terrain_duration())) +
+	       fact("Chance to slip on an eligible takedown", "10%") +
+	       fact("Frost Magus cold spell damage in the room", "+10%") +
+	       "  Cannot overlap another terrain spell or affect protected rooms.\n";
+}
+
+std::string void_terrain_facts(P_char /*ch*/)
+{
+	return fact("Duration", seconds(ether_terrain_duration())) +
+	       "  Negates combat footing and drains life like the negative plane.\n"
+	       "  Protection from Undead prevents the drain without being consumed.\n"
+	       "  Affects eligible occupants, including your group and yourself.\n"
+	       "  Cannot overlap another terrain spell or affect protected rooms.\n";
+}
+
+static bool ether_terrain_create(P_char ch, int spell)
+{
+	if (!ether_terrain_room_allowed(ch->in_room))
+	{
+		send_to_char("The terrain resists your magic.\r\n", ch);
+		return false;
+	}
+	struct room_affect af{};
+	af.type = spell;
+	af.duration = ether_terrain_duration();
+	return affect_to_room(ch->in_room, &af) != nullptr;
+}
+
+void spell_tundra_terrain(int /*level*/, P_char ch, char * /*arg*/, int /*type*/,
+			  P_char /*victim*/, P_obj /*tar_obj*/)
+{
+	if (!IS_PC(ch) || !GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS) ||
+	    !ether_terrain_create(ch, SPELL_TUNDRA_TERRAIN))
+		return;
+	send_to_room("A sheet of treacherous ice spreads across the terrain.\r\n", ch->in_room);
+}
+
+void spell_void_terrain(int /*level*/, P_char ch, char * /*arg*/, int /*type*/,
+			P_char /*victim*/, P_obj /*tar_obj*/)
+{
+	if (!IS_PC(ch) || !GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_STARMAGUS) ||
+	    !ether_terrain_create(ch, SPELL_VOID_TERRAIN))
+		return;
+	send_to_room("The ground vanishes into an expanse of negative energy.\r\n", ch->in_room);
+	// Initiate existing environmental events for occupants already in the room.
+	for (auto *occupant = world[ch->in_room].people; occupant; occupant = occupant->next_in_room)
+		negsector(occupant);
+}
+
 // The terrain changes this many pulses after casting and changes back after this many more.
 static int tempest_terrain_delay()
 {
@@ -2287,7 +2430,8 @@ struct tempest_data
 void spell_tempest_terrain(int /*level*/, P_char ch, char * /*arg*/, int /*type*/,
 			   P_char /*victim*/, P_obj /*tar_obj*/)
 {
-	if (CHAR_IN_TOWN(ch))
+	if (!IS_PC(ch) || !GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS) ||
+	    !ether_terrain_room_allowed(ch->in_room))
 	{
 		send_to_char("This spell is too powerful to use around town.\n", ch);
 		return;
@@ -2324,20 +2468,25 @@ void event_tempest_terrain(P_char /*ch*/, P_char /*victim*/, P_obj /*obj*/, void
 	struct tempest_data tdata;
 
 	tdata.room = *((int *)data);
+	if (!ether_terrain_room_allowed(tdata.room))
+		return;
 	tdata.old_sect = world[tdata.room].sector_type;
+	if (!add_event(event_tempest_terrain_bye, tempest_terrain_duration(), 0, NULL, NULL, 0,
+		       &tdata, sizeof(tdata)).was_scheduled())
+		return;
 
 	send_to_room("&+cThe landscape suddenly turns into a billowing cloudscape!\n", tdata.room);
 
 	world[tdata.room].sector_type = SECT_AIR_PLANE;
 
-	add_event(event_tempest_terrain_bye, tempest_terrain_duration(), 0, NULL, NULL, 0, &tdata,
-		  sizeof(tdata));
 }
 
 void event_tempest_terrain_bye(P_char /*ch*/, P_char /*victim*/, P_obj /*obj*/, void *data)
 {
 	struct tempest_data *tdata = (struct tempest_data *)data;
 
+	if (world[tdata->room].sector_type != SECT_AIR_PLANE)
+		return;
 	world[tdata->room].sector_type = tdata->old_sect;
 
 	send_to_room(
@@ -3587,7 +3736,8 @@ std::string polar_vortex_facts(P_char ch)
 		    seconds(polar_vortex_paralysis(lowest_rolls)) + " to " +
 			    seconds(polar_vortex_paralysis(highest_rolls))) +
 	       fact("Its paralysis save",
-		    "+" + std::to_string(polar_vortex_save_mod()) + ", harder") +
+		    "+" + std::to_string(polar_vortex_save_mod() +
+				 (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS) ? 1 : 0)) + ", harder") +
 	       "  Cold shield stops it, except on thrikreen, who also risk a plain save.\n"
 	       "  Freedom of movement can stop it too.\n"
 	       "  Safe rooms block it, and a crowd of players may not all be hit.\n"
@@ -3613,8 +3763,10 @@ void spell_single_polar_vortex(int level, P_char ch, char * /*arg*/, [[maybe_unu
 		dam = polar_vortex_player_damage(dam);
 	dam = polar_vortex_area_damage(dam);
 
-	if (((!IS_AFFECTED3(victim, AFF3_COLDSHIELD) &&
-	      !NewSaves(victim, SAVING_PARA, polar_vortex_save_mod())) ||
+	const bool frost = GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS);
+	if ((!frost || !IS_AFFECTED2(victim, AFF2_MAJOR_PARALYSIS)) &&
+	    ((!IS_AFFECTED3(victim, AFF3_COLDSHIELD) &&
+	      !NewSaves(victim, SAVING_PARA, polar_vortex_save_mod() + (frost ? 1 : 0))) ||
 	     (GET_RACE(victim) == RACE_THRIKREEN && !NewSaves(victim, SAVING_PARA, 0))) &&
 	    !check_freedom_of_movement(victim))
 	{

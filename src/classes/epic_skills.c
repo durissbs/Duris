@@ -697,9 +697,11 @@ std::string summon_blizzard_facts(P_char ch)
 	const int rating = GET_CHAR_SKILL(ch, SKILL_SUMMON_BLIZZARD);
 	if (!rating)
 		return "  You have not learned to summon a blizzard.\n";
+	const bool frost = GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS);
+	const int low = summon_blizzard_damage(lowest_rolls);
+	const int high = summon_blizzard_damage(highest_rolls);
 	return fact("Cold damage on a random target outside your group",
-		    show({ summon_blizzard_damage(lowest_rolls),
-			   summon_blizzard_damage(highest_rolls) })) +
+		    show({ frost ? low * 115 / 100 : low, frost ? high * 115 / 100 : high })) +
 	       "    (it can't be shrugged off or deflected; other defenses apply)\n" +
 	       fact("Time between strikes",
 		    seconds(summon_blizzard_interval(lowest_rolls, 1)) + " to " +
@@ -798,7 +800,10 @@ void event_blizzard(P_char ch, P_char victim, P_obj /*obj*/, void *data)
 		else if ((victim = get_random_char_in_room(ch->in_room, ch,
 							   DISALLOW_SELF | DISALLOW_GROUPED)))
 		{
-			spell_damage(ch, victim, summon_blizzard_damage(live_rolls), SPLDAM_COLD,
+			int damage = summon_blizzard_damage(live_rolls);
+			if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS))
+				damage = damage * 115 / 100;
+			spell_damage(ch, victim, damage, SPLDAM_COLD,
 				     SPLDAM_NOSHRUG | SPLDAM_NODEFLECT,
 				     (number(0, 2) &&
 				      GET_CHAR_SKILL(ch, SKILL_SUMMON_BLIZZARD) > 30) ?

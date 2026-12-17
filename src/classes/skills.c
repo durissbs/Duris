@@ -3386,6 +3386,20 @@ void initialize_skills()
 		      "The terrain becomes solid once again.");
 	SPEC_SPELL_ADD(CLASS_ETHERMANCER, 11, SPEC_TEMPESTMAGUS);
 
+	SPELL_CREATE_MSG("tailwind", SPELL_TAILWIND, PULSE_SPELLCAST * 3, TAR_SELF_ONLY,
+			 spell_tailwind, "Your tailwind dissipates.");
+	SPEC_SPELL_ADD(CLASS_ETHERMANCER, 11, SPEC_TEMPESTMAGUS);
+
+	SPELL_CREATE2("tundra terrain", SPELL_TUNDRA_TERRAIN, PULSE_SPELLCAST * 4,
+		      TAR_IGNORE | TAR_NOCOMBAT, spell_tundra_terrain,
+		      "The ice melts.", "The ice melts.");
+	SPEC_SPELL_ADD(CLASS_ETHERMANCER, 11, SPEC_FROSTMAGUS);
+
+	SPELL_CREATE2("void terrain", SPELL_VOID_TERRAIN, PULSE_SPELLCAST * 4,
+		      TAR_IGNORE | TAR_NOCOMBAT, spell_void_terrain,
+		      "The ground returns.", "The ground returns.");
+	SPEC_SPELL_ADD(CLASS_ETHERMANCER, 11, SPEC_STARMAGUS);
+
 	SPELL_CREATE_MSG("storm empathy", SPELL_STORM_EMPATHY, PULSE_SPELLCAST, TAR_CHAR_ROOM,
 			 spell_storm_empathy, "You do not feel as safe from &+Bstorms&n.");
 	SPELL_ADD(CLASS_ETHERMANCER, 5);
@@ -3395,9 +3409,7 @@ void initialize_skills()
 
 	SPELL_CREATE_MSG("path of frost", SPELL_PATH_OF_FROST, PULSE_SPELLCAST * 5, TAR_SELF_ONLY,
 			 spell_path_of_frost, "Your tracks return to normal.");
-	// SPELL_ADD(CLASS_ETHERMANCER, 12);
-	// SPEC_SPELL_ADD(CLASS_ETHERMANCER, 10, SPEC_FROSTMAGUS);
-	// SPEC_SPELL_ADD(CLASS_ETHERMANCER, 11, SPEC_TEMPESTMAGUS);
+	SPEC_SPELL_ADD(CLASS_ETHERMANCER, 12, SPEC_FROSTMAGUS);
 
 	SPELL_CREATE("static discharge", SPELL_STATIC_DISCHARGE, PULSE_SPELLCAST,
 		     TAR_CHAR_ROOM | TAR_FIGHT_VICT | TAR_AGGRO, spell_static_discharge);

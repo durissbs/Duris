@@ -50,6 +50,10 @@ SPELL_ICE_ARMOR iceflow_armor ethermancer.c
 SPELL_ICE_SPIKES ice_spikes ethermancer.c
 SPELL_INDUCE_TUPOR induce_tupor ethermancer.c
 SPELL_MASS_FLY mass_fly ethermancer.c
+SPELL_TAILWIND tailwind ethermancer.c
+SPELL_TUNDRA_TERRAIN tundra_terrain ethermancer.c
+SPELL_VOID_TERRAIN void_terrain ethermancer.c
+SPELL_PATH_OF_FROST path_of_frost ethermancer.c
 SPELL_NEG_ARMOR negative_feedback_barrier ethermancer.c
 SPELL_PLANETARY_ALIGNMENT planetary_alignment ethermancer.c
 SPELL_POLAR_VORTEX polar_vortex ethermancer.c
@@ -198,7 +202,7 @@ HANDLER_CALLS = {
                                       "af.duration = planetary_alignment_short_duration(level)"],
         "spell_single_polar_vortex": ["int dam = polar_vortex_damage(live_rolls, level)",
                                       "dam = polar_vortex_player_damage(dam)", "dam = polar_vortex_area_damage(dam)",
-                                      "NewSaves(victim, SAVING_PARA, polar_vortex_save_mod())",
+                                      "NewSaves(victim, SAVING_PARA, polar_vortex_save_mod() + (frost ? 1 : 0))",
                                       "af.duration = polar_vortex_paralysis(live_rolls)"],
         "spell_polar_vortex": ["cast_as_damage_area(ch, spell_single_polar_vortex, level"],
         "spell_ethereal_travel": ["ethereal_travel_member_lag(ethereal_travel_allied(ch, member))",
@@ -900,8 +904,8 @@ def check_sources():
     for constant, name, _ in SPELLS:
         assert re.search(rf"case {constant}:\s*return {name}_facts;", table), constant
         assert f"std::string {name}_facts(char_data *ch);" in header, name
-    assert "SPELL_PATH_OF_FROST" not in table
-    assert "SPELL_PATH_OF_FROST" in (ROOT / "tests/fixtures/ability_coverage_no_numbers.txt").read_text().split()
+    assert "SPELL_PATH_OF_FROST" in table
+    assert "SPELL_PATH_OF_FROST" not in (ROOT / "tests/fixtures/ability_coverage_no_numbers.txt").read_text().split()
 
 
 def main():
@@ -914,6 +918,8 @@ def main():
             if name == "ethereal_travel_allied":
                 continue
             functions.append(extract_function(file, re.search(rf"^static [\w:]+ {name}\(", text, re.M).group(0)))
+    for helper in ("tailwind_duration", "tailwind_bonus", "frost_path_duration", "ether_terrain_duration"):
+        functions.append(extract_function(ETHERMANCER, f"static int {helper}("))
     functions.append(extract_function(ETHERMANCER, "int frost_beacon_alert_roll("))
     functions.append(extract_function(ETHERMANCER, "int frost_beacon_detection("))
     functions.append(extract_function(ETHERMANCER, "void wall_of_air_chances("))

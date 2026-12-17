@@ -1263,6 +1263,14 @@ AbilityFacts ability_facts(int skill)
 		return supernova_facts;
 	case SPELL_TEMPEST:
 		return tempest_facts;
+	case SPELL_TAILWIND:
+		return tailwind_facts;
+	case SPELL_TUNDRA_TERRAIN:
+		return tundra_terrain_facts;
+	case SPELL_VOID_TERRAIN:
+		return void_terrain_facts;
+	case SPELL_PATH_OF_FROST:
+		return path_of_frost_facts;
 	case SPELL_TEMPEST_TERRAIN:
 		return tempest_terrain_facts;
 	case SPELL_VAPOR_ARMOR:

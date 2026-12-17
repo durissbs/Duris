@@ -2630,7 +2630,11 @@ struct room_affect *affect_to_room(int room, struct room_affect *af)
 
 	data.room = room;
 	data.af = affected_alloc;
-	add_event(event_room_affect, af->duration, 0, 0, 0, 0, &data, sizeof(data));
+	if (!add_event(event_room_affect, af->duration, 0, 0, 0, 0, &data, sizeof(data)).was_scheduled())
+	{
+		affect_room_remove(room, affected_alloc);
+		return NULL;
+	}
 	affected_alloc->duration = 1 + af->duration / PULSES_IN_TICK;
 
 	return affected_alloc;
