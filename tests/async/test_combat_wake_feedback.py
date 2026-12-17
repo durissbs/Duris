@@ -217,6 +217,7 @@ functions = [
         ("utility.c", "void CAP(char *str)"),
         ("interp.c", "char *one_argument("),
         ("actmove.c", "static int resting_posture("),
+        ("actmove.c", "static int woken_state("),
         ("actmove.c", "void do_wake("),
         ("fight.c", "unsigned int calculate_ch_state("),
         ("fight.c", "void update_pos("),
