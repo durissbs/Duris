@@ -921,7 +921,7 @@ char *show_obj_to_char(P_obj object, P_char ch, int mode, bool print, const Outp
 		if (OBJ_WORN(object) &&
 		    affected_by_spell(object->loc.wearing, SPELL_ILIENZES_FLAME_SWORD))
 		{
-			if (object->type == ITEM_WEAPON && (IS_SWORD(object) || IS_AXE(object)))
+			if (object->type == ITEM_WEAPON && FLAME_REAVER_WEAPONS(object))
 			{
 				strcat(buf, " &+L(&+rf&+Rl&+Ya&+Wm&+Yi&+Rn&+rg&+L)&N");
 			}
@@ -9126,7 +9126,7 @@ bool get_equipment_list(P_char ch, char *buf, int list_only)
 				{
 					if (ch->equipment[wear_order[j]]->type == ITEM_WEAPON)
 					{
-						if (ch->equipment[wear_order[j]]->value[3] == 3)
+						if (FLAME_REAVER_WEAPONS(t_obj))
 						{
 							strlcat(buf,
 								" &+L(&+rf&+Rl&+Ya&+Wm&+Yi&+Rn&+rg&+L)&N",
