@@ -9127,7 +9127,8 @@ bool get_equipment_list(P_char ch, char *buf, int list_only)
 				{
 					if (flame_reaver_wielded_weapon(ch, t_obj))
 					{
-						strlcat(buf, " &+L(&+rf&+Rl&+Ya&+Wm&+Yi&+Rn&+rg&+L)&N",
+						strlcat(buf,
+							" &+L(&+rf&+Rl&+Ya&+Wm&+Yi&+Rn&+rg&+L)&N",
 							MAX_STRING_LENGTH);
 					}
 				}
