@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <vector>
+#include <map>
 #include "combat/ctf.h"
 #include "combat/damage.h"
 #include "classes/disguise.h"
@@ -1075,6 +1076,88 @@ static int frost_beacon_decay(const Rolls &rolls, int level)
 	return rolls.dice(level / 7, 2) * WAIT_MIN;
 }
 
+static int frost_beacon_cap(int level, bool frost)
+{
+	return BOUNDED(4, 4 + (level - 26) / 5, 10) + (frost ? 1 : 0);
+}
+
+static int frost_beacon_duration(int pulses, bool frost)
+{
+	return frost ? pulses * 13 / 10 : pulses;
+}
+
+// Hundredths of a percent. Clamp first, then apply the Frost reduction.
+int frost_beacon_detection(int caster_wis, int passer_wis, bool frost)
+{
+	const int chance = BOUNDED(300, 1000 + (passer_wis - caster_wis) * 20, 2500);
+	return frost ? MAX(300, chance * 3 / 4) : chance;
+}
+
+static bool active_frost_beacon(P_obj obj)
+{
+	return OBJ_VNUM(obj) == 99 && obj->loc_p == LOC_ROOM &&
+	       IS_SET(obj->extra_flags, ITEM_SECRET) && obj->value[0] &&
+	       get_obj_affect(obj, TAG_OBJ_DECAY);
+}
+
+void frost_beacon_enter(P_char ch)
+{
+	if (!IS_PC(ch) || IS_TRUSTED(ch) || ch->specials.z_cord != 0)
+		return;
+	extern unsigned long long ne_event_tick;
+	static std::map<std::pair<unsigned long, int>, unsigned long long> cooldowns;
+	for (auto it = cooldowns.begin(); it != cooldowns.end();)
+	{
+		if (it->second <= ne_event_tick)
+			it = cooldowns.erase(it);
+		else
+			++it;
+	}
+	for (P_obj obj = world[ch->in_room].contents; obj; obj = obj->next_content)
+	{
+		if (!active_frost_beacon(obj) || obj->value[0] == GET_PID(ch))
+			continue;
+		const auto key = std::make_pair(obj->obj_uid, (int)GET_PID(ch));
+		if (cooldowns.count(key))
+			continue;
+		cooldowns[key] = ne_event_tick +
+				 MAX(1, get_property("spell.frost.beacon.detect.cooldown", 30)) * WAIT_SEC;
+		int wisdom = obj->value[1];
+		for (P_char owner = character_list; owner; owner = owner->next)
+		{
+			if (IS_PC(owner) && GET_PID(owner) == obj->value[0])
+			{
+				wisdom = GET_C_WIS(owner);
+				break;
+			}
+		}
+		if (number(1, 10000) <= frost_beacon_detection(wisdom, GET_C_WIS(ch), obj->value[2] != 0))
+			send_to_char("You feel an icy eye watching you.\r\n", ch);
+	}
+}
+
+void do_beacons(P_char ch, char * /*arg*/, int /*cmd*/)
+{
+	if (!IS_PC(ch))
+		return;
+	int count = 0;
+	for (P_obj obj = object_list; obj; obj = obj->next)
+	{
+		if (!active_frost_beacon(obj) || obj->value[0] != GET_PID(ch))
+			continue;
+		const int left = obj_affect_time(obj, get_obj_affect(obj, TAG_OBJ_DECAY));
+		if (left <= 0)
+			continue;
+		const P_room room = &world[obj->loc.room];
+		const std::string line = std::string(room->name) + " (" +
+			zone_table[room->zone].name + "): " + real_time(left) + " remaining.\r\n";
+		send_to_char(line.c_str(), ch);
+		++count;
+	}
+	if (!count)
+		send_to_char("You have no active frost beacons.\r\n", ch);
+}
+
 // A nonzero roll in the beacon's object proc warns its owner of someone leaving its room.
 int frost_beacon_alert_roll(const Rolls &rolls)
 {
@@ -1087,17 +1170,30 @@ std::string frost_beacon_facts(P_char ch)
 	const int outcomes =
 		frost_beacon_alert_roll(highest_rolls) - frost_beacon_alert_roll(lowest_rolls) + 1;
 	return fact("Beacon lasts", real_time(frost_beacon_decay(lowest_rolls, level)) + " to " +
-					    real_time(frost_beacon_decay(highest_rolls, level)) +
-					    " at your level, " + std::to_string(level)) +
+				    real_time(frost_beacon_decay(highest_rolls, level)) +
+				    " at your level, " + std::to_string(level)) +
+	       fact("Frost Magus duration bonus", "+30%") +
 	       fact("Warns you of a player walking out of its room",
 		    std::to_string(outcomes - 1) + " in " + std::to_string(outcomes)) +
-	       "  No warning for your group, or while you are in that room.\n";
+	       "  No warning for your group, or while you are in that room.\n" +
+	       fact("Detection by passersby", "3-25%, based on relative Wisdom") +
+	       "  Frost Magus beacons last longer and are harder to detect.\n";
 }
 
 void spell_frost_beacon(int level, P_char ch, char * /*arg*/, int /*type*/, P_char /*victim*/,
 			P_obj /*tar_obj*/)
 {
 	P_obj beacon;
+	const bool frost = GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS);
+	int count = 0;
+	for (P_obj obj = object_list; obj; obj = obj->next)
+		if (active_frost_beacon(obj) && obj->value[0] == GET_PID(ch))
+			++count;
+	if (count >= frost_beacon_cap(GET_LEVEL(ch), frost))
+	{
+		send_to_char("You cannot maintain any more frost beacons.\r\n", ch);
+		return;
+	}
 
 	beacon = read_object(real_object(99), REAL);
 
@@ -1113,9 +1209,12 @@ void spell_frost_beacon(int level, P_char ch, char * /*arg*/, int /*type*/, P_ch
 	    TO_ROOM);
 
 	// 8 to 16 minutes at lvl 56.  Get spell 6th circle, so level 26 / 7 = 3 to 6 minutes when you get it.
-	set_obj_affected(beacon, frost_beacon_decay(live_rolls, level), TAG_OBJ_DECAY, 0);
+	set_obj_affected(beacon, frost_beacon_duration(frost_beacon_decay(live_rolls, level), frost),
+			 TAG_OBJ_DECAY, 0);
 
 	beacon->value[0] = GET_PID(ch);
+	beacon->value[1] = GET_C_WIS(ch);
+	beacon->value[2] = frost;
 
 	obj_to_room(beacon, ch->in_room);
 	SET_BIT(beacon->extra_flags, ITEM_SECRET);

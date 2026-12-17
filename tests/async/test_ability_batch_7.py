@@ -115,7 +115,7 @@ HANDLER_CALLS = {
                              "if (wind_blade_gives_air_aura(ch))", "blade->value[7] = wind_blade_proc_chance()"],
         "spell_windwalk": ["if (IS_PC(ch)) CharWait(ch, windwalk_pc_lag()); else CharWait(ch, windwalk_npc_lag());",
                            "distance = windwalk_distance(level, ch)", "!windwalk_unseen_roll(live_rolls)"],
-        "spell_frost_beacon": ["set_obj_affected(beacon, frost_beacon_decay(live_rolls, level)"],
+        "spell_frost_beacon": ["set_obj_affected(beacon, frost_beacon_duration(frost_beacon_decay(live_rolls, level), frost)"],
         "spell_vapor_strike": ["af.duration = vapor_strike_duration(level)",
                                "af.modifier = vapor_strike_hitroll(live_rolls)",
                                "af1->duration = vapor_strike_duration(level)"],
@@ -408,6 +408,13 @@ int main() {
             SAME(number(5, 15), wind_blade_hitroll(rolls));
             SAME(dice(level / 7, 2) * WAIT_MIN, frost_beacon_decay(rolls, level));
             SAME(number(0, 2), frost_beacon_alert_roll(rolls));
+            assert(frost_beacon_cap(26, false) == 4);
+            assert(frost_beacon_cap(56, true) == 11);
+            assert(frost_beacon_duration(100, true) == 130);
+            assert(frost_beacon_detection(100, 100, false) == 1000);
+            assert(frost_beacon_detection(100, 100, true) == 750);
+            assert(frost_beacon_detection(100, 50, true) == 300);
+            assert(frost_beacon_detection(100, 175, false) == 2500);
             SAME(dice(3, 3) + number(0, 2), vapor_strike_hitroll(rolls));
             SAME(2 * level + number(30, 64), forked_lightning_damage(rolls, level));
             SAME(4 * (number(6, 9) + (frost_bolt_level(level) / 3)),
@@ -541,6 +548,7 @@ int main() {
                                          "  Your lag: 9 seconds, even if it fails\n"
                                          "  Chance each onlooker misses you going or coming: 1 in 6\n"));
     assert(contains(frost_beacon_facts(&ch), "  Beacon lasts: 8 minutes to 16 minutes at your level, 56\n"
+                                             "  Frost Magus duration bonus: +30%\n"
                                              "  Warns you of a player walking out of its room: 2 in 3\n"));
     assert(contains(vapor_strike_facts(&ch), "  Hitroll: +3-11\n"));
     assert(contains(forked_lightning_facts(&ch), "  Forks: 4 at your level, 56\n"
@@ -897,8 +905,11 @@ def main():
     for file in PREFIXES:
         text, names = statics_of(file)
         for name in names:
+            if name == "ethereal_travel_allied":
+                continue
             functions.append(extract_function(file, re.search(rf"^static [\w:]+ {name}\(", text, re.M).group(0)))
     functions.append(extract_function(ETHERMANCER, "int frost_beacon_alert_roll("))
+    functions.append(extract_function(ETHERMANCER, "int frost_beacon_detection("))
     functions.append(extract_function(ETHERMANCER, "void wall_of_air_chances("))
     for signature in ("int wall_of_air_roll(", "int wall_of_air_stat_bonus(", "double ethereal_alliance_partner_damage(",
                       "double ethereal_alliance_damage_mod(", "double storm_empathy_lightning_breath_factor("):
