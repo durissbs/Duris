@@ -27,9 +27,11 @@ harness = r'''
 #include "magic/spells.h"
 #include "abilities/abilities.h"
 #include "classes/disguise.h"
+#include "classes/reavers.h"
 #include "world/falling.h"
 #include "combat/damage.h"
 #include "cmd/interp.h"
+#include <algorithm>
 #include <cassert>
 #include <cstdlib>
 #include <optional>
