@@ -200,8 +200,8 @@ HANDLER_CALLS = {
                                       "NewSaves(victim, SAVING_PARA, polar_vortex_save_mod())",
                                       "af.duration = polar_vortex_paralysis(live_rolls)"],
         "spell_polar_vortex": ["cast_as_damage_area(ch, spell_single_polar_vortex, level"],
-        "spell_ethereal_travel": ["CharWait(gl->ch, ethereal_travel_member_lag())",
-                                  "CharWait(ch, ethereal_travel_caster_lag())"],
+        "spell_ethereal_travel": ["ethereal_travel_member_lag(ethereal_travel_allied(ch, member))",
+                                  "CharWait(member, lag)", "if (IS_FIGHTING(member))"],
         "spell_single_cosmic_rift": ["int dam = cosmic_rift_damage(live_rolls)", "dam = cosmic_rift_player_damage(dam)",
                                      "dam = cosmic_rift_area_damage(dam)",
                                      "GET_HIT(victim) < cosmic_rift_kill_threshold(dam)",
@@ -618,9 +618,9 @@ int main() {
                                              "  Against a player: 84-504\n"
                                              "  Major paralysis first: 1 second to 3 seconds\n"
                                              "  Its paralysis save: +2, harder\n"));
-    assert(contains(ethereal_travel_facts(&ch), "  Your lag in a group: 10 seconds\n"
-                                                "  Lag of each group member moved: 8 seconds\n"
-                                                "  Travelling alone has no lag.\n"));
+    assert(contains(ethereal_travel_facts(&ch), "  Your arrival lag: None\n"
+                                                "  Active alliance passenger lag: 4 seconds\n"
+                                                "  Other passenger lag: 8 seconds\n"));
     assert(contains(cosmic_rift_facts(&ch), "  Damage: 100-1200 to each target\n"
                                             "  Against a player: 50-600\n"
                                             "  Dies outright below: 25-300 hit points, a quarter of its damage\n"));
@@ -806,7 +806,14 @@ def check_sources():
     assert "if (NewSaves(victim, SAVING_SPELL, mod)) { af.flags = AFFTYPE_SHORT;" in vacuum
     travel = re.sub(r"\s+", " ", function_bodies(code, r"\bvoid\s+spell_ethereal_travel\s*\(")[0])
     assert travel.index("if (ch->group)") < travel.index("ethereal_travel_member_lag")
-    assert travel.count("CharWait") == 2
+    assert travel.count("CharWait") == 1
+    assert "stop_fighting" not in travel
+    assert "can_relocate_to(ch, victim)" in travel
+    allied = function_bodies(code, r"\bstatic\s+bool\s+ethereal_travel_allied\s*\(")[0]
+    assert "is_linked_to(passenger, caster, LNK_ETHEREAL)" in allied
+    assert "is_linked_to(caster, passenger, LNK_CONSENT)" in allied
+    assert "can_enter_room(member, location, FALSE)" in travel
+    assert travel.index("if (IS_FIGHTING(member))") < travel.index("CharWait(member, lag)")
     for handler, level_call in (("spell_conjure_air", "conjured_elemental_spec_level(level)"),
                                 ("spell_conjure_void_elemental", "conjured_elemental_spec_level(level)"),
                                 ("spell_conjure_ice_elemental", "conjured_elemental_spec_level(level)")):

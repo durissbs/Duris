@@ -25,6 +25,7 @@
 #include "item/wind_blade_owner.h"
 #include <stdio.h>
 #include <string.h>
+#include <vector>
 #include "combat/ctf.h"
 #include "combat/damage.h"
 #include "classes/disguise.h"
@@ -3483,126 +3484,98 @@ void spell_polar_vortex(int level, P_char ch, char * /*arg*/, int /*type*/, P_ch
 		"&+CA blast of &+cfreezing &+Cair from the %s swirls violently through the area.\r\n");
 }
 
-// The lag of a grouped caster and of each group member moved; a lone caster has none.
-static double ethereal_travel_caster_lag()
+// Arrival waits apply only to passengers, not to the casting Tempest Magus.
+static int ethereal_travel_member_lag(bool allied)
 {
-	return 2.5 * PULSE_VIOLENCE;
-}
-
-static int ethereal_travel_member_lag()
-{
-	return 2 * PULSE_VIOLENCE;
+	return allied ? 4 * WAIT_SEC : 8 * WAIT_SEC;
 }
 
 std::string ethereal_travel_facts(P_char /*ch*/)
 {
-	return fact("Your lag in a group", seconds((int)ethereal_travel_caster_lag())) +
-	       fact("Lag of each group member moved", seconds(ethereal_travel_member_lag())) +
-	       "  Travelling alone has no lag.\n"
-	       "  It moves your group in the room to another player.\n"
-	       "  No-teleport rooms, hometowns and ocean block it.\n"
-	       "  You and the target must be raidable.\n";
+	return fact("Your arrival lag", "None") +
+	       fact("Active alliance passenger lag", seconds(ethereal_travel_member_lag(true))) +
+	       fact("Other passenger lag", seconds(ethereal_travel_member_lag(false))) +
+	       "  It moves your eligible group members in the room to another player.\n"
+	       "  Group members in combat stay behind.\n"
+	       "  Normal relocation restrictions apply.\n";
+}
+
+static bool ethereal_travel_allied(P_char caster, P_char passenger)
+{
+	return IS_PC(passenger) && caster->group && caster->group == passenger->group &&
+	       affected_by_spell(caster, SPELL_ETHEREAL_ALLIANCE) &&
+	       affected_by_spell(passenger, SPELL_ETHEREAL_ALLIANCE) &&
+	       is_linked_to(passenger, caster, LNK_ETHEREAL) &&
+	       is_linked_to(caster, passenger, LNK_CONSENT);
 }
 
 void spell_ethereal_travel(int /*level*/, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
 			   P_obj /*obj*/)
 {
-	int from_room;
-	int location;
-	struct group_list *gl = 0;
-
-	location = victim->in_room;
-
-	if (IS_ROOM(ch->in_room, ROOM_NO_TELEPORT) || IS_HOMETOWN(ch->in_room))
-	{
-		send_to_char("The magic in this room prevents you from leaving.\n", ch);
+	if (!IS_ALIVE(ch) || !IS_ALIVE(victim) || ch->in_room == NOWHERE ||
+	    victim->in_room == NOWHERE || ch == victim || IS_NPC(victim) || IS_FIGHTING(ch))
 		return;
-	}
-
-	if (world[ch->in_room].sector_type == SECT_OCEAN)
-	{
-		send_to_char("Yeah, break out the bathing suit and...idiot.\n", ch);
+	if (world[ch->in_room].sector_type == SECT_OCEAN || !can_relocate_to(ch, victim))
 		return;
-	}
 
-	if (IS_NPC(victim) || (victim == ch))
-	{
-		send_to_char("Can only travel to another player.\n", ch);
+	const int from_room = ch->in_room;
+	const int location = victim->in_room;
+	if (from_room == location)
 		return;
-	}
-	if (IS_PC_PET(ch) && IS_PC(victim))
-	{
-		send_to_char("won't work.\n", ch);
-		return;
-	}
-	if (IS_ROOM(location, ROOM_NO_TELEPORT) || IS_HOMETOWN(location))
-	{
-		send_to_char("The magic in that room prevents you from entering.\n", ch);
-		return;
-	}
 
-	if ((ch && !is_Raidable(ch, 0, 0)) || (victim && !is_Raidable(victim, 0, 0)))
-	{
-		send_to_char("&+WYou or your target is not raidable. The spell fails!\r\n", ch);
-		return;
-	}
-
-	// get the room the teleport is taking place so we don't have to move the teleporter last
-	from_room = ch->in_room;
-
-	// if the teleporter is grouped
+	// Snapshot identities: room movement may run scripts that alter the group.
+	const uint64_t caster_id = ch->runtime_id;
+	std::vector<uint64_t> passengers;
 	if (ch->group)
 	{
-		// teleport the group members in the character's room
-		for (gl = ch->group; gl; gl = gl->next)
+		for (struct group_list *gl = ch->group; gl; gl = gl->next)
 		{
-			if (gl->ch->in_room == from_room)
-			{
-				// show the room they're fading
-				act("$n&+W slowly fades into the ethereal mists.&n", FALSE, gl->ch,
-				    0, 0, TO_ROOM);
-
-				// if they're fighting, break it up
-				if (IS_FIGHTING(gl->ch))
-					stop_fighting(gl->ch);
-
-				// move the char
-				char_from_room(gl->ch);
-				char_to_room(gl->ch, location, -1);
-
-				// show the new room they've arrived
-				act("&+WA HUGE ethereal portal opens up, and&n $n&+W emerges from the mists!&n",
-				    FALSE, gl->ch, 0, 0, TO_ROOM);
-				CharWait(gl->ch, ethereal_travel_member_lag());
-			}
-			CharWait(ch, ethereal_travel_caster_lag());
+			if (gl->ch && gl->ch != ch && gl->ch->in_room == from_room)
+				passengers.push_back(gl->ch->runtime_id);
 		}
 	}
-	else
+	for (const auto id : passengers)
 	{
-		// show the room they're fading
-		act("$n&+W slowly fades into the ethereal mists.&n", FALSE, ch, 0, 0, TO_ROOM);
-
-		// if they're fighting, break it up
-		if (IS_FIGHTING(ch))
-			stop_fighting(ch);
-
-#if defined(CTF_MUD) && (CTF_MUD == 1)
-		if (ctf_carrying_flag(ch) == CTF_PRIMARY)
+		if (find_character_by_runtime_id(caster_id) != ch || !IS_ALIVE(ch) ||
+		    ch->in_room != from_room || IS_FIGHTING(ch))
+			return;
+		P_char member = find_character_by_runtime_id(id);
+		if (!IS_ALIVE(member) || member->in_room != from_room || !ch->group ||
+		    member->group != ch->group)
+			continue;
+		if (IS_FIGHTING(member))
 		{
-			send_to_char("You can't carry that with you.\r\n", ch);
-			drop_ctf_flag(ch);
+			send_to_char("You are too busy fighting to travel.\r\n", member);
+			continue;
 		}
+		if (!can_enter_room(member, location, FALSE))
+			continue;
+		const int lag = ethereal_travel_member_lag(ethereal_travel_allied(ch, member));
+#if defined(CTF_MUD) && (CTF_MUD == 1)
+		if (ctf_carrying_flag(member) == CTF_PRIMARY)
+			drop_ctf_flag(member);
 #endif
-
-		// move the char
-		char_from_room(ch);
-		char_to_room(ch, location, -1);
-
-		// show the new room they've arrived
+		act("$n&+W slowly fades into the ethereal mists.&n", FALSE, member, 0, 0, TO_ROOM);
+		CharWait(member, lag);
+		char_from_room(member);
+		char_to_room(member, location, -1);
+		if (find_character_by_runtime_id(id) == member && IS_ALIVE(member))
+			act("&+WA HUGE ethereal portal opens up, and&n $n&+W emerges from the mists!&n",
+			    FALSE, member, 0, 0, TO_ROOM);
+	}
+	if (find_character_by_runtime_id(caster_id) != ch || !IS_ALIVE(ch) ||
+	    ch->in_room != from_room || IS_FIGHTING(ch) || !can_enter_room(ch, location, FALSE))
+		return;
+#if defined(CTF_MUD) && (CTF_MUD == 1)
+	if (ctf_carrying_flag(ch) == CTF_PRIMARY)
+		drop_ctf_flag(ch);
+#endif
+	act("$n&+W slowly fades into the ethereal mists.&n", FALSE, ch, 0, 0, TO_ROOM);
+	char_from_room(ch);
+	char_to_room(ch, location, -1);
+	if (find_character_by_runtime_id(caster_id) == ch && IS_ALIVE(ch))
 		act("&+WA HUGE ethereal portal opens up, and&n $n&+W emerges from the mists!&n",
 		    FALSE, ch, 0, 0, TO_ROOM);
-	}
 }
 
 // The rift's strength does not depend on the caster.
