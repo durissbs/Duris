@@ -551,7 +551,6 @@ void spell_ilienzes_flame_sword(int level, P_char ch, char * /*arg*/, [[maybe_un
 {
 	named_set_ordinary_cast ordinary_cast(victim, SPELL_ILIENZES_FLAME_SWORD);
 	struct affected_type af;
-	bool weapon = false;
 
 	if (!IS_ALIVE(ch))
 	{
@@ -564,17 +563,7 @@ void spell_ilienzes_flame_sword(int level, P_char ch, char * /*arg*/, [[maybe_un
 		return;
 	}
 
-	if (ch->equipment[WIELD] && FLAME_REAVER_WEAPONS(ch->equipment[WIELD]))
-	{
-		weapon = true;
-	}
-
-	if (!weapon && ch->equipment[WIELD2] && FLAME_REAVER_WEAPONS(ch->equipment[WIELD2]))
-	{
-		weapon = true;
-	}
-
-	if (!weapon)
+	if (!find_flame_reaver_weapon(ch))
 	{
 		send_to_char("You need to wield the correct type of weapon!\n", ch);
 		return;
@@ -829,11 +818,8 @@ void spell_cegilunes_searing_blade(int level, P_char ch, char * /*arg*/, [[maybe
 		return;
 	}
 
-	// If they don't have a prime or secondary reaver weapon.
-	if (!(((obj = ch->equipment[WIELD]) && FLAME_REAVER_WEAPONS(obj)) ||
-	      ((obj = ch->equipment[WIELD2]) && FLAME_REAVER_WEAPONS(obj)) ||
-	      ((obj = ch->equipment[WIELD3]) && FLAME_REAVER_WEAPONS(obj)) ||
-	      ((obj = ch->equipment[WIELD4]) && FLAME_REAVER_WEAPONS(obj))))
+	obj = find_flame_reaver_weapon(ch);
+	if (!obj)
 	{
 		send_to_char("You need to wield the correct type of weapon!\n", ch);
 		return;

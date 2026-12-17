@@ -1,6 +1,7 @@
 #include "core/prototypes.h"
 #include "core/json_utils.h"
 #include "core/utils.h"
+#include "classes/reavers.h"
 #include "core/utility.h"
 #include "net/comm.h"
 #include "net/output_style.h"

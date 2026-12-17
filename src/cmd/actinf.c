@@ -44,6 +44,7 @@ using namespace std;
 #include "economy/divine_boon_activity.h"
 #include <chrono>
 #include "core/utils.h"
+#include "classes/reavers.h"
 #include "item/storage_lockers.h"
 #include "combat/ctf.h"
 #include "world/epic.h"
@@ -921,7 +922,7 @@ char *show_obj_to_char(P_obj object, P_char ch, int mode, bool print, const Outp
 		if (OBJ_WORN(object) &&
 		    affected_by_spell(object->loc.wearing, SPELL_ILIENZES_FLAME_SWORD))
 		{
-			if (object->type == ITEM_WEAPON && FLAME_REAVER_WEAPONS(object))
+			if (flame_reaver_wielded_weapon(object->loc.wearing, object))
 			{
 				strcat(buf, " &+L(&+rf&+Rl&+Ya&+Wm&+Yi&+Rn&+rg&+L)&N");
 			}
@@ -9124,14 +9125,10 @@ bool get_equipment_list(P_char ch, char *buf, int list_only)
 
 				if (affected_by_spell(ch, SPELL_ILIENZES_FLAME_SWORD))
 				{
-					if (ch->equipment[wear_order[j]]->type == ITEM_WEAPON)
+					if (flame_reaver_wielded_weapon(ch, t_obj))
 					{
-						if (FLAME_REAVER_WEAPONS(t_obj))
-						{
-							strlcat(buf,
-								" &+L(&+rf&+Rl&+Ya&+Wm&+Yi&+Rn&+rg&+L)&N",
-								MAX_STRING_LENGTH);
-						}
+						strlcat(buf, " &+L(&+rf&+Rl&+Ya&+Wm&+Yi&+Rn&+rg&+L)&N",
+							MAX_STRING_LENGTH);
 					}
 				}
 

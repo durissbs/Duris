@@ -15,6 +15,27 @@
 #ifndef __REAVERS_H__
 #define __REAVERS_H__
 
+#include "core/utils.h"
+#include "item/objmisc.h"
+
+inline bool flame_reaver_wielded_weapon(P_char ch, P_obj wpn)
+{
+	return FLAME_REAVER_WEAPONS(wpn) &&
+	       (ch->equipment[WIELD] == wpn || ch->equipment[WIELD2] == wpn ||
+		ch->equipment[WIELD3] == wpn || ch->equipment[WIELD4] == wpn);
+}
+
+inline P_obj find_flame_reaver_weapon(P_char ch)
+{
+	for (int slot : { WIELD, WIELD2, WIELD3, WIELD4 })
+	{
+		P_obj wpn = ch->equipment[slot];
+		if (FLAME_REAVER_WEAPONS(wpn))
+			return wpn;
+	}
+	return nullptr;
+}
+
 void spell_baladors_protection(int, P_char, char *, int, P_char, P_obj);
 void spell_ferrix_precision(int, P_char, char *, int, P_char, P_obj);
 void spell_eshabalas_vitality(int, P_char, char *, int, P_char, P_obj);

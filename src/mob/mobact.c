@@ -17,6 +17,7 @@
 #include "world/events.h"
 #include "cmd/interp.h"
 #include "core/utils.h"
+#include "classes/reavers.h"
 #include <climits>
 #include <stdio.h>
 #include <string.h>
@@ -1809,8 +1810,7 @@ bool CastReaverSpell(P_char ch, P_char victim, int helping)
 		spl = SPELL_LLIENDILS_STORMSHOCK;
 
 	if (!spl && (ch == target) && !affected_by_spell(target, SPELL_ILIENZES_FLAME_SWORD) &&
-	    (wpn = ch->equipment[WIELD]) && wpn->type == ITEM_WEAPON && IS_SWORD(wpn) &&
-	    npc_has_spell_slot(ch, SPELL_ILIENZES_FLAME_SWORD) &&
+	    find_flame_reaver_weapon(ch) && npc_has_spell_slot(ch, SPELL_ILIENZES_FLAME_SWORD) &&
 	    (!IS_FIGHTING(ch) || number(0, 1)))
 		spl = SPELL_ILIENZES_FLAME_SWORD;
 
