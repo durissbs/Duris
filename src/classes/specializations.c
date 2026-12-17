@@ -756,6 +756,7 @@ void unspecialize_committed(P_char ch, bool committed, const epic_command_result
 		return;
 	}
 	send_to_char("Your old habits fall away and you feel ready to learn new ways.\n", ch);
+	end_ethereal_alliance(ch);
 	ch->player.spec = 0;
 	if (GET_CLASS(ch, CLASS_CLERIC))
 		purge_linked_auras(ch);

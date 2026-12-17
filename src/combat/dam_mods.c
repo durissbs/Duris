@@ -815,13 +815,7 @@ if (IS_NPC(caster) && IS_PC(victim))
 dam_mod->type = dam_mod_type::More;
 }
 }
-, { MAKE_DAM_MOD_PRED(){ if (get_linked_char(victim, LNK_ETHEREAL) ||
-			     get_linking_char(victim, LNK_ETHEREAL)){ P_char eth_ch = NULL;
-
-if (get_linked_char(victim, LNK_ETHEREAL))
-	eth_ch = get_linked_char(victim, LNK_ETHEREAL);
-else if (get_linking_char(victim, LNK_ETHEREAL))
-	eth_ch = get_linking_char(victim, LNK_ETHEREAL);
+, { MAKE_DAM_MOD_PRED(){ P_char eth_ch = ethereal_alliance_damage_partner(victim);
 
 if (IS_ALIVE(eth_ch))
 {
@@ -839,7 +833,6 @@ if (IS_ALIVE(eth_ch))
 
 	dam_mod->type = dam_mod_type::More;
 	dam_mod->mod += ethereal_alliance_damage_mod();
-}
 }
 }
 }

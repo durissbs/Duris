@@ -3842,6 +3842,7 @@ void close_socket(struct descriptor_data *d)
 		{
 			P_char telemetry_character =
 				d->original && IS_PC(d->original) ? d->original : d->character;
+			end_ethereal_alliance(telemetry_character);
 			(void)telemetry_runtime_game_connection_transition(
 				telemetry_character, d,
 				telemetry_connection_transition_kind::detached);

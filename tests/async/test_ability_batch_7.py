@@ -103,10 +103,8 @@ HANDLER_CALLS = {
         "spell_frost_beam": ["int dam = frost_beam_damage(live_rolls, ch)",
                              "frost_beam_noshrug_roll(live_rolls) < frost_beam_noshrug_chance()",
                              "af.duration = frost_beam_paralysis(level)"],
-        "spell_faerie_sight": ["pAff->duration < faerie_sight_duration(level)",
-                               "pAff->duration = faerie_sight_duration(level)",
-                               "af.duration = faerie_sight_duration(level)",
-                               "if (faerie_sight_detects_invisible(ch))"],
+        "spell_faerie_sight": ["const int duration = faerie_sight_duration(level)",
+                               "const bool dust_free_invis = faerie_sight_detects_invisible(ch)"],
         "spell_cold_snap": ["num = cold_snap_amount(live_rolls)", "af.duration = cold_snap_duration()",
                             "af2.duration = cold_snap_duration()", "af2.modifier = cold_snap_caster_ac(num)",
                             "cold_snap_slow_roll(live_rolls) < cold_snap_slow_chance()"],
@@ -117,7 +115,7 @@ HANDLER_CALLS = {
                              "if (wind_blade_gives_coldshield(ch))", "if (wind_blade_procs_cone_of_cold(ch))",
                              "if (wind_blade_procs_frostbite(ch))", "if (wind_blade_procs_iceball(ch))",
                              "if (wind_blade_gives_air_aura(ch))", "blade->value[7] = wind_blade_proc_chance()"],
-        "spell_windwalk": ["if (IS_PC(ch)) CharWait(ch, windwalk_pc_lag()); else CharWait(ch, windwalk_npc_lag());",
+        "spell_windwalk": ["if (IS_NPC(ch)) CharWait(ch, windwalk_npc_lag()); else if (!GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS)) CharWait(ch, windwalk_pc_lag());",
                            "distance = windwalk_distance(level, ch)", "!windwalk_unseen_roll(live_rolls)"],
         "spell_frost_beacon": ["set_obj_affected(beacon, frost_beacon_duration(frost_beacon_decay(live_rolls, level), frost)"],
         "spell_vapor_strike": ["af.duration = vapor_strike_duration(level)",
@@ -139,8 +137,8 @@ HANDLER_CALLS = {
         "conjure_void_elemental_impl": ["conjure_void_star_hit_points(live_rolls, GET_LEVEL(mob), charisma)"],
         "conjure_ice_elemental_impl": ["conjure_ice_frost_hit_points(live_rolls, GET_LEVEL(mob), charisma)"],
         "spell_storm_empathy": ["af.duration = storm_empathy_duration(level)"],
-        "spell_greater_ethereal_recharge": ["healpoints = greater_ethereal_recharge_healing(live_rolls, ch)"],
-        "spell_ethereal_recharge": ["healpoints = ethereal_recharge_healing(live_rolls, level)",
+        "spell_greater_ethereal_recharge": ["greater_ethereal_recharge_healing(live_rolls, ch)"],
+        "spell_ethereal_recharge": ["ethereal_recharge_healing(live_rolls, level)",
                                     "GET_HIT(victim) + ethereal_recharge_air_cap()"],
         "spell_arcane_whirlwind": ["arcane_whirlwind_roll(live_rolls) < level"],
         "spell_purge": ["dam = purge_damage(level, GET_LEVEL(victim))"],
@@ -167,8 +165,7 @@ HANDLER_CALLS = {
         "spell_tempest": ["cast_as_damage_area(ch, spell_single_tempest, level", "CharWait(ch, tempest_lag())"],
         "spell_wind_rage": ["af.duration = wind_rage_duration(level)", "af.modifier = wind_rage_wisdom_max(level)",
                             "if (wind_rage_quickens(level))", "af.modifier = wind_rage_spell_pulse(level)"],
-        "spell_ethereal_alliance": ["af1.duration = ethereal_alliance_duration()",
-                                    "af2.duration = ethereal_alliance_duration()"],
+        "spell_ethereal_alliance": ["af.duration = ethereal_alliance_duration()"],
         "spell_comet": ["dam = comet_damage(live_rolls, level)", "dam = comet_star_damage(live_rolls, level)",
                         "dam = comet_failed_save(dam)"],
         "spell_cosmic_vacuum": ["success_chance = cosmic_success_chance(GET_LEVEL(ch), GET_LEVEL(victim))",
@@ -578,9 +575,9 @@ int main() {
     assert(contains(storm_empathy_facts(&ch), "  Duration: 56-57 game hours (70-71.25 minutes) at your level, 56\n"
                                               "  Cold and lightning spell damage: 15% less\n"
                                               "  Lightning breath damage: 20% less\n"));
-    assert(contains(greater_ethereal_recharge_facts(&ch), "  Healing: 150-280 at your level, 56\n"));
-    assert(contains(ethereal_recharge_facts(&ch), "  Healing: 5-150 at your level, 56\n"
-                                                  "  It also cures blindness.\n"));
+    assert(contains(greater_ethereal_recharge_facts(&ch), "  Healing on an Ethermancer or your ally: 200, or 250 in Ethereal Form\n"));
+    assert(contains(ethereal_recharge_facts(&ch), "  Self healing: 100, or 150 in Ethereal Form\n"
+                                                  "  Healing on your active ally: 100\n"));
     assert(contains(arcane_whirlwind_facts(&ch), "  Chance to steal each spell: 56 in 101 at your level, 56\n"));
     assert(contains(purge_facts(&ch), "  Damage: 1680 at your level, 56, less 10 per target level\n"));
     assert(contains(induce_tupor_facts(&ch), "  Sleep: 20 seconds\n  Target wakes after: 20 seconds\n"
@@ -718,7 +715,7 @@ int main() {
     assert(wind_blade_facts(&ch).find("cold spell damage") == std::string::npos);
     assert(contains(conjure_air_facts(&ch), "  If it outlevels you, by charisma: attacks, gone in 5 seconds to 10 seconds\n"));
     ch = viewer(viewers[1], 10);
-    assert(contains(greater_ethereal_recharge_facts(&ch), "  Healing: 50-150 at your level, 10\n"));
+    assert(contains(greater_ethereal_recharge_facts(&ch), "  Healing on an Ethermancer or your ally: 200, or 250 in Ethereal Form\n"));
     ch = viewer(viewers[1], 20);
     assert(ethereal_recharge_facts(&ch).find("rolled twice") == std::string::npos);
     ch = viewer(viewers[1], 30);
@@ -726,7 +723,7 @@ int main() {
     ch = viewer(viewers[1], 31);
     assert(ethereal_recharge_facts(&ch).find("rolled twice") == std::string::npos);
     ch = viewer(viewers[1], 35);
-    assert(contains(faerie_sight_facts(&ch), "  Detect invisibility: not at your level\n"));
+    assert(contains(faerie_sight_facts(&ch), "  Detect invisibility: with a faerie dust\n"));
     ch = viewer(viewers[1], 50);
     assert(wind_rage_facts(&ch).find("Spell pulse") == std::string::npos);
     assert(contains(ice_spikes_facts(&ch), "  Spikes: 3-4 at your level, 50\n"));
@@ -825,8 +822,10 @@ def check_sources():
     assert "stop_fighting" not in travel
     assert "can_relocate_to(ch, victim)" in travel
     allied = function_bodies(code, r"\bstatic\s+bool\s+ethereal_travel_allied\s*\(")[0]
-    assert "is_linked_to(passenger, caster, LNK_ETHEREAL)" in allied
-    assert "is_linked_to(caster, passenger, LNK_CONSENT)" in allied
+    assert "ethereal_alliance_active(caster, passenger)" in allied
+    shared = function_bodies(code, r"\bbool\s+ethereal_alliance_active\s*\(")[0]
+    assert "is_linked_to(recipient, caster, LNK_ETHEREAL)" in shared
+    assert "is_linked_to(caster, recipient, LNK_CONSENT)" in shared
     assert "can_enter_room(member, location, FALSE)" in travel
     assert travel.index("if (IS_FIGHTING(member))") < travel.index("CharWait(member, lag)")
     for handler, level_call in (("conjure_air_impl", "conjured_elemental_spec_level(level)"),

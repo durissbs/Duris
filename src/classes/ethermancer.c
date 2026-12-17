@@ -300,118 +300,58 @@ std::string faerie_sight_facts(P_char ch)
 					std::to_string(level)) +
 	       fact("Detect invisibility", faerie_sight_detects_invisible(ch) ?
 						   "yes, at your level" :
-						   "not at your level") +
+						   GET_LEVEL(ch) >= 31 ? "with a faerie dust" :
+								 "not at your level") +
 	       "  Carrying faerie dust uses one to add detect magic, good and evil.\n"
 	       "  Recasting tops up a shorter duration; detect magic costs a dust.\n";
 }
 
-void spell_faerie_sight(int level, P_char ch, char * /*arg*/, [[maybe_unused]] int type,
+void spell_faerie_sight(int level, P_char ch, char * /*arg*/, int /*type*/,
 			P_char victim, P_obj /*tar_obj*/)
 {
+	if (!ch || !victim)
+		return;
 	named_set_ordinary_cast ordinary_cast(victim, SPELL_FAERIE_SIGHT);
-	struct affected_type af;
-	P_obj t_obj;
-	bool refreshed;
-	struct affected_type *pAff;
-
-	if (!(victim && ch))
+	const int duration = faerie_sight_duration(level);
+	const bool dust_free_invis = faerie_sight_detects_invisible(ch);
+	const bool dust_invis = GET_LEVEL(ch) >= 31 && !dust_free_invis;
+	int base_remaining = duration;
+	int dust_remaining = -2;
+	for (auto *af = victim->affected; af; af = af->next)
 	{
-		logit(LOG_EXIT, "spell_faerie_sight: bogus params.");
-		return;
-	}
-
-	if (affected_by_spell(victim, SPELL_FAERIE_SIGHT))
-	{
-		refreshed = FALSE;
-
-		for (pAff = victim->affected; pAff; pAff = pAff->next)
-		{
-			if ((pAff->type == SPELL_FAERIE_SIGHT) &&
-			    (pAff->duration < faerie_sight_duration(level)))
-			{
-				// Takes a faerie dust to refresh the detect magic/good/evil.
-				if (!IS_SET(pAff->bitvector2, AFF2_DETECT_MAGIC) ||
-				    (vnum_in_inv(ch, VOBJ_FORAGE_FAERIE_DUST) > 0))
-				{
-					if (IS_SET(pAff->bitvector2, AFF2_DETECT_MAGIC))
-					{
-						vnum_from_inv(ch, VOBJ_FORAGE_FAERIE_DUST, 1);
-					}
-					pAff->duration = faerie_sight_duration(level);
-					refreshed = TRUE;
-				}
-			}
-		}
-
-		if (!IS_AFFECTED2(victim, AFF2_DETECT_MAGIC) &&
-		    (vnum_in_inv(ch, VOBJ_FORAGE_FAERIE_DUST) > 0))
-		{
-			vnum_from_inv(ch, VOBJ_FORAGE_FAERIE_DUST, 1);
-			memset(&af, 0, sizeof(af));
-			af.type = SPELL_FAERIE_SIGHT;
-			af.duration = faerie_sight_duration(level);
-			af.bitvector2 = AFF2_DETECT_MAGIC | AFF2_DETECT_GOOD | AFF2_DETECT_EVIL;
-			affect_to_char(victim, &af);
-			send_to_char("&+mYour eyes begin to twinkle even &+Mmore&+m.&n\r\n",
-				     victim);
-			refreshed = TRUE;
-		}
-		if (!refreshed)
-		{
-			send_to_char("Nothing happens.\n", victim);
-		}
+		if (af->type != SPELL_FAERIE_SIGHT || (af->flags & AFFTYPE_SET_AFFECT))
+			continue;
+		if (IS_SET(af->bitvector2, AFF2_DETECT_MAGIC))
+			dust_remaining = MAX(dust_remaining, af->duration);
 		else
-		{
-			send_to_char("Your eyes feel &+mwonderful&n.\n", victim);
-		}
-		return;
+			base_remaining = MAX(base_remaining, af->duration);
 	}
-
-	memset(&af, 0, sizeof(af));
+	// At most one dust per cast; it is only consumed if extending the dust effect.
+	if (dust_remaining < duration && vnum_in_inv(ch, VOBJ_FORAGE_FAERIE_DUST) > 0)
+	{
+		vnum_from_inv(ch, VOBJ_FORAGE_FAERIE_DUST, 1);
+		dust_remaining = duration;
+	}
+	// Canonicalize legacy duplicate records without removing equipment set grants.
+	for (auto *af = victim->affected, *next = af; af; af = next)
+	{
+		next = af->next;
+		if (af->type == SPELL_FAERIE_SIGHT && !(af->flags & AFFTYPE_SET_AFFECT))
+			affect_remove(victim, af);
+	}
+	struct affected_type af{};
 	af.type = SPELL_FAERIE_SIGHT;
-	af.duration = faerie_sight_duration(level);
-	af.bitvector = AFF_FARSEE;
-
+	af.duration = base_remaining;
+	af.bitvector = AFF_FARSEE | (dust_free_invis ? AFF_DETECT_INVISIBLE : 0);
 	affect_to_char(victim, &af);
-
-	if (faerie_sight_detects_invisible(ch))
+	if (dust_remaining >= 0)
 	{
-		af.bitvector = af.bitvector | AFF_DETECT_INVISIBLE;
-		af.bitvector2 = 0;
+		af.duration = dust_remaining;
+		af.bitvector = dust_invis ? AFF_DETECT_INVISIBLE : 0;
+		af.bitvector2 = AFF2_DETECT_MAGIC | AFF2_DETECT_GOOD | AFF2_DETECT_EVIL;
+		affect_to_char(victim, &af);
 	}
-
-	/* Changed this to the below, can change it back if 2 dusts do anything.
-	  for (count = 0, t_obj = ch->carrying; t_obj; t_obj = next_obj)
-	  {
-	    next_obj = t_obj->next_content;
-
-	    if (obj_index[t_obj->R_num].virtual_number == VOBJ_FORAGE_FAERIE_DUST)
-	    {
-	      used_obj[count] = t_obj;
-	      count++;
-	    }
-	  }
-
-	  if( GET_LEVEL(ch) >= 50 || count > 0 )
-	  {
-	    af.bitvector2 = AFF2_DETECT_MAGIC | AFF2_DETECT_GOOD | AFF2_DETECT_EVIL;
-
-	    if( count > 0 )
-	       extract_obj(used_obj[0]);
-	  }
-	*/
-	for (t_obj = ch->carrying; t_obj; t_obj = t_obj->next_content)
-	{
-		if (OBJ_VNUM(t_obj) == VOBJ_FORAGE_FAERIE_DUST)
-		{
-			af.bitvector2 = AFF2_DETECT_MAGIC | AFF2_DETECT_GOOD | AFF2_DETECT_EVIL;
-			extract_obj(t_obj);
-			break;
-		}
-	}
-
-	affect_to_char(victim, &af);
-	send_to_char("&+mYour eyes begin to twinkle.&n\r\n", ch);
+	send_to_char("&+mYour eyes begin to twinkle.&n\r\n", victim);
 }
 
 // The target's armor class worsens by this much and the caster's improves by it.
@@ -962,7 +902,9 @@ std::string windwalk_facts(P_char ch)
 	return fact("Range", std::to_string(windwalk_distance(level, ch)) +
 				     " rooms by exits, either way, at your level, " +
 				     std::to_string(level)) +
-	       fact("Your lag", seconds(IS_PC(ch) ? windwalk_pc_lag() : windwalk_npc_lag()) +
+	       fact("Your lag", seconds(IS_NPC(ch) ? windwalk_npc_lag() :
+					GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS) ? 0 :
+					windwalk_pc_lag()) +
 					", even if it fails") +
 	       fact("Chance each onlooker misses you going or coming",
 		    "1 in " + std::to_string(windwalk_unseen_roll(highest_rolls) -
@@ -987,10 +929,10 @@ void spell_windwalk(int level, P_char ch, char * /*arg*/, int /*type*/, P_char v
 		return;
 	}
 
-	if (IS_PC(ch))
-		CharWait(ch, windwalk_pc_lag());
-	else
+	if (IS_NPC(ch))
 		CharWait(ch, windwalk_npc_lag());
+	else if (!GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS))
+		CharWait(ch, windwalk_pc_lag());
 
 	if (!victim)
 	{
@@ -1918,6 +1860,9 @@ static int greater_ethereal_recharge_healing(const Rolls &rolls, P_char ch)
 
 std::string greater_ethereal_recharge_facts(P_char ch)
 {
+	if (ch->player.m_class & CLASS_ETHERMANCER)
+		return fact("Healing on an Ethermancer or your ally", "200, or 250 in Ethereal Form") +
+		       "  Also cures blindness; elemental pet healing is unchanged.\n";
 	return fact("Healing", show({ greater_ethereal_recharge_healing(lowest_rolls, ch),
 				      greater_ethereal_recharge_healing(highest_rolls, ch) }) +
 				       " at your level, " + std::to_string(GET_LEVEL(ch))) +
@@ -1930,6 +1875,9 @@ void spell_greater_ethereal_recharge(int level, P_char ch, char * /*arg*/, int /
 {
 	int healpoints;
 
+	const bool ether_target = IS_PC(ch) && GET_CLASS(ch, CLASS_ETHERMANCER) &&
+				  IS_PC(victim) && (GET_CLASS(victim, CLASS_ETHERMANCER) ||
+						    ethereal_alliance_active(ch, victim));
 	if (IS_PC_PET(victim) && GET_RACE(victim) != RACE_A_ELEMENTAL &&
 	    GET_RACE(victim) != RACE_V_ELEMENTAL)
 	{
@@ -1937,7 +1885,7 @@ void spell_greater_ethereal_recharge(int level, P_char ch, char * /*arg*/, int /
 		return;
 	}
 
-	if (!IS_PC_PET(victim) && !IS_AFFECTED4(victim, AFF4_PHANTASMAL_FORM))
+	if (!ether_target && !IS_PC_PET(victim) && !IS_AFFECTED4(victim, AFF4_PHANTASMAL_FORM))
 	{
 		send_to_char("They are not composed of ethereal matter...\r\n", ch);
 		return;
@@ -1945,7 +1893,8 @@ void spell_greater_ethereal_recharge(int level, P_char ch, char * /*arg*/, int /
 
 	spell_cure_blind(level, ch, NULL, SPELL_TYPE_SPELL, victim, tar_obj);
 
-	healpoints = greater_ethereal_recharge_healing(live_rolls, ch);
+	healpoints = ether_target ? (affected_by_spell(victim, SPELL_ETHEREAL_FORM) ? 250 : 200) :
+				     greater_ethereal_recharge_healing(live_rolls, ch);
 	heal(victim, ch, healpoints, GET_MAX_HIT(victim));
 
 	if (victim != ch)
@@ -1978,6 +1927,10 @@ static int ethereal_recharge_air_cap()
 
 std::string ethereal_recharge_facts(P_char ch)
 {
+	if (ch->player.m_class & CLASS_ETHERMANCER)
+		return fact("Self healing", "100, or 150 in Ethereal Form") +
+		       fact("Healing on your active ally", "100") +
+		       "  Also cures blindness; elemental pet healing is unchanged.\n";
 	const int level = GET_LEVEL(ch);
 	const int high = ethereal_recharge_healing(highest_rolls, level);
 	std::string text =
@@ -1995,6 +1948,9 @@ void spell_ethereal_recharge(int level, P_char ch, char * /*arg*/, int /*type*/,
 			     P_obj tar_obj)
 {
 	int healpoints;
+	const bool ether_caster = IS_PC(ch) && GET_CLASS(ch, CLASS_ETHERMANCER);
+	const bool ether_self = ether_caster && ch == victim;
+	const bool ether_ally = ether_caster && ethereal_alliance_active(ch, victim);
 	const bool air_self = ch == victim && IS_PC(ch) && GET_SPEC(ch, CLASS_CONJURER, SPEC_AIR) &&
 			      affected_by_spell(ch, SPELL_AIR_FORM);
 
@@ -2005,7 +1961,8 @@ void spell_ethereal_recharge(int level, P_char ch, char * /*arg*/, int /*type*/,
 		return;
 	}
 
-	if (!air_self && !IS_PC_PET(victim) && !IS_AFFECTED4(victim, AFF4_PHANTASMAL_FORM))
+	if (!air_self && !ether_self && !ether_ally && !IS_PC_PET(victim) &&
+	    !IS_AFFECTED4(victim, AFF4_PHANTASMAL_FORM))
 	{
 		send_to_char("They are not composed of ethereal matter...\r\n", ch);
 		return;
@@ -2013,7 +1970,8 @@ void spell_ethereal_recharge(int level, P_char ch, char * /*arg*/, int /*type*/,
 
 	spell_cure_blind(level, ch, NULL, SPELL_TYPE_SPELL, victim, tar_obj);
 
-	healpoints = ethereal_recharge_healing(live_rolls, level);
+	healpoints = ether_self ? (affected_by_spell(ch, SPELL_ETHEREAL_FORM) ? 150 : 100) :
+		     ether_ally ? 100 : ethereal_recharge_healing(live_rolls, level);
 	heal(victim, ch, healpoints,
 	     air_self ? MIN(GET_MAX_HIT(victim), GET_HIT(victim) + ethereal_recharge_air_cap()) :
 			GET_MAX_HIT(victim));
@@ -2046,14 +2004,14 @@ std::string arcane_whirlwind_facts(P_char ch)
 		    std::to_string(level) + " in " + std::to_string(outcomes) + " at your level, " +
 			    std::to_string(level)) +
 	       "  A stolen spell is cast on you at the target's level.\n"
-	       "  Self-only, aggressive and stored spells cannot be stolen.\n";
+	       "  Eligible self-only buffs are dispelled instead of stolen.\n"
+	       "  Protected and aggressive effects are excluded.\n";
 }
 
 void spell_arcane_whirlwind(int level, P_char ch, char * /*arg*/, [[maybe_unused]] int type,
 			    P_char victim, P_obj /*tar_obj*/)
 {
 	int success = 0;
-	struct affected_type *aff;
 
 	if (IS_TRUSTED(victim))
 	{
@@ -2061,29 +2019,44 @@ void spell_arcane_whirlwind(int level, P_char ch, char * /*arg*/, [[maybe_unused
 		return;
 	}
 
-	if (victim->affected)
+	// Roll once per spell, not once per affect record. Never steal or dispel a
+	// protected, linked, equipment, permanent, or stored effect.
+	constexpr unsigned protected_flags = AFFTYPE_STORE | AFFTYPE_LINKED_CH |
+		AFFTYPE_LINKED_OBJ | AFFTYPE_SET_AFFECT | AFFTYPE_SET_SUSPENDED | AFFTYPE_NOSAVE;
+	std::vector<int> candidates;
+	for (auto *af = victim->affected; af; af = af->next)
+		if (IS_SPELL(af->type) && skills[af->type].spell_pointer &&
+		    !(skills[af->type].targets & TAR_AGGRO) &&
+		    std::find(candidates.begin(), candidates.end(), af->type) == candidates.end())
+			candidates.push_back(af->type);
+
+	for (int spell : candidates)
 	{
-		struct affected_type *next;
-
-		for (aff = victim->affected; aff; aff = next)
+		if (!IS_ALIVE(ch) || !IS_ALIVE(victim))
+			return;
+		bool eligible = false;
+		for (auto *af = victim->affected; af; af = af->next)
 		{
-			next = aff->next;
-
-			if (arcane_whirlwind_roll(live_rolls) < level)
+			if (af->type != spell)
+				continue;
+			if ((af->flags & protected_flags) || af->duration < 0)
 			{
-				if (IS_SPELL(aff->type) && skills[aff->type].spell_pointer &&
-				    !(skills[aff->type].targets & TAR_SELF_ONLY) &&
-				    !(skills[aff->type].targets & TAR_AGGRO) &&
-				    !(aff->flags & AFFTYPE_STORE))
-				{
-					success++;
-					skills[aff->type].spell_pointer(GET_LEVEL(victim), ch, 0,
-									SPELL_TYPE_SPELL, ch, 0);
-					wear_off_message(victim, aff);
-					affect_remove(victim, aff);
-				}
+				eligible = false;
+				break;
 			}
+			eligible = true;
 		}
+		if (!eligible || !(arcane_whirlwind_roll(live_rolls) < level))
+			continue;
+		if (!(skills[spell].targets & TAR_SELF_ONLY))
+			skills[spell].spell_pointer(GET_LEVEL(victim), ch, 0, SPELL_TYPE_SPELL, ch, 0);
+		if (!IS_ALIVE(ch) || !IS_ALIVE(victim))
+			return;
+		P_char remaining = dispel_character_affect(ch, victim, spell);
+		if (remaining)
+			++success;
+		if (remaining && remaining != victim)
+			return;
 	}
 
 	if (success)
@@ -2728,79 +2701,133 @@ double ethereal_alliance_damage_mod()
 	return -0.5;
 }
 
-std::string ethereal_alliance_facts(P_char /*ch*/)
+static int ethereal_alliance_capacity(P_char ch)
+{
+	return GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS) ? 4 : 2;
+}
+
+bool ethereal_alliance_active(P_char caster, P_char recipient)
+{
+	return IS_ALIVE(caster) && IS_ALIVE(recipient) && IS_PC(caster) && IS_PC(recipient) &&
+	       GET_CLASS(caster, CLASS_ETHERMANCER) && caster->group &&
+	       caster->group == recipient->group &&
+	       affected_by_spell(caster, SPELL_ETHEREAL_ALLIANCE) &&
+	       affected_by_spell(recipient, SPELL_ETHEREAL_ALLIANCE) &&
+	       is_linked_to(recipient, caster, LNK_ETHEREAL) &&
+	       is_linked_to(caster, recipient, LNK_CONSENT);
+}
+
+void end_ethereal_alliance(P_char ch)
+{
+	if (!ch)
+		return;
+	while (P_char caster = get_linking_char(ch, LNK_ETHEREAL))
+		unlink_char(caster, ch, LNK_ETHEREAL);
+	clear_links(ch, LNK_ETHEREAL);
+}
+
+void ethereal_alliance_broken(struct char_link_data *link)
+{
+	// Both references have already been detached. Never sever another ally's link.
+	P_char caster = link->linking;
+	P_char recipient = link->linked;
+	affect_from_char(recipient, SPELL_ETHEREAL_ALLIANCE);
+	if (!get_linked_char(caster, LNK_ETHEREAL))
+		affect_from_char(caster, SPELL_ETHEREAL_ALLIANCE);
+}
+
+void ethereal_consent_broken(struct char_link_data *link)
+{
+	// Consent flows recipient -> caster, whereas alliance flows caster -> recipient.
+	unlink_char(link->linked, link->linking, LNK_ETHEREAL);
+}
+
+P_char ethereal_alliance_damage_partner(P_char victim)
+{
+	// Share the historic 50% with only one active, co-located partner, not 50% per
+	// link. Do not transfer combat damage to allies in another room.
+	P_char caster = get_linking_char(victim, LNK_ETHEREAL);
+	if (ethereal_alliance_active(caster, victim) && caster->in_room == victim->in_room)
+		return caster;
+	for (auto *link = victim->linking; link; link = link->next_linking)
+		if (link->type == LNK_ETHEREAL && link->linked->in_room == victim->in_room &&
+		    ethereal_alliance_active(victim, link->linked))
+			return link->linked;
+	return NULL;
+}
+
+std::string ethereal_alliance_facts(P_char ch)
 {
 	return fact("Duration", game_hours(ethereal_alliance_duration())) +
 	       fact("Spell damage to either of you",
 		    damage_change(1.0 + ethereal_alliance_damage_mod())) +
 	       fact("Share of it the other ally takes",
 		    std::to_string((int)(ethereal_alliance_partner_damage(1.0) * 100)) + "%") +
-	       "  The player turns invisible while it lasts.\n"
-	       "  Needs your ethereal form and another player's consent.\n";
+	       fact("Maximum allied group members", std::to_string(ethereal_alliance_capacity(ch))) +
+	       "  Grants recipients invisibility, fly and haste.\n"
+	       "  Spell damage sharing requires a partner in the room.\n"
+	       "  Needs your ethereal form and a group member's consent.\n";
 }
 
-// Windtalker spec
-
-void spell_ethereal_alliance(int /*level*/, P_char ch, char * /*arg*/, [[maybe_unused]] int type,
+void spell_ethereal_alliance(int /*level*/, P_char ch, char * /*arg*/, int /*type*/,
 			     P_char victim, P_obj /*tar_obj*/)
 {
-	struct affected_type af1, af2;
-
-	bzero(&af1, sizeof(af1));
-	bzero(&af2, sizeof(af2));
-
-	af1.type = SPELL_ETHEREAL_ALLIANCE;
-
-	if (!ch || !victim || ch == victim)
-	{
+	if (!IS_ALIVE(ch) || !IS_ALIVE(victim) || ch == victim || IS_NPC(ch) ||
+	    IS_NPC(victim) || !GET_CLASS(ch, CLASS_ETHERMANCER))
 		return;
-	}
 
-	if (IS_NPC(victim))
+	if (!ch->group || ch->group != victim->group || !is_linked_to(ch, victim, LNK_CONSENT))
 	{
-		send_to_char("I don't think so.\n", ch);
-		return;
-	}
-
-	if (!is_linked_to(ch, victim, LNK_CONSENT))
-	{
-		send_to_char("They won't appreciate it.\n", ch);
-		return;
-	}
-
-	if (get_linked_char(ch, LNK_ETHEREAL) || get_linking_char(victim, LNK_ETHEREAL))
-	{
-		send_to_char("You already have an ethereal alliance.\n", ch);
+		send_to_char("They must be a consenting member of your group.\r\n", ch);
 		return;
 	}
 
 	if (!affected_by_spell(ch, SPELL_ETHEREAL_FORM))
 	{
-		send_to_char("You must be in ethereal form.\n", ch);
+		send_to_char("You must be in ethereal form.\r\n", ch);
 		return;
 	}
 
-	af1.type = SPELL_ETHEREAL_ALLIANCE;
-	af1.duration = ethereal_alliance_duration();
-	af1.bitvector5 = AFF5_ETHEREAL_ALLIANCE;
+	if (ethereal_alliance_active(ch, victim))
+	{
+		get_spell_from_char(victim, SPELL_ETHEREAL_ALLIANCE)->duration =
+			ethereal_alliance_duration();
+		send_to_char("You renew your ethereal alliance.\r\n", ch);
+		return;
+	}
 
-	// Removing phantasmal form and passdoor from target,
-	// that's way too powerful for a basher/shreader.
-	af2.type = SPELL_ETHEREAL_ALLIANCE;
-	af2.duration = ethereal_alliance_duration();
-	af2.bitvector = AFF_INVISIBLE;
-	// af2.bitvector2 = AFF2_PASSDOOR;
-	// af2.bitvector4 = AFF4_PHANTASMAL_FORM;
-	af2.bitvector5 = AFF5_ETHEREAL_ALLIANCE;
+	// Prevent chains, cycles, conflicting caster ownership, and duplicate affects.
+	if (get_linking_char(ch, LNK_ETHEREAL) || get_linking_char(victim, LNK_ETHEREAL) ||
+	    get_linked_char(victim, LNK_ETHEREAL))
+	{
+		send_to_char("An existing ethereal alliance prevents this connection.\r\n", ch);
+		return;
+	}
+	int count = 0;
+	for (auto *link = ch->linking; link; link = link->next_linking)
+		if (link->type == LNK_ETHEREAL)
+			++count;
+	if (count >= ethereal_alliance_capacity(ch))
+	{
+		send_to_char("You cannot maintain any more ethereal alliances.\r\n", ch);
+		return;
+	}
 
-	affect_to_char(victim, &af2);
-	affect_to_char(ch, &af1);
-
+	// A caster's marker lasts exactly as long as at least one recipient's timed
+	// affect. Neither side may survive a save without its runtime relationship.
+	struct affected_type af{};
+	af.type = SPELL_ETHEREAL_ALLIANCE;
+	af.flags = AFFTYPE_NOSAVE;
+	af.bitvector5 = AFF5_ETHEREAL_ALLIANCE;
+	af.duration = -1;
+	if (!affected_by_spell(ch, SPELL_ETHEREAL_ALLIANCE))
+		affect_to_char(ch, &af);
+	af.duration = ethereal_alliance_duration();
+	af.bitvector = AFF_INVISIBLE | AFF_FLY | AFF_HASTE;
+	affect_to_char(victim, &af);
+	link_char(ch, victim, LNK_ETHEREAL);
 	act("&+CYou form an ethereal connection with $N.", FALSE, ch, 0, victim, TO_CHAR);
 	act("&+CYou form an ethereal connection with $n.", FALSE, ch, 0, victim, TO_VICT);
-
-	link_char(ch, victim, LNK_ETHEREAL);
-	return;
 }
 
 // Cosmomancer spec
@@ -3659,11 +3686,7 @@ std::string ethereal_travel_facts(P_char /*ch*/)
 
 static bool ethereal_travel_allied(P_char caster, P_char passenger)
 {
-	return IS_PC(passenger) && caster->group && caster->group == passenger->group &&
-	       affected_by_spell(caster, SPELL_ETHEREAL_ALLIANCE) &&
-	       affected_by_spell(passenger, SPELL_ETHEREAL_ALLIANCE) &&
-	       is_linked_to(passenger, caster, LNK_ETHEREAL) &&
-	       is_linked_to(caster, passenger, LNK_CONSENT);
+	return ethereal_alliance_active(caster, passenger);
 }
 
 void spell_ethereal_travel(int /*level*/, P_char ch, char * /*arg*/, int /*type*/, P_char victim,

@@ -2345,6 +2345,7 @@ void affect_remove(P_char ch, struct affected_type *af)
 		disarm_char_nevents(ch, event_web_spray);
 	}
 
+	const bool alliance_ended = af->type == SPELL_ETHEREAL_ALLIANCE;
 	mm_release(dead_affect_pool, af);
 
 	af = NULL;
@@ -2359,6 +2360,8 @@ void affect_remove(P_char ch, struct affected_type *af)
 	/* Update web client affects display */
 	update_groupies(ch);
 	gmcp_char_affects(ch);
+	if (alliance_ended)
+		end_ethereal_alliance(ch);
 }
 
 /*
@@ -3047,7 +3050,7 @@ void initialize_links()
 {
 	memset(link_types, 0, sizeof(link_types));
 
-	define_link(LNK_CONSENT, "CONSENT", NULL, LNKFLG_EXCLUSIVE);
+	define_link(LNK_CONSENT, "CONSENT", ethereal_consent_broken, LNKFLG_EXCLUSIVE);
 	define_link(LNK_RIDING, "RIDING", NULL, LNKFLG_EXCLUSIVE);
 	define_link(LNK_GUARDING, "GUARDING", guard_broken, LNKFLG_ROOM);
 	define_link(LNK_EVENT, "EVENT", event_broken, LNKFLG_NONE);
@@ -3058,7 +3061,7 @@ void initialize_links()
 	define_link(LNK_PET, "PET", charm_broken, LNKFLG_AFFECT | LNKFLG_EXCLUSIVE);
 	define_link(LNK_ESSENCE_OF_WOLF, "ESSENCE", essence_broken, LNKFLG_ROOM | LNKFLG_EXCLUSIVE);
 	define_link(LNK_BLOOD_ALLIANCE, "BLOOD_ALLIANCE", NULL, LNKFLG_EXCLUSIVE);
-	define_link(LNK_ETHEREAL, "ALLIED", NULL, LNKFLG_EXCLUSIVE);
+	define_link(LNK_ETHEREAL, "ALLIED", ethereal_alliance_broken, LNKFLG_NONE);
 	define_link(LNK_CAST_ROOM, "CAST_ROOM", casting_broken, LNKFLG_ROOM);
 	define_link(LNK_CAST_WORLD, "CAST_WORLD", casting_broken, LNKFLG_NONE);
 	define_link(LNK_PALADIN_AURA, "PALADIN_AURA", aura_broken, LNKFLG_AFFECT | LNKFLG_ROOM);

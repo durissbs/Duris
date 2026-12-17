@@ -3490,8 +3490,11 @@ void event_spellcast(P_char ch, P_char victim, P_obj /*obj*/, void *data)
 	}
 	*/
 	// Successful Tempest group travel imposes no additional caster recovery.
-	if (arg->spell != SPELL_ETHEREAL_TRAVEL ||
-	    !GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS) || ch->in_room == room)
+	const bool tempest = GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS);
+	const bool lagless = tempest &&
+			     (arg->spell == SPELL_WINDWALK || arg->spell == SPELL_WAY_OF_THE_WIND ||
+			      (arg->spell == SPELL_ETHEREAL_TRAVEL && ch->in_room != room));
+	if (!lagless)
 		CharWait(ch, PULSE_SPELLCAST / 2);
 }
 

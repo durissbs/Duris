@@ -404,7 +404,8 @@ void do_consent(P_char ch, char *argument, int /*cmd*/)
 	/*  snprintf(Gbuf3, MAX_STRING_LENGTH, "You now give consent to %s.\r\n", GET_NAME(target));
 	    send_to_char(Gbuf3, ch); */
 	act("You attempt to give consent...", FALSE, ch, 0, target, TO_CHAR);
-	link_char(ch, target, LNK_CONSENT);
+	if (!is_linked_to(target, ch, LNK_CONSENT))
+		link_char(ch, target, LNK_CONSENT);
 	act("$n has just given you $s consent.", FALSE, ch, 0, target, TO_VICT);
 }
 

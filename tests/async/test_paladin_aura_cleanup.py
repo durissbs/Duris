@@ -93,6 +93,7 @@ void disarm_char_nevents(P_char ch, decltype(&event_apply_group_auras) callback)
     ++purges;
 }
 void update_skills(P_char ch) { ++updates; updated = ch; }
+void end_ethereal_alliance(P_char) {}
 void forget_spells(P_char, int) { ++forgotten; }
 char *one_argument(const char *text, char *word) { std::strcpy(word, text); return word; }
 P_char get_char_room_vis(P_char, const char *) { return selected; }

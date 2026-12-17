@@ -7469,6 +7469,8 @@ void spell_dark_compact(int /*level*/, P_char /*ch*/, char * /*arg*/, int /*type
 // The caster's lag after relocate or way of the wind, in pulses.
 static int relocate_lag(P_char ch)
 {
+	if (IS_PC(ch) && GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS))
+		return 0;
 	if (GET_SPEC(ch, CLASS_SORCERER, SPEC_SHADOW))
 		return 4;
 	else if (IS_PC(ch) && GET_SPEC(ch, CLASS_CONJURER, SPEC_AIR))
@@ -7492,7 +7494,9 @@ void spell_relocate(int /*level*/, P_char ch, char * /*arg*/, int /*type*/, P_ch
 		return;
 	}
 
-	CharWait(ch, relocate_lag(ch));
+	const int lag = relocate_lag(ch);
+	if (lag > 0)
+		CharWait(ch, lag);
 
 	if (!can_relocate_to(ch, victim))
 	{
