@@ -4095,6 +4095,15 @@ static int resting_posture(P_char ch)
 	return MIN(POS_SITTING, GET_POS(ch));
 }
 
+/* A sleeper asleep on its feet wakes still standing and alert; any other sleeper wakes
+ * resting in its resting posture.  Never produces POS_STANDING + STAT_RESTING. */
+static int woken_state(P_char ch)
+{
+	if (GET_POS(ch) == POS_STANDING)
+		return POS_STANDING + STAT_NORMAL;
+	return resting_posture(ch) + STAT_RESTING;
+}
+
 static void log_standing_resting_recovery(P_char ch, const char *command)
 {
 	logit(LOG_DEBUG, "posture-state: %s recovered POS_STANDING+STAT_RESTING during %s.",
@@ -4813,8 +4822,7 @@ void do_wake(P_char ch, char *argument, int /*cmd*/)
 						}
 						act("You wake $M up.", FALSE, ch, 0, tmp_char,
 						    TO_CHAR);
-						SET_POS(tmp_char,
-							resting_posture(tmp_char) + STAT_RESTING);
+						SET_POS(tmp_char, woken_state(tmp_char));
 						update_group_vitals(tmp_char);
 						gmcp_char_vitals(tmp_char);
 						act("You are awakened by $n.", FALSE, ch, 0,
@@ -4857,7 +4865,7 @@ void do_wake(P_char ch, char *argument, int /*cmd*/)
 					stop_memorizing(ch, memorization_stop_reason::voluntary);
 				}
 
-				SET_POS(ch, resting_posture(ch) + STAT_RESTING);
+				SET_POS(ch, woken_state(ch));
 				update_group_vitals(ch);
 				gmcp_char_vitals(ch);
 				telemetry_gameplay_context_changed(ch);

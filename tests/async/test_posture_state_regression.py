@@ -27,8 +27,10 @@ def assert_wake_producer_is_normalized() -> None:
     # do_sleep may preserve a chosen posture while the character is asleep;
     # do_wake must convert standing sleep into the canonical resting posture.
     assert "SET_POS(ch, GET_POS(ch) + STAT_SLEEPING);" in sleep
-    assert "resting_posture(tmp_char) + STAT_RESTING" in wake
-    assert "resting_posture(ch) + STAT_RESTING" in wake
+    # A standing sleeper wakes standing and alert; other sleepers wake resting.
+    assert "SET_POS(tmp_char, woken_state(tmp_char));" in wake
+    assert "SET_POS(ch, woken_state(ch));" in wake
+    assert "static int woken_state(P_char ch)" in source
     assert "SET_POS(tmp_char, GET_POS(tmp_char) + STAT_RESTING);" not in wake
     assert "SET_POS(ch, GET_POS(ch) + STAT_RESTING);" not in wake
     assert "static int resting_posture(P_char ch)" in source
@@ -232,6 +234,23 @@ int main()
         assert(gmcp_calls == 0 && stop_memorizing_calls == 0 && recovery_logs == 0);
     }
 
+    // Waking: asleep on its feet -> still standing, alert (no clamber, never
+    // standing+resting); asleep sitting/kneeling/prone -> resting_posture, resting.
+    {
+        char_data ch{};
+        SET_POS(&ch, POS_STANDING + STAT_SLEEPING);
+        SET_POS(&ch, woken_state(&ch));
+        assert_state(&ch, POS_STANDING, STAT_NORMAL);
+    }
+    for (int posture : {POS_PRONE, POS_KNEELING, POS_SITTING})
+    {
+        char_data ch{};
+        SET_POS(&ch, posture + STAT_SLEEPING);
+        SET_POS(&ch, woken_state(&ch));
+        // resting_posture: kneeling (2) wakes sitting (1); prone and sitting keep their posture.
+        assert_state(&ch, posture == POS_KNEELING ? POS_SITTING : posture, STAT_RESTING);
+    }
+
     // A standing sleeper must still be told to wake rather than normalized.
     {
         char_data ch{};
@@ -297,7 +316,7 @@ int main()
         assert(output.empty() && recovery_logs == 0);
     }
 
-    std::puts("posture state regression passed: healing producer, wake contract, mixed rest/stand recovery, idempotence, workaround, and guards");
+    std::puts("posture state regression passed: healing producer, wake contract (standing sleeper stays standing), mixed rest/stand recovery, idempotence, workaround, and guards");
 }
 '''
 
@@ -311,6 +330,7 @@ def main() -> None:
         for signature in (
             "static bool standing_and_resting(",
             "static int resting_posture(",
+            "static int woken_state(",
             "static void log_standing_resting_recovery(",
         )
     )

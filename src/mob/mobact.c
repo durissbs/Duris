@@ -9472,6 +9472,10 @@ void event_mob_hunt(P_char ch, [[maybe_unused]] P_char victim, P_obj /*obj*/, vo
 	if (IS_PC(ch))
 		return;
 
+	/* A charmed follower does not hunt; the hunt is dropped, not rescheduled. */
+	if (GET_MASTER(ch) && IS_AFFECTED(ch, AFF_CHARM))
+		return;
+
 	data = (hunt_data *)d;
 	if (!data)
 		return;
@@ -10160,6 +10164,10 @@ void MobRetaliateRange(P_char ch, P_char vict)
 		return;
 
 	if (IS_PC(ch))
+		return;
+
+	/* A charmed follower acts only on orders; it never retaliates or hunts by itself. */
+	if (GET_MASTER(ch) && IS_AFFECTED(ch, AFF_CHARM))
 		return;
 
 	if (GET_STAT(vict) == STAT_DEAD)

@@ -2361,6 +2361,10 @@ void return_home(P_char ch, P_char /*victim*/, P_obj /*obj*/, void * /*data*/)
 	if (IS_PC(ch))
 		return;
 
+	/* A follower has no home to return to; stopping here also ends a running loop. */
+	if (GET_MASTER(ch))
+		return;
+
 	if (real_room(ch->player.birthplace) == NOWHERE)
 		return;
 
