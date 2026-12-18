@@ -6821,9 +6821,9 @@ int raw_damage(P_char ch, P_char victim, double dam, uint flags, struct damage_m
 					obj_to_room(portal, real_room(400000));
 				}
 			}
-			if (victim && killer && IS_PC(victim) && opposite_racewar(killer, victim) &&
-			    !IS_TRUSTED(killer) && !IS_TRUSTED(victim) &&
-			    (messages->type & 0xff000000))
+			if (messages && victim && killer && IS_PC(victim) &&
+			    opposite_racewar(killer, victim) && !IS_TRUSTED(killer) &&
+			    !IS_TRUSTED(victim) && (messages->type & 0xff000000))
 			{
 				DestroyStuff(victim,
 					     static_cast<int>((messages->type & 0xff000000) >> 24));
