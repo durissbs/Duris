@@ -10102,6 +10102,7 @@ void do_unspec(P_char ch, char *argument, int /*cmd*/)
 		return;
 	}
 	victim->player.spec = 0;
+	balance_affects(victim);
 	if (GET_CLASS(victim, CLASS_CLERIC))
 		purge_linked_auras(victim);
 	update_skills(victim);

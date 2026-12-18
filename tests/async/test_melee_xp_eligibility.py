@@ -159,6 +159,7 @@ def main() -> None:
                            extract_function("fight.c", "static int shadow_movement_threshold(") +
                            extract_function("fight.c", "static int shadow_movement_duration(") +
                            extract_function("fight.c", "static int spellstrike_attack_limit(") +
+                           extract_function("utility.c", "int BOUNDED(int a, int b, int c)") +
                            extract_function("fight.c", "static int spellstrike_chance(") +
                            extract_function("fight.c", "void perform_violence(") + CASES))
         subprocess.run([

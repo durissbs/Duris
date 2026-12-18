@@ -981,18 +981,18 @@ void spell_windwalk(int level, P_char ch, char * /*arg*/, int /*type*/, P_char v
 	P_char tmp = NULL;
 	int distance;
 
-	if (!ch)
+	if (!IS_ALIVE(ch) || ch->in_room == NOWHERE)
 	{
 		logit(LOG_EXIT, "assert: bogus parms");
 		return;
 	}
 
-	if (IS_PC(ch))
-		CharWait(ch, windwalk_pc_lag());
-	else
+	if (IS_NPC(ch))
 		CharWait(ch, windwalk_npc_lag());
+	else if (!GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS))
+		CharWait(ch, windwalk_pc_lag());
 
-	if (!victim)
+	if (!IS_ALIVE(victim) || victim->in_room == NOWHERE)
 	{
 		send_to_char("&+yYou failed.\r\n", ch);
 		return;
@@ -1003,7 +1003,8 @@ void spell_windwalk(int level, P_char ch, char * /*arg*/, int /*type*/, P_char v
 		send_to_char("&+yYou failed.\r\n", ch);
 		return;
 	}
-	if (IS_ROOM(ch->in_room, ROOM_NO_TELEPORT) || world[ch->in_room].sector_type == SECT_OCEAN)
+	if (IS_ROOM(ch->in_room, ROOM_NO_TELEPORT | ROOM_SINGLE_FILE) || IS_HOMETOWN(ch->in_room) ||
+	    world[ch->in_room].sector_type == SECT_OCEAN)
 	{
 		send_to_char("&+yYou failed.\r\n", ch);
 		return;
@@ -1022,10 +1023,16 @@ void spell_windwalk(int level, P_char ch, char * /*arg*/, int /*type*/, P_char v
 
 	location = victim->in_room;
 
-	if (IS_ROOM(location, ROOM_NO_TELEPORT) || world[location].sector_type == SECT_CASTLE ||
+	if (location == ch->in_room)
+		return;
+	if (IS_ROOM(location, ROOM_NO_TELEPORT | ROOM_SINGLE_FILE) || IS_HOMETOWN(location) ||
+	    world[location].sector_type == SECT_OCEAN ||
+	    world[location].sector_type == SECT_CASTLE ||
 	    world[location].sector_type == SECT_CASTLE_WALL ||
 	    world[location].sector_type == SECT_CASTLE_GATE || racewar(ch, victim) ||
-	    (GET_MASTER(ch) && IS_PC(victim)))
+	    (GET_MASTER(ch) && IS_PC(victim)) || (!IS_TRUSTED(ch) && IS_TRUSTED(victim)) ||
+	    (GET_RIDER(ch) && IS_PC(GET_RIDER(ch))) || (GET_MOUNT(ch) && IS_PC(GET_MOUNT(ch))) ||
+	    !can_enter_room(ch, location, FALSE))
 	{
 		send_to_char("&+yYou failed.\r\n", ch);
 		return;
@@ -1074,8 +1081,46 @@ void spell_windwalk(int level, P_char ch, char * /*arg*/, int /*type*/, P_char v
 	}
 #endif
 
+	const int source = ch->in_room;
+	const auto caster_id = ch->runtime_id, target_id = victim->runtime_id;
 	char_from_room(ch);
-	char_to_room(ch, location, -1);
+	if (find_character_by_runtime_id(caster_id) != ch || !IS_ALIVE(ch) ||
+	    ch->in_room != NOWHERE)
+		return;
+	// A departure hook can move the target, alter restrictions or fill a private room.
+	int occupants = 0;
+	if (IS_ROOM(location, ROOM_PRIVATE))
+		for (P_char occupant = world[location].people; occupant;
+		     occupant = occupant->next_in_room)
+			++occupants;
+	if (find_character_by_runtime_id(target_id) != victim || !IS_ALIVE(victim) ||
+	    victim->in_room != location || IS_AFFECTED3(victim, AFF3_NON_DETECTION) ||
+	    (IS_PC(victim) && IS_SET(victim->specials.act2, PLR2_NOLOCATE) &&
+	     !is_introd(victim, ch)) ||
+	    (!IS_TRUSTED(ch) && IS_TRUSTED(victim)) || racewar(ch, victim) ||
+	    (GET_MASTER(ch) && IS_PC(victim)) || (IS_NPC(victim) && GET_RIDER(victim)) ||
+	    world[source].sector_type == SECT_OCEAN || !is_Raidable(ch, 0, 0) ||
+	    (IS_PC(ch) && IS_PC(victim) && !is_Raidable(victim, 0, 0)) ||
+	    IS_ROOM(source, ROOM_NO_TELEPORT | ROOM_SINGLE_FILE) || IS_HOMETOWN(source) ||
+	    IS_ROOM(location, ROOM_NO_TELEPORT | ROOM_SINGLE_FILE) || IS_HOMETOWN(location) ||
+	    world[location].sector_type == SECT_OCEAN ||
+	    world[location].sector_type == SECT_CASTLE ||
+	    world[location].sector_type == SECT_CASTLE_WALL ||
+	    world[location].sector_type == SECT_CASTLE_GATE ||
+	    (occupants > 1 && GET_LEVEL(ch) < 59) || (GET_RIDER(ch) && IS_PC(GET_RIDER(ch))) ||
+	    (GET_MOUNT(ch) && IS_PC(GET_MOUNT(ch))))
+	{
+		char_to_room(ch, source, -1);
+		return;
+	}
+	const bool placed = char_to_room(ch, location, -1);
+	if (find_character_by_runtime_id(caster_id) != ch || !IS_ALIVE(ch))
+		return;
+	if (ch->in_room == NOWHERE)
+		char_to_room(ch, source, -1);
+	if (!placed || find_character_by_runtime_id(caster_id) != ch || !IS_ALIVE(ch) ||
+	    ch->in_room != location)
+		return;
 
 	for (tmp = world[ch->in_room].people; tmp; tmp = tmp->next_in_room)
 	{
@@ -1224,6 +1269,7 @@ std::string frost_beacon_facts(P_char ch)
 		    std::to_string(outcomes - 1) + " in " + std::to_string(outcomes)) +
 	       "  No warning for your group, or while you are in that room.\n" +
 	       fact("Detection by passersby", "3-25%, based on relative Wisdom") +
+	       "  One beacon per caster per room.\n" +
 	       "  Frost Magus beacons last longer and are harder to detect.\n";
 }
 
@@ -1237,7 +1283,14 @@ void spell_frost_beacon(int level, P_char ch, char * /*arg*/, int /*type*/, P_ch
 	int count = 0;
 	for (P_obj obj = object_list; obj; obj = obj->next)
 		if (active_frost_beacon(obj) && obj->value[0] == GET_PID(ch))
+		{
+			if (obj->loc.room == ch->in_room)
+			{
+				send_to_char("You already maintain a frost beacon here.\r\n", ch);
+				return;
+			}
 			++count;
+		}
 	if (count >= frost_beacon_cap(GET_LEVEL(ch), frost))
 	{
 		send_to_char("You cannot maintain any more frost beacons.\r\n", ch);
@@ -3724,6 +3777,9 @@ static bool ethereal_travel_move(P_char traveler, int location, uint64_t target_
 		     occupant = occupant->next_in_room)
 			++occupants;
 	if (!IS_ALIVE(target) || !IS_ALIVE(caster) || target->in_room != location ||
+	    IS_FIGHTING(traveler) || traveler->specials.z_cord != 0 ||
+	    (traveler != caster &&
+	     (caster->in_room != location || !caster->group || traveler->group != caster->group)) ||
 	    target->specials.z_cord != 0 || IS_AFFECTED3(target, AFF3_NON_DETECTION) ||
 	    (IS_SET(target->specials.act2, PLR2_NOLOCATE) && !IS_TRUSTED(caster) &&
 	     (!is_linked_to(caster, target, LNK_CONSENT) || !is_introd(target, caster))) ||
