@@ -84,9 +84,9 @@ int main() {
     assert(!affected_by_spell(&chars[2],SPELL_ETHEREAL_ALLIANCE));
     assert(ethereal_alliance_active(caster,&chars[1]));
     chars[1].in_room = 2;
-    assert(ethereal_alliance_damage_partner(&chars[1]) == nullptr);
+    assert(ethereal_alliance_active(caster,&chars[1]));
     chars[1].in_room = 1;
-    assert(ethereal_alliance_damage_partner(&chars[1]) == caster);
+    assert(ethereal_alliance_active(caster,&chars[1]));
     affect_from_char(&chars[1],SPELL_ETHEREAL_ALLIANCE);
     assert(!ethereal_alliance_active(caster,&chars[1]));
     assert(ethereal_alliance_active(caster,&chars[3]));
@@ -97,7 +97,7 @@ int main() {
         clear_links(&chars[i],LNK_CONSENT);
     }
     affect_from_char(caster,SPELL_ETHEREAL_FORM);
-    puts("PASS: alliance capacity, consent, timed cleanup, refresh and same-room damage partner");
+    puts("PASS: alliance capacity, consent, timed cleanup, refresh and active ownership across rooms");
 }
 '''
 functions = [("affects.c", x) for x in (
@@ -107,7 +107,7 @@ functions += [("ethermancer.c", x) for x in (
     "static int ethereal_alliance_duration(", "static int ethereal_alliance_capacity(",
     "bool ethereal_alliance_active(", "void end_ethereal_alliance(",
     "void ethereal_alliance_broken(", "void ethereal_consent_broken(",
-    "P_char ethereal_alliance_damage_partner(", "void spell_ethereal_alliance(")]
+    "void spell_ethereal_alliance(")]
 with tempfile.TemporaryDirectory() as temp:
     cpp = Path(temp) / "harness.cpp"
     binary = Path(temp) / "harness"

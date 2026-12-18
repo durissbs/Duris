@@ -4,9 +4,10 @@
 
 - Base Ethermancers gain earlier Recharge and Mass Fly, Fly, Levitate, Way of
   the Wind and Ethereal Alliance. Alliance provides flight and haste to up to
-  two consenting group members (four for Tempest). Recharge can heal allied
-  targets. Faerie Sight detects invisibility earlier with dust; Arcane
-  Whirlwind can dispel eligible self-only effects rather than steal them.
+  two consenting group members (four for Tempest). It neither shares nor
+  reduces incoming damage. Recharge can heal allied targets. Faerie Sight
+  detects invisibility earlier with dust; Arcane Whirlwind can dispel eligible
+  self-only effects rather than steal them.
 - Frost Beacons have owner-specific simultaneous limits and an awareness roll
   based on effective Wisdom. Frost can maintain one additional beacon per
   tier, earns 30% longer duration and a 25% relative detection reduction.
@@ -15,6 +16,9 @@
   actively allied passengers receive four seconds and other passengers eight.
   Fighting passengers are left behind. Windwalk and Way of the Wind are
   lagless for Tempest; existing independent wait states are preserved.
+  Windwalk retains the same configured range as Shadowmage Dimension Door,
+  Dark Dreamer Shadow Travel and Spiritualist Spirit Jump: base range +15
+  rooms (90 rooms at level 56 with the default 1.35 multiplier).
 - Tempest gains Tailwind, a co-located group movement regeneration buff,
   and exclusive Tempest Terrain. Hurricane and Cyclone receive modest
   specialization-only control buffs. Binding Wind and Wind Tunnel remain

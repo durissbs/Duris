@@ -9394,15 +9394,18 @@ in this form, the caster may travel to any location instantaneously.
 #0
 
 Ethereal Alliance
-Ethereal Alliance - Last Edited: 2007-04-20 14:02:09 by Unknown
+Ethereal Alliance - Last Edited: 2026-12-18
 ===============================================================
 * Area of effect: <victim>
 * Aggressive:     No
 * Cumulative:     No
-* Duration:       Dependent on proficiency of caster
+* Duration:       32 game hours
 * Type of spell:  Enchantment
-When cast on a consented player, the damage taken by the Ethermancer will
-be equally shared by the other player.
+While in Ethereal Form, an Ethermancer can form an alliance with a
+consenting group member, granting invisibility, flight and haste.
+Ethermancers can maintain two alliances, or four as a Tempest Magus.
+Allied targets qualify for Ethereal Recharge. The alliance does not
+share or reduce incoming damage.
 
 #0
 

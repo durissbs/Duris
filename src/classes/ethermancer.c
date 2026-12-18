@@ -907,7 +907,8 @@ static int windwalk_unseen_roll(const Rolls &rolls)
 	return rolls.number(0, 5);
 }
 
-// Windwalk reaches this many rooms, more for a tempest magus.
+// Windwalk uses the same +15 room specialist bonus as dimension door, shadow travel
+// and spirit jump.
 static int windwalk_distance(int level, P_char ch)
 {
 	int distance = (int)(level * get_property("spell.dim.perlevel.modifier", 1.35));
@@ -2839,17 +2840,6 @@ static int ethereal_alliance_duration()
 	return 32;
 }
 
-// What a hit on one ally passes to the other, and the change to the hit itself.
-double ethereal_alliance_partner_damage(double damage)
-{
-	return damage * 0.5;
-}
-
-double ethereal_alliance_damage_mod()
-{
-	return -0.5;
-}
-
 static int ethereal_alliance_capacity(P_char ch)
 {
 	return GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS) ? 4 : 2;
@@ -2891,30 +2881,12 @@ void ethereal_consent_broken(struct char_link_data *link)
 	unlink_char(link->linked, link->linking, LNK_ETHEREAL);
 }
 
-P_char ethereal_alliance_damage_partner(P_char victim)
-{
-	// Share the historic 50% with only one active, co-located partner, not 50% per
-	// link. Do not transfer combat damage to allies in another room.
-	P_char caster = get_linking_char(victim, LNK_ETHEREAL);
-	if (ethereal_alliance_active(caster, victim) && caster->in_room == victim->in_room)
-		return caster;
-	for (auto *link = victim->linking; link; link = link->next_linking)
-		if (link->type == LNK_ETHEREAL && link->linked->in_room == victim->in_room &&
-		    ethereal_alliance_active(victim, link->linked))
-			return link->linked;
-	return NULL;
-}
-
 std::string ethereal_alliance_facts(P_char ch)
 {
 	return fact("Duration", game_hours(ethereal_alliance_duration())) +
-	       fact("Spell damage to either of you",
-		    damage_change(1.0 + ethereal_alliance_damage_mod())) +
-	       fact("Share of it the other ally takes",
-		    std::to_string((int)(ethereal_alliance_partner_damage(1.0) * 100)) + "%") +
 	       fact("Maximum allied group members", std::to_string(ethereal_alliance_capacity(ch))) +
 	       "  Grants recipients invisibility, fly and haste.\n"
-	       "  Spell damage sharing requires a partner in the room.\n"
+	       "  Does not share or reduce incoming damage.\n"
 	       "  Needs your ethereal form and a group member's consent.\n";
 }
 

@@ -1470,7 +1470,6 @@ bool ethereal_alliance_active(P_char caster, P_char recipient);
 void end_ethereal_alliance(P_char ch);
 void ethereal_alliance_broken(struct char_link_data *link);
 void ethereal_consent_broken(struct char_link_data *link);
-P_char ethereal_alliance_damage_partner(P_char victim);
 void clear_links(P_char ch, P_obj obj, int flag);
 void clear_all_links(P_char ch);
 bool is_linked_to(P_char target, P_char ch, ush_int type);

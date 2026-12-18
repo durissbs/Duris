@@ -606,8 +606,8 @@ int main() {
     assert(wind_rage_facts(&ch) == "  Duration: 18-19 game hours (22.5-23.75 minutes) at your level, 56\n"
                                    "  Maximum wisdom: +14\n  Spell pulse: -2\n");
     assert(contains(ethereal_alliance_facts(&ch), "  Duration: 32-33 game hours (40-41.25 minutes)\n"
-                                                  "  Spell damage to either of you: 50% less\n"
-                                                  "  Share of it the other ally takes: 50%\n"));
+                                                  "  Maximum allied group members: 2\n"));
+    assert(contains(ethereal_alliance_facts(&ch), "  Does not share or reduce incoming damage.\n"));
     assert(contains(comet_facts(&ch), "  Damage: 92-552 at your level, 56\n"
                                       "  If the target fails its save: 110-662\n"));
     assert(contains(cosmic_vacuum_facts(&ch), "  Chance to work: 50-80%, higher the more you outlevel the target\n"
@@ -757,7 +757,23 @@ int main() {
                                             "  Elemental's level: 51 at your level, 56\n"
                                             "  Its hit points: 723 with your base hit points and charisma\n"
                                             "  Its hitroll and damroll: 17\n"));
-    assert(contains(windwalk_facts(&ch), "  Range: 90 rooms by exits, either way, at your level, 56\n"));
+    assert(contains(windwalk_facts(&ch), "  Range: 90 rooms by exits, either way, at your level, 56\n"
+                                         "  Your lag: 0 seconds, even if it fails\n"));
+    assert(contains(ethereal_alliance_facts(&ch), "  Maximum allied group members: 4\n"));
+    // Match the actual range helpers for each specialist at all playable levels.
+    char_data shadow{}, spirit{};
+    shadow.player.m_class = CLASS_SORCERER;
+    shadow.player.spec = SPEC_SHADOW;
+    spirit.player.m_class = CLASS_SHAMAN;
+    spirit.player.spec = SPEC_SPIRITUALIST;
+    for (int level = 1; level <= 56; ++level) {
+        const int range = windwalk_distance(level, &ch);
+        assert(range == dimension_door_distance(&shadow, level));
+        assert(range == shadow_travel_distance(level) + shadow_travel_dreamer_distance());
+        assert(range == spirit_jump_distance(level, &spirit));
+        auto base = viewer(viewers[1], level);
+        assert(range == windwalk_distance(level, &base) + 15);
+    }
     ch = viewer(viewers[3], 56); // frost magus
     assert(contains(frost_beam_facts(&ch), "  Cannot be shrugged: always, as a frost magus\n"));
     assert(contains(conjure_ice_elemental_facts(&ch), "  Elemental's level: 51 at your level, 56\n"
@@ -875,8 +891,11 @@ def check_sources():
                  "dam -= skin_spell_deduct()"):
         assert call in melee, call
     mods = strip_comments(source("dam_mods.c").read_text(encoding="utf-8", errors="replace"))
-    assert "double localDam = ethereal_alliance_partner_damage(damage)" in mods
-    assert "dam_mod->mod += ethereal_alliance_damage_mod()" in mods
+    # Alliance is a support spell: no damage-transfer callback or mitigation predicate.
+    assert "ethereal_alliance" not in mods
+    assert "AFF5_ETHEREAL_ALLIANCE" not in mods
+    assert "LNK_ETHEREAL" not in mods
+    assert "SPELL_ETHEREAL_ALLIANCE" not in mods
     assert "dam_mod->mod += dam_factor[DF_PHANTFORM] - 1.0" in mods
     breath = strip_comments(source("breath_weapons.c").read_text(encoding="utf-8", errors="replace"))
     assert breath.count("(float)dam * storm_empathy_lightning_breath_factor()") == 2
@@ -923,12 +942,17 @@ def main():
     functions.append(extract_function(ETHERMANCER, "int frost_beacon_alert_roll("))
     functions.append(extract_function(ETHERMANCER, "int frost_beacon_detection("))
     functions.append(extract_function(ETHERMANCER, "void wall_of_air_chances("))
-    for signature in ("int wall_of_air_roll(", "int wall_of_air_stat_bonus(", "double ethereal_alliance_partner_damage(",
-                      "double ethereal_alliance_damage_mod(", "double storm_empathy_lightning_breath_factor("):
+    for signature in ("int wall_of_air_roll(", "int wall_of_air_stat_bonus(",
+                      "double storm_empathy_lightning_breath_factor("):
         functions.append(extract_function(ETHERMANCER, signature))
     for signature in ("int skin_spell_deduct(", "float iceflow_armor_melee_share(",
                       "float negative_feedback_barrier_melee_share("):
         functions.append(extract_function("fight.c", signature))
+    for file, signature in (("magic.c", "static int dimension_door_distance("),
+                            ("sillusionist.c", "static int shadow_travel_distance("),
+                            ("sillusionist.c", "static int shadow_travel_dreamer_distance("),
+                            ("smagic.c", "static int spirit_jump_distance(")):
+        functions.append(extract_function(file, signature))
     functions += [extract_function(file, f"std::string {name}_facts(") for _, name, file in SPELLS]
     pages = ",\n".join(f'    {{ "{name}", {name}_facts }}' for _, name, _ in SPELLS)
     build = ROOT / "bin/tests"
