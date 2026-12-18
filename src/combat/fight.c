@@ -967,6 +967,8 @@ void appear(P_char ch, bool removeHide)
 	affect_from_char(ch, TAG_PERMINVIS);
 	affect_from_char(ch, SPELL_INVISIBILITY);
 	affect_from_char(ch, SPELL_ECTOPLASMIC_FORM);
+	if (auto *alliance = get_spell_from_char(ch, SPELL_ETHEREAL_ALLIANCE))
+		REMOVE_BIT(alliance->bitvector, AFF_INVISIBLE);
 
 	REMOVE_BIT(ch->specials.affected_by, AFF_INVISIBLE);
 	REMOVE_BIT(ch->specials.affected_by2, AFF2_CONCEALMENT);
@@ -11234,8 +11236,9 @@ std::string spellstrike_facts(P_char ch)
 {
 	return fact("Maximum ordinary attack opportunities while casting",
 		    std::to_string(spellstrike_attack_limit(3))) +
-	       fact("Chance per opportunity", std::to_string(spellstrike_chance(
-						   GET_CHAR_SKILL(ch, SKILL_SPELLSTRIKE))) + "%") +
+	       fact("Chance per opportunity",
+		    std::to_string(spellstrike_chance(GET_CHAR_SKILL(ch, SKILL_SPELLSTRIKE))) +
+			    "%") +
 	       "  Normal attack eligibility and defenses still apply.\n";
 }
 
@@ -11362,15 +11365,16 @@ void perform_violence(void)
 			continue;
 		}
 
-		const bool spellstriking =
-			IS_PC(ch) && GET_LEVEL(ch) >= 46 && IS_AFFECTED2(ch, AFF2_CASTING) &&
-			(GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_STARMAGUS) ||
-			 GET_SPEC(ch, CLASS_CLERIC, SPEC_ZEALOT));
+		const bool spellstriking = IS_PC(ch) && IS_AFFECTED2(ch, AFF2_CASTING) &&
+					   (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_STARMAGUS) ||
+					    GET_SPEC(ch, CLASS_CLERIC, SPEC_ZEALOT));
 		const int spellstrike_skill =
-			spellstriking ? spellstrike_chance(GET_CHAR_SKILL(ch, SKILL_SPELLSTRIKE)) : 0;
+			spellstriking && GET_LEVEL(ch) >= 46 ?
+				spellstrike_chance(GET_CHAR_SKILL(ch, SKILL_SPELLSTRIKE)) :
+				0;
+		const bool battle_mage = affected_by_spell(ch, SPELL_BATTLEMAGE);
 		if (item_action_active(ch) ||
-		    (IS_AFFECTED2(ch, AFF2_CASTING) &&
-		     (spellstriking ? !spellstrike_skill : !affected_by_spell(ch, SPELL_BATTLEMAGE))))
+		    (IS_AFFECTED2(ch, AFF2_CASTING) && !spellstrike_skill && !battle_mage))
 			continue;
 
 		if (IS_AFFECTED5(ch, AFF5_NOT_OFFENSIVE))
@@ -11498,8 +11502,9 @@ void perform_violence(void)
 		num_hits = 0;
 		damAccumulator = 0;
 
-		if (spellstriking && real_attacks > 0)
-			notch_skill(ch, SKILL_SPELLSTRIKE, get_property("skill.notch.offensive.auto", 4));
+		if (spellstriking && spellstrike_skill && real_attacks > 0)
+			notch_skill(ch, SKILL_SPELLSTRIKE,
+				    get_property("skill.notch.offensive.auto", 4));
 		for (i = 0; i < real_attacks; i++)
 		{
 			if (!is_char_in_room(ch, room) || !is_char_in_room(opponent, room) ||
@@ -11507,7 +11512,7 @@ void perform_violence(void)
 			{
 				break;
 			}
-			if (spellstriking && number(1, 100) > spellstrike_skill)
+			if (spellstriking && !battle_mage && number(1, 100) > spellstrike_skill)
 				continue;
 			// Monk % maxhealth damage.
 			if (attacks[i / div_attacks] == WEAR_NONE)

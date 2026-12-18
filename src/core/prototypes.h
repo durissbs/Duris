@@ -2939,6 +2939,7 @@ void spell_wind_blade(int, P_char, char *, int, P_char, P_obj);
 void spell_windwalk(int, P_char, char *, int, P_char, P_obj);
 void spell_frost_beacon(int, P_char, char *, int, P_char, P_obj);
 void frost_beacon_enter(P_char);
+void frost_beacon_leave(P_char, int, int);
 void do_beacons(P_char, char *, int);
 void spell_vapor_strike(int, P_char, char *, int, P_char, P_obj);
 void spell_frost_bolt(int, P_char, char *, int, P_char, P_obj);

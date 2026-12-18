@@ -72,6 +72,7 @@ struct affected_type *get_spell_from_char(P_char, int, void *, int) { return nul
 void guardian_spirits_messages(P_char, P_char) {}
 int get_property(const char *, int fallback) { return fallback; }
 void set_short_affected_by(P_char, int, int) {}
+void stop_singing(P_char) {}
 void CharWait(P_char, int) {}
 bool hit(P_char, P_char, P_obj, int *) { std::abort(); }
 

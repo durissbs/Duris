@@ -3337,7 +3337,6 @@ void initialize_skills()
 	SPELL_CREATE("purge", SPELL_PURGE, PULSE_SPELLCAST * 3, TAR_CHAR_ROOM | TAR_FIGHT_VICT,
 		     spell_purge);
 
-
 	SPELL_CREATE("conjure air", SPELL_CONJURE_AIR, PULSE_SPELLCAST * 3, TAR_IGNORE,
 		     spell_conjure_air);
 	SPEC_SPELL_ADD(CLASS_ETHERMANCER, 5, SPEC_TEMPESTMAGUS);
@@ -3391,13 +3390,13 @@ void initialize_skills()
 	SPEC_SPELL_ADD(CLASS_ETHERMANCER, 11, SPEC_TEMPESTMAGUS);
 
 	SPELL_CREATE2("tundra terrain", SPELL_TUNDRA_TERRAIN, PULSE_SPELLCAST * 4,
-		      TAR_IGNORE | TAR_NOCOMBAT, spell_tundra_terrain,
-		      "The ice melts.", "The ice melts.");
+		      TAR_IGNORE | TAR_NOCOMBAT, spell_tundra_terrain, "The ice melts.",
+		      "The ice melts.");
 	SPEC_SPELL_ADD(CLASS_ETHERMANCER, 11, SPEC_FROSTMAGUS);
 
 	SPELL_CREATE2("void terrain", SPELL_VOID_TERRAIN, PULSE_SPELLCAST * 4,
-		      TAR_IGNORE | TAR_NOCOMBAT, spell_void_terrain,
-		      "The ground returns.", "The ground returns.");
+		      TAR_IGNORE | TAR_NOCOMBAT, spell_void_terrain, "The ground returns.",
+		      "The ground returns.");
 	SPEC_SPELL_ADD(CLASS_ETHERMANCER, 11, SPEC_STARMAGUS);
 
 	SPELL_CREATE_MSG("storm empathy", SPELL_STORM_EMPATHY, PULSE_SPELLCAST, TAR_CHAR_ROOM,

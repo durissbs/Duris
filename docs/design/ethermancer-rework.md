@@ -42,7 +42,9 @@ no overlap or protected-room casting. Tundra: 10% chance of slipping on an
 otherwise eligible grounded takedown (one round of lag and prone), and +10%
 Frost cold spell damage. Void: existing negative-sector cadence, 3 HP per
 three pulses for eligible occupants including PCs and their pets; undead and
-Protection from Undead are exempt, and protection is not consumed. Void
+Protection from Undead are exempt, and protection is not consumed. Lethal
+drain requires a present raidable enemy caster and is credited to them; other
+exposure is nonlethal and respects raidability and protected rooms. Void
 removes combat footing without causing a physical fall or altering the room's
 stored sector. Path of Frost: 30 seconds, caster and nearby active allies only;
 no public trail.
@@ -62,7 +64,8 @@ the two wind effects before deciding whether to change Squall.
 The Flail of Stars has an initial combined 1-in-60 proc chance, with Solar
 Flare added to its pool at level 56. Spellstrike makes at most three
 independent skill rolls on eligible normal melee opportunities (80 cap,
-level 46); it does not create additional attacks. Test both Star and Zealot
+level 46); it does not create additional attacks. Battle Mages Aura keeps guaranteed
+eligibility but respects the three-opportunity cap for these specs. Test both Star and Zealot
 at levels 46, 51 and 56 before release.
 
 These are implementation starting values, not a claim of live balance or

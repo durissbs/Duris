@@ -200,7 +200,7 @@ int main() {
     // Refreshing a room affect moves its real wear-off event, and only its own.
     room_affect refreshed{}, untouched{};
     event_room_affect_data refreshed_data{&refreshed, 1}, untouched_data{&untouched, 1};
-    add_event(event_room_affect, 100, nullptr, nullptr, nullptr, 0, &refreshed_data, sizeof(refreshed_data));
+    refreshed.expiry = add_event(event_room_affect, 100, nullptr, nullptr, nullptr, 0, &refreshed_data, sizeof(refreshed_data)).handle;
     add_event(event_room_affect, 100, nullptr, nullptr, nullptr, 0, &untouched_data, sizeof(untouched_data));
     affect_room_refresh(1, &refreshed, 500);
     advance(101);

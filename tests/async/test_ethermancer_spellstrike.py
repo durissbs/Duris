@@ -13,7 +13,7 @@ for name in ("spellstrike_attack_limit", "spellstrike_chance"):
     helpers.append(re.search(rf"static int {name}\([^{{]+{{[^}}]+}}", fight).group())
 assert "if (spellstriking)\n\t\t\treal_attacks = spellstrike_attack_limit(real_attacks);" in fight
 assert fight.index("for (i = 0; i < real_attacks; i++)") < fight.index(
-    "if (spellstriking && number(1, 100) > spellstrike_skill)")
+    "if (spellstriking && !battle_mage && number(1, 100) > spellstrike_skill)")
 assert "SPEC_SKILL_ADD(CLASS_ETHERMANCER, 46, 80, SPEC_STARMAGUS);" in skills
 assert "SPEC_SKILL_ADD(CLASS_CLERIC, 46, 80, SPEC_ZEALOT);" in skills
 

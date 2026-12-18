@@ -183,10 +183,7 @@ int main()
                 assert(before.scans == 1 && before.visited == 4097);
             else
                 assert(after.scans == (selected == nested ? 2 : 1));
-            const bool frost = selected == ordinary || selected == unrelated ||
-                               selected == nested || selected == reused ||
-                               selected == extraction_returned;
-            assert(after.ice_count == (frost ? 1 : 0));
+            assert(after.ice_count == 0); // Walking no longer leaves a public Frost Magus signature.
             if (selected != freed && selected != direct_free)
                 assert(after.tracking == (selected != blocked &&
                                           selected != blocked_unrelated));

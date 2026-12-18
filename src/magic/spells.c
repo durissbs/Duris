@@ -3216,13 +3216,13 @@ std::string hurricane_facts(P_char ch)
 	const int first = hurricane_knockdown_roll(lowest_rolls);
 	const bool tempest = GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS);
 	const int flying = hurricane_knockdown_chance(true, level) + (tempest ? 5 : 0) - first + 1;
-	const int grounded = hurricane_knockdown_chance(false, level) + (tempest ? 3 : 0) - first + 1;
+	const int grounded =
+		hurricane_knockdown_chance(false, level) + (tempest ? 3 : 0) - first + 1;
 	const int low = hurricane_damage(lowest_rolls, level);
 	const int high = hurricane_damage(highest_rolls, level);
-	return fact("Damage to everyone it hits", show({ tempest ? low * 110 / 100 : low,
-							 tempest ? high * 110 / 100 : high }) +
-							  " at your level, " +
-							  std::to_string(level)) +
+	return fact("Damage to everyone it hits",
+		    show({ tempest ? low * 110 / 100 : low, tempest ? high * 110 / 100 : high }) +
+			    " at your level, " + std::to_string(level)) +
 	       fact("Chance a target escapes",
 		    std::to_string(hurricane_miss_below() - hurricane_miss_roll(lowest_rolls)) +
 			    "%") +

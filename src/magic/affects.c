@@ -92,6 +92,7 @@ struct mm_ds *dead_obj_link_pool = NULL;
 struct mm_ds *dead_obj_affect_pool = NULL;
 
 extern P_nevent ne_schedule[PULSES_IN_TICK];
+extern P_nevent current_nevent;
 
 struct event_room_affect_data
 {
@@ -2569,11 +2570,12 @@ void event_room_affect([[maybe_unused]] P_char ch, P_char /*victim*/, P_obj /*ob
 		}
 	}
 
-	if (af == NULL)
-	{
+	if (af == NULL || !current_nevent || af->expiry.event != current_nevent ||
+	    af->expiry.sequence != current_nevent->sequence)
 		return;
-	}
 
+	// This event owns the effect and is already being dispatched.
+	af->expiry = {};
 	if (af->ch == NULL || !is_char_in_room(af->ch, room))
 	{
 		if (skills[af->type].wear_off_room[0])
@@ -2619,7 +2621,15 @@ struct room_affect *affect_to_room(int room, struct room_affect *af)
 
 	affected_alloc = (struct room_affect *)mm_get(dead_room_affect_pool);
 
-	*affected_alloc = *af;
+	affected_alloc->type = af->type;
+	affected_alloc->duration = af->duration;
+	affected_alloc->room_flags = af->room_flags;
+	affected_alloc->ch = af->ch;
+	affected_alloc->expiry = {};
+	affected_alloc->caster_runtime_id =
+		(af->type == SPELL_VOID_TERRAIN || af->type == SPELL_TUNDRA_TERRAIN) ?
+			af->caster_runtime_id :
+			0;
 	affected_alloc->next = world[room].affected;
 	world[room].affected = affected_alloc;
 
@@ -2630,11 +2640,14 @@ struct room_affect *affect_to_room(int room, struct room_affect *af)
 
 	data.room = room;
 	data.af = affected_alloc;
-	if (!add_event(event_room_affect, af->duration, 0, 0, 0, 0, &data, sizeof(data)).was_scheduled())
+	const auto scheduled =
+		add_event(event_room_affect, af->duration, 0, 0, 0, 0, &data, sizeof(data));
+	if (!scheduled.was_scheduled())
 	{
 		affect_room_remove(room, affected_alloc);
 		return NULL;
 	}
+	affected_alloc->expiry = scheduled.handle;
 	affected_alloc->duration = 1 + af->duration / PULSES_IN_TICK;
 
 	return affected_alloc;
@@ -2642,58 +2655,27 @@ struct room_affect *affect_to_room(int room, struct room_affect *af)
 
 //---------------------------------------------------------------------------------
 // Make a room affect wear off `pulses` from now. Its wear-off event alone decides that.
-void affect_room_refresh(int room, struct room_affect *af, int pulses)
+void affect_room_refresh(int /*room*/, struct room_affect *af, int pulses)
 {
-	if (pulses <= 0)
-		return;
-
-	af->duration = 1 + pulses / PULSES_IN_TICK;
-	for (int i = 0; i < PULSES_IN_TICK; i++)
-	{
-		for (P_nevent event = ne_schedule[i]; event; event = event->next_sched)
-		{
-			if (event->func != event_room_affect || !event->data)
-				continue;
-			const auto *data = static_cast<event_room_affect_data *>(event->data);
-			if (data->room == room && data->af == af)
-			{
-				nevent_reschedule_after(nevent_handle_from_event(event), pulses);
-				return;
-			}
-		}
-	}
+	if (af && pulses > 0 && nevent_reschedule_after(af->expiry, pulses))
+		af->duration = 1 + pulses / PULSES_IN_TICK;
 }
 
 //---------------------------------------------------------------------------------
 void affect_room_remove(int room, struct room_affect *af)
 {
-	struct room_affect *hjp;
+	// Validate membership before touching flags or a potentially stale pointer.
+	auto **entry = &world[room].affected;
+	while (*entry && *entry != af)
+		entry = &(*entry)->next;
+	if (!*entry)
+		return;
 
-	// For this to work right, we need to be sure that af.room_flags doesn't conatin
-	//   any flags that world[room] had originally.  This is done in affect_to_room
-	world[room].room_flags -= af->room_flags;
-
-	if (world[room].affected == af)
-	{
-		world[room].affected = af->next;
-	}
-	else
-	{
-		for (hjp = world[room].affected; (hjp->next) && (hjp->next != af); hjp = hjp->next)
-		{
-			;
-		}
-
-		if (hjp->next != af)
-		{
-			return;
-		}
-		hjp->next = af->next;
-	}
-
+	*entry = af->next;
+	world[room].room_flags &= ~af->room_flags;
+	if (af->expiry.event)
+		nevent_cancel(af->expiry);
 	mm_release(dead_room_affect_pool, af);
-
-	af = NULL;
 }
 
 //---------------------------------------------------------------------------------

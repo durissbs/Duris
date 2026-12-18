@@ -10525,12 +10525,9 @@ int ice_block(P_obj /*obj*/, P_char /*ch*/, int cmd, char * /*argument*/)
 	return FALSE;
 }
 
-int frost_beacon(P_obj obj, P_char ch, int cmd, char * /*argument*/)
+int frost_beacon(P_obj obj, P_char /*ch*/, int cmd, char * /*argument*/)
 {
 	P_char tch;
-	char buf[1024];
-
-	memset(buf, 0, sizeof(buf));
 
 	if (cmd == CMD_SET_PERIODIC)
 		return FALSE;
@@ -10556,26 +10553,6 @@ int frost_beacon(P_obj obj, P_char ch, int cmd, char * /*argument*/)
 			    TO_CHAR);
 		}
 		return TRUE;
-	}
-
-	if (!ch || (ch->specials.z_cord != 0))
-		return FALSE;
-
-	extern int frost_beacon_alert_roll(const Rolls &rolls);
-	if (frost_beacon_alert_roll(live_rolls) && IS_SET(obj->extra_flags, ITEM_SECRET) &&
-	    cmd_to_exitnumb(cmd) != -1 && obj->value[0] && obj->loc_p == LOC_ROOM &&
-	    (IS_PC(ch) && obj->value[0] != GET_PID(ch)) && !IS_TRUSTED(ch))
-	{
-		for (tch = character_list; tch; tch = tch->next)
-			if (IS_PC(tch) && GET_PID(tch) == obj->value[0])
-				break;
-
-		if (tch != NULL && ch->in_room != tch->in_room && !grouped(ch, tch))
-		{
-			snprintf(buf, 1024, "$N has set off your frost beacon at %s!",
-				 world[ch->in_room].name);
-			act(buf, FALSE, tch, 0, ch, TO_CHAR);
-		}
 	}
 
 	return FALSE;

@@ -899,7 +899,7 @@ def check_sources():
     assert "dam_mod->mod += dam_factor[DF_PHANTFORM] - 1.0" in mods
     breath = strip_comments(source("breath_weapons.c").read_text(encoding="utf-8", errors="replace"))
     assert breath.count("(float)dam * storm_empathy_lightning_breath_factor()") == 2
-    assert "frost_beacon_alert_roll(live_rolls)" in function_bodies(procs, r"\bint\s+frost_beacon\s*\(")[0]
+    assert "frost_beacon_alert_roll(live_rolls)" in function_bodies(code, r"\bvoid\s+frost_beacon_leave\s*\(")[0]
     # Flasks throw at the level they were mixed at.
     mix = strip_comments(source("salchemist.c").read_text(encoding="utf-8", errors="replace"))
     assert "potion->value[0] = GET_LEVEL(ch);" in mix
@@ -934,7 +934,7 @@ def main():
     for file in PREFIXES:
         text, names = statics_of(file)
         for name in names:
-            if name == "ethereal_travel_allied":
+            if name in {"ethereal_travel_allied", "ethereal_travel_move", "ethereal_travel_has_player_companion"}:
                 continue
             functions.append(extract_function(file, re.search(rf"^static [\w:]+ {name}\(", text, re.M).group(0)))
     for helper in ("tailwind_duration", "tailwind_bonus", "frost_path_duration", "ether_terrain_duration"):

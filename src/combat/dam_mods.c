@@ -447,14 +447,12 @@ if (IS_AFFECTED5(victim, AFF5_WET))
 }
 }
 }
-, { MAKE_DAM_MOD_PRED(){
-if (damageType == SPLDAM_COLD && IS_PC(caster) &&
-    GET_SPEC(caster, CLASS_ETHERMANCER, SPEC_FROSTMAGUS) && caster->in_room != NOWHERE &&
-    victim->in_room == caster->in_room &&
-    ether_terrain_active(world[caster->in_room], SPELL_TUNDRA_TERRAIN))
-{
-	dam_mod->type = dam_mod_type::More;
-	dam_mod->mod += 0.10;
+, { MAKE_DAM_MOD_PRED(){ if (damageType == SPLDAM_COLD && IS_PC(caster) &&
+			     GET_SPEC(caster, CLASS_ETHERMANCER, SPEC_FROSTMAGUS) &&
+			     caster->in_room != NOWHERE && victim->in_room == caster->in_room &&
+			     ether_terrain_active(world[caster->in_room], SPELL_TUNDRA_TERRAIN)){
+	  dam_mod->type = dam_mod_type::More;
+dam_mod->mod += 0.10;
 }
 }
 }

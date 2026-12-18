@@ -803,12 +803,11 @@ void event_blizzard(P_char ch, P_char victim, P_obj /*obj*/, void *data)
 			int damage = summon_blizzard_damage(live_rolls);
 			if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS))
 				damage = damage * 115 / 100;
-			spell_damage(ch, victim, damage, SPLDAM_COLD,
-				     SPLDAM_NOSHRUG | SPLDAM_NODEFLECT,
-				     (number(0, 2) &&
-				      GET_CHAR_SKILL(ch, SKILL_SUMMON_BLIZZARD) > 30) ?
-					     &messages1 :
-					     &messages2);
+			spell_damage(
+				ch, victim, damage, SPLDAM_COLD, SPLDAM_NOSHRUG | SPLDAM_NODEFLECT,
+				(number(0, 2) && GET_CHAR_SKILL(ch, SKILL_SUMMON_BLIZZARD) > 30) ?
+					&messages1 :
+					&messages2);
 		}
 
 		add_event(event_blizzard, summon_blizzard_interval(live_rolls, count), ch, 0, 0, 0,

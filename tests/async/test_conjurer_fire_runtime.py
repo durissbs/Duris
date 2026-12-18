@@ -187,6 +187,9 @@ ether = source('ethermancer.c').read_text()
 assert '(duration + 1) * 60 * 4' not in source('magic.c').read_text(errors='replace') + ether
 functions += [('ethermancer.c', match.group()) for match in re.finditer(
     r'^static int (?:conjured_elemental_|conjure_air_|conjure_void_|conjure_ice_)[^\n]+', ether, re.M)]
+functions += [('ethermancer.c', 'static int greater_ethereal_elemental_level(')]
+functions += [('ethermancer.c', 'static void '+name+'(') for name in
+              ('conjure_air_impl', 'conjure_void_elemental_impl', 'conjure_ice_elemental_impl')]
 functions += [('ethermancer.c', 'void '+name+'(') for name in
               ('spell_conjure_air', 'spell_conjure_void_elemental', 'spell_conjure_ice_elemental')]
 damage_source = extract_function('fight.c','int spell_damage(')

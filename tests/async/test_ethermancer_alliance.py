@@ -78,7 +78,12 @@ int main() {
     auto *aff = get_spell_from_char(&chars[1],SPELL_ETHEREAL_ALLIANCE);
     assert(aff && (aff->bitvector & (AFF_FLY | AFF_HASTE)) == (AFF_FLY | AFF_HASTE));
     assert(aff->flags & AFFTYPE_NOSAVE);
-    aff->duration = 2; cast(1); assert(aff->duration == 32);
+    aff->duration = 2;
+    aff->bitvector &= ~AFF_INVISIBLE;
+    chars[1].specials.affected_by &= ~AFF_INVISIBLE;
+    cast(1); assert(aff->duration == 32);
+    assert(aff->bitvector & AFF_INVISIBLE);
+    assert(IS_AFFECTED(&chars[1], AFF_INVISIBLE));
     unlink_char(&chars[2],caster,LNK_CONSENT);
     assert(!ethereal_alliance_active(caster,&chars[2]));
     assert(!affected_by_spell(&chars[2],SPELL_ETHEREAL_ALLIANCE));

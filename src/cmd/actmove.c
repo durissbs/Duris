@@ -1830,6 +1830,7 @@ revalidate_movement:
 	}
 
 	was_in = ch->in_room;
+	const int source_z = ch->specials.z_cord;
 	new_room = world[was_in].dir_option[exitnumb]->to_room;
 	zone = &zone_table[world[new_room].zone];
 
@@ -2051,6 +2052,8 @@ revalidate_movement:
 	rider = get_linking_char(ch, LNK_RIDING);
 	const int mount_room = mount ? mount->in_room : NOWHERE;
 	const int rider_room = rider ? rider->in_room : NOWHERE;
+	const int rider_z = rider ? rider->specials.z_cord : 0;
+	const int mount_z = mount ? mount->specials.z_cord : 0;
 
 	if (ch->in_room == was_in)
 	{
@@ -2068,6 +2071,7 @@ revalidate_movement:
 			return FALSE;
 	}
 	ch->specials.was_in_room = world[was_in].number;
+	const auto traveler_id = ch->runtime_id;
 	if (!char_to_room(ch, new_room, exitnumb, true))
 	{
 		return FALSE;
@@ -2084,10 +2088,12 @@ revalidate_movement:
 	    obj_to_room(ch->vehicle, ch->in_room);
 	  }
 	*/
-	if (ch->in_room == NOWHERE || !IS_ALIVE(ch))
+	if (find_character_by_runtime_id(traveler_id) != ch || ch->in_room == NOWHERE ||
+	    !IS_ALIVE(ch))
 	{
 		return FALSE;
 	}
+	frost_beacon_leave(ch, was_in, source_z);
 	telemetry_gameplay_context_changed(ch);
 	telemetry_gameplay_movement(ch);
 	if (ch->in_room != was_in)
@@ -2096,10 +2102,16 @@ revalidate_movement:
 	rider = get_linking_char(ch, LNK_RIDING);
 	if (IS_ALIVE(mount) && mount_room != NOWHERE && mount->in_room == ch->in_room &&
 	    mount->in_room != mount_room)
+	{
+		frost_beacon_leave(mount, mount_room, mount_z);
 		web_spray_move_check(mount);
+	}
 	if (IS_ALIVE(rider) && rider_room != NOWHERE && rider->in_room == ch->in_room &&
 	    rider->in_room != rider_room)
+	{
+		frost_beacon_leave(rider, rider_room, rider_z);
 		web_spray_move_check(rider);
+	}
 
 	char_light(ch);
 	room_light(ch->in_room, REAL);
