@@ -602,8 +602,7 @@ int main() {
     assert(wind_rage_facts(&ch) == "  Duration: 18-19 game hours (22.5-23.75 minutes) at your level, 56\n"
                                    "  Maximum wisdom: +14\n  Spell pulse: -2\n");
     assert(contains(ethereal_alliance_facts(&ch), "  Duration: 32-33 game hours (40-41.25 minutes)\n"
-                                                  "  Spell damage to either of you: 50% less\n"
-                                                  "  Share of it the other ally takes: 50%\n"));
+                                                  "  Maximum allied group members: 2\n"));
     assert(contains(comet_facts(&ch), "  Damage: 92-552 at your level, 56\n"
                                       "  If the target fails its save: 110-662\n"));
     assert(contains(cosmic_vacuum_facts(&ch), "  Chance to work: 50-80%, higher the more you outlevel the target\n"
@@ -871,12 +870,13 @@ def check_sources():
                  "dam -= skin_spell_deduct()"):
         assert call in melee, call
     mods = strip_comments(source("dam_mods.c").read_text(encoding="utf-8", errors="replace"))
-    assert "double localDam = ethereal_alliance_partner_damage(damage)" in mods
-    assert "dam_mod->mod += ethereal_alliance_damage_mod()" in mods
+    assert "ethereal_alliance" not in mods
+    assert "AFF5_ETHEREAL_ALLIANCE" not in mods
+    assert "LNK_ETHEREAL" not in mods
     assert "dam_mod->mod += dam_factor[DF_PHANTFORM] - 1.0" in mods
     breath = strip_comments(source("breath_weapons.c").read_text(encoding="utf-8", errors="replace"))
     assert breath.count("(float)dam * storm_empathy_lightning_breath_factor()") == 2
-    assert "frost_beacon_alert_roll(live_rolls)" in function_bodies(procs, r"\bint\s+frost_beacon\s*\(")[0]
+    assert "frost_beacon_alert_roll(live_rolls)" in function_bodies(code, r"\bvoid\s+frost_beacon_leave\s*\(")[0]
     # Flasks throw at the level they were mixed at.
     mix = strip_comments(source("salchemist.c").read_text(encoding="utf-8", errors="replace"))
     assert "potion->value[0] = GET_LEVEL(ch);" in mix
@@ -911,14 +911,13 @@ def main():
     for file in PREFIXES:
         text, names = statics_of(file)
         for name in names:
-            if name == "ethereal_travel_allied":
+            if name in {"ethereal_travel_allied", "ethereal_travel_move", "ethereal_travel_has_player_companion"}:
                 continue
             functions.append(extract_function(file, re.search(rf"^static [\w:]+ {name}\(", text, re.M).group(0)))
     functions.append(extract_function(ETHERMANCER, "int frost_beacon_alert_roll("))
     functions.append(extract_function(ETHERMANCER, "int frost_beacon_detection("))
     functions.append(extract_function(ETHERMANCER, "void wall_of_air_chances("))
-    for signature in ("int wall_of_air_roll(", "int wall_of_air_stat_bonus(", "double ethereal_alliance_partner_damage(",
-                      "double ethereal_alliance_damage_mod(", "double storm_empathy_lightning_breath_factor("):
+    for signature in ("int wall_of_air_roll(", "int wall_of_air_stat_bonus(", "double storm_empathy_lightning_breath_factor("):
         functions.append(extract_function(ETHERMANCER, signature))
     for signature in ("int skin_spell_deduct(", "float iceflow_armor_melee_share(",
                       "float negative_feedback_barrier_melee_share("):

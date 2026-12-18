@@ -3337,7 +3337,6 @@ void initialize_skills()
 	SPELL_CREATE("purge", SPELL_PURGE, PULSE_SPELLCAST * 3, TAR_CHAR_ROOM | TAR_FIGHT_VICT,
 		     spell_purge);
 
-
 	SPELL_CREATE("conjure air", SPELL_CONJURE_AIR, PULSE_SPELLCAST * 3, TAR_IGNORE,
 		     spell_conjure_air);
 	SPEC_SPELL_ADD(CLASS_ETHERMANCER, 5, SPEC_TEMPESTMAGUS);

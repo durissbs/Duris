@@ -43,6 +43,8 @@ bearhug
 GET_C_STR(ch
 GET_C_STR(vi
 ~
+beacons
+~
 berserk
 ~
 blood scent

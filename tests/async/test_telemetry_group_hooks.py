@@ -90,6 +90,7 @@ void affect_remove(P_char, affected_type *) { assert(false); }
 bool training_dummy_is(P_char) { return false; }
 enum class telemetry_encounter_outcome { withdrawal = 5 };
 void purge_linked_auras(P_char) {}
+void end_ethereal_alliance(P_char) {}
 bool in_command_aura(P_char) { return false; }
 void remove_aura_message(P_char, P_char) {}
 void add_aura_message(P_char, P_char) {}

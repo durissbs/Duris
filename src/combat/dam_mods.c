@@ -815,27 +815,6 @@ if (IS_NPC(caster) && IS_PC(victim))
 dam_mod->type = dam_mod_type::More;
 }
 }
-, { MAKE_DAM_MOD_PRED(){ P_char eth_ch = ethereal_alliance_damage_partner(victim);
-
-if (IS_ALIVE(eth_ch))
-{
-	extern double ethereal_alliance_partner_damage(double damage);
-	extern double ethereal_alliance_damage_mod();
-	double localDam = ethereal_alliance_partner_damage(damage);
-
-	send_to_char(
-		"&+cThe damage passes through the &+Wether&+c being absorbed by your alliance!\n",
-		victim);
-	send_to_char("&+cYou feel weak as your &+Wethereal alliance&+c fills you with pain!\n",
-		     eth_ch);
-
-	raw_damage(caster, eth_ch, localDam, RAWDAM_DEFAULT ^ flags, messages);
-
-	dam_mod->type = dam_mod_type::More;
-	dam_mod->mod += ethereal_alliance_damage_mod();
-}
-}
-}
 , { MAKE_DAM_MOD_PRED(){ if (affected_by_spell(victim, SKILL_DREADNAUGHT)){
 	  struct affected_type *paf = get_spell_from_char(victim, SKILL_DREADNAUGHT);
 // 5% to 20% reduction based on skill level (with a chance for a few extra percent when skill is 95+)
