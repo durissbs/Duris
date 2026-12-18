@@ -1058,10 +1058,7 @@ namespace
 {
 // One source for boot assignments and read-only valuation context. Keep table
 // order: later assignments win. Chained legacy assignments are right-to-left.
-#define OBJECT_BINDING(vnum, proc) \
-	{                          \
-		vnum, proc, #proc  \
-	}
+#define OBJECT_BINDING(vnum, proc) { vnum, proc, #proc }
 const object_proc_binding object_boot_bindings[] = {
 	OBJECT_BINDING(500055, tharnrifts_portal),
 	OBJECT_BINDING(55007, no_kill_priest_obj),

@@ -735,6 +735,7 @@ void do_specialize(P_char ch, char *argument, int /*cmd*/)
 				 GET_SPEC_NAME(ch->player.m_class, i));
 			ch->player.spec = i + 1;
 			update_skills(ch);
+			balance_affects(ch);
 			if (GET_SPEC(ch, CLASS_CLERIC, SPEC_HEALER))
 				remove_incoming_healing_aura(ch);
 			mobsay(teacher, buf);
@@ -757,6 +758,7 @@ void unspecialize_committed(P_char ch, bool committed, const epic_command_result
 	}
 	send_to_char("Your old habits fall away and you feel ready to learn new ways.\n", ch);
 	ch->player.spec = 0;
+	balance_affects(ch);
 	if (GET_CLASS(ch, CLASS_CLERIC))
 		purge_linked_auras(ch);
 	update_skills(ch);
