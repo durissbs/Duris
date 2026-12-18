@@ -897,6 +897,8 @@ def main():
     for file in PREFIXES:
         text, names = statics_of(file)
         for name in names:
+            if name in {"ethereal_travel_allied", "ethereal_travel_move", "ethereal_travel_has_player_companion"}:
+                continue
             functions.append(extract_function(file, re.search(rf"^static [\w:]+ {name}\(", text, re.M).group(0)))
     functions.append(extract_function(ETHERMANCER, "int frost_beacon_alert_roll("))
     functions.append(extract_function(ETHERMANCER, "void wall_of_air_chances("))

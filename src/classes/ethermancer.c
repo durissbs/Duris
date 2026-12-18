@@ -3509,13 +3509,73 @@ static bool ethereal_travel_allied(P_char caster, P_char passenger)
 	       is_linked_to(caster, passenger, LNK_CONSENT);
 }
 
+// A departure hook can extract, redirect or veto a traveler. Only insert a
+// surviving detached character and only announce a completed arrival.
+static bool ethereal_travel_has_player_companion(P_char traveler)
+{
+	const P_char mount = GET_MOUNT(traveler), rider = GET_RIDER(traveler);
+	return (mount && IS_PC(mount)) || (rider && IS_PC(rider));
+}
+
+static bool ethereal_travel_move(P_char traveler, int location, uint64_t target_id,
+				 uint64_t caster_id)
+{
+	const auto id = traveler->runtime_id;
+	const int source = traveler->in_room;
+#if defined(CTF_MUD) && (CTF_MUD == 1)
+	if (ctf_carrying_flag(traveler) == CTF_PRIMARY)
+		drop_ctf_flag(traveler);
+#endif
+	act("$n&+W slowly fades into the ethereal mists.&n", FALSE, traveler, 0, 0, TO_ROOM);
+	char_from_room(traveler);
+	if (find_character_by_runtime_id(id) != traveler || !IS_ALIVE(traveler) ||
+	    traveler->in_room != NOWHERE)
+		return false;
+	P_char target = find_character_by_runtime_id(target_id);
+	P_char caster = find_character_by_runtime_id(caster_id);
+	// Departure callbacks can change the destination or fill its last private slot.
+	int occupants = 0;
+	if (IS_ROOM(location, ROOM_PRIVATE))
+		for (P_char occupant = world[location].people; occupant;
+		     occupant = occupant->next_in_room)
+			++occupants;
+	if (!IS_ALIVE(target) || !IS_ALIVE(caster) || target->in_room != location ||
+	    target->specials.z_cord != 0 || IS_AFFECTED3(target, AFF3_NON_DETECTION) ||
+	    (IS_SET(target->specials.act2, PLR2_NOLOCATE) && !IS_TRUSTED(caster) &&
+	     (!is_linked_to(caster, target, LNK_CONSENT) || !is_introd(target, caster))) ||
+	    !is_Raidable(target, 0, 0) || !is_Raidable(traveler, 0, 0) ||
+	    IS_ROOM(source, ROOM_NO_TELEPORT | ROOM_SINGLE_FILE) ||
+	    IS_ROOM(location, ROOM_NO_TELEPORT | ROOM_SINGLE_FILE) || IS_HOMETOWN(source) ||
+	    IS_HOMETOWN(location) || world[location].sector_type == SECT_OCEAN ||
+	    (occupants > 1 && GET_LEVEL(traveler) < 59) ||
+	    (IS_PC(traveler) && !IS_TRUSTED(traveler) &&
+	     (racewar(traveler, target) || IS_TRUSTED(target))) ||
+	    ethereal_travel_has_player_companion(traveler))
+	{
+		char_to_room(traveler, source, -1);
+		return false;
+	}
+	const bool placed = char_to_room(traveler, location, -1);
+	if (find_character_by_runtime_id(id) != traveler || !IS_ALIVE(traveler))
+		return false;
+	if (traveler->in_room == NOWHERE)
+		char_to_room(traveler, source, -1);
+	if (!placed || find_character_by_runtime_id(id) != traveler || !IS_ALIVE(traveler) ||
+	    traveler->in_room != location)
+		return false;
+	act("&+WA HUGE ethereal portal opens up, and&n $n&+W emerges from the mists!&n", FALSE,
+	    traveler, 0, 0, TO_ROOM);
+	return true;
+}
+
 void spell_ethereal_travel(int /*level*/, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
 			   P_obj /*obj*/)
 {
 	if (!IS_ALIVE(ch) || !IS_ALIVE(victim) || ch->in_room == NOWHERE ||
 	    victim->in_room == NOWHERE || ch == victim || IS_NPC(victim) || IS_FIGHTING(ch))
 		return;
-	if (world[ch->in_room].sector_type == SECT_OCEAN || !can_relocate_to(ch, victim))
+	if (ethereal_travel_has_player_companion(ch) ||
+	    world[ch->in_room].sector_type == SECT_OCEAN || !can_relocate_to(ch, victim))
 		return;
 
 	const int from_room = ch->in_room;
@@ -3523,21 +3583,33 @@ void spell_ethereal_travel(int /*level*/, P_char ch, char * /*arg*/, int /*type*
 	if (from_room == location)
 		return;
 
-	// Snapshot identities: room movement may run scripts that alter the group.
 	const uint64_t caster_id = ch->runtime_id;
+	const uint64_t target_id = victim->runtime_id;
 	std::vector<uint64_t> passengers;
 	if (ch->group)
 	{
 		for (struct group_list *gl = ch->group; gl; gl = gl->next)
-		{
 			if (gl->ch && gl->ch != ch && gl->ch->in_room == from_room)
 				passengers.push_back(gl->ch->runtime_id);
-		}
 	}
+
+	// Reserve the caster's place first. A PRIVATE room with just one free
+	// place must never strand the party without its caster.
+	if (!ethereal_travel_move(ch, location, target_id, caster_id))
+		return;
 	for (const auto id : passengers)
 	{
 		if (find_character_by_runtime_id(caster_id) != ch || !IS_ALIVE(ch) ||
-		    ch->in_room != from_room || IS_FIGHTING(ch))
+		    ch->in_room != location || find_character_by_runtime_id(target_id) != victim ||
+		    !IS_ALIVE(victim) || victim->in_room != location ||
+		    victim->specials.z_cord != 0 || IS_AFFECTED3(victim, AFF3_NON_DETECTION) ||
+		    (IS_SET(victim->specials.act2, PLR2_NOLOCATE) && !IS_TRUSTED(ch) &&
+		     (!is_linked_to(ch, victim, LNK_CONSENT) || !is_introd(victim, ch))) ||
+		    !is_Raidable(victim, 0, 0) ||
+		    IS_ROOM(from_room, ROOM_NO_TELEPORT | ROOM_SINGLE_FILE) ||
+		    IS_ROOM(location, ROOM_NO_TELEPORT | ROOM_SINGLE_FILE) ||
+		    IS_HOMETOWN(from_room) || IS_HOMETOWN(location) ||
+		    world[location].sector_type == SECT_OCEAN)
 			return;
 		P_char member = find_character_by_runtime_id(id);
 		if (!IS_ALIVE(member) || member->in_room != from_room || !ch->group ||
@@ -3548,34 +3620,20 @@ void spell_ethereal_travel(int /*level*/, P_char ch, char * /*arg*/, int /*type*
 			send_to_char("You are too busy fighting to travel.\r\n", member);
 			continue;
 		}
-		if (!can_enter_room(member, location, FALSE))
+		// Player passengers must satisfy their own relocation gates. Owned
+		// grouped pets may accompany their master without personal consent.
+		if (ethereal_travel_has_player_companion(member) || member->specials.z_cord != 0 ||
+		    !is_Raidable(member, 0, 0) ||
+		    (IS_PC(member) && !IS_TRUSTED(member) &&
+		     (racewar(member, victim) || IS_TRUSTED(victim))) ||
+		    (IS_NPC(member) && (!IS_PC_PET(member) || !GET_MASTER(member) ||
+					GET_MASTER(member)->group != ch->group)) ||
+		    !can_enter_room(member, location, FALSE))
 			continue;
 		const int lag = ethereal_travel_member_lag(ethereal_travel_allied(ch, member));
-#if defined(CTF_MUD) && (CTF_MUD == 1)
-		if (ctf_carrying_flag(member) == CTF_PRIMARY)
-			drop_ctf_flag(member);
-#endif
-		act("$n&+W slowly fades into the ethereal mists.&n", FALSE, member, 0, 0, TO_ROOM);
-		CharWait(member, lag);
-		char_from_room(member);
-		char_to_room(member, location, -1);
-		if (find_character_by_runtime_id(id) == member && IS_ALIVE(member))
-			act("&+WA HUGE ethereal portal opens up, and&n $n&+W emerges from the mists!&n",
-			    FALSE, member, 0, 0, TO_ROOM);
+		if (ethereal_travel_move(member, location, target_id, caster_id))
+			CharWait(member, lag);
 	}
-	if (find_character_by_runtime_id(caster_id) != ch || !IS_ALIVE(ch) ||
-	    ch->in_room != from_room || IS_FIGHTING(ch) || !can_enter_room(ch, location, FALSE))
-		return;
-#if defined(CTF_MUD) && (CTF_MUD == 1)
-	if (ctf_carrying_flag(ch) == CTF_PRIMARY)
-		drop_ctf_flag(ch);
-#endif
-	act("$n&+W slowly fades into the ethereal mists.&n", FALSE, ch, 0, 0, TO_ROOM);
-	char_from_room(ch);
-	char_to_room(ch, location, -1);
-	if (find_character_by_runtime_id(caster_id) == ch && IS_ALIVE(ch))
-		act("&+WA HUGE ethereal portal opens up, and&n $n&+W emerges from the mists!&n",
-		    FALSE, ch, 0, 0, TO_ROOM);
 }
 
 // The rift's strength does not depend on the caster.
