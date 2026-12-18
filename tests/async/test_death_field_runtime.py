@@ -50,9 +50,10 @@ P_nevent get_scheduled(P_char ch, event_func_type fn) {
         if (event->func == fn) return event;
     return nullptr;
 }
-P_char find_character_by_runtime_id(uint64_t) {
-    assert(false); // No Bard Echo in this NPC Death Field fixture.
-    return nullptr;
+static std::map<uint64_t, P_char> live_characters;
+P_char find_character_by_runtime_id(uint64_t id) {
+    auto it=live_characters.find(id);
+    return it==live_characters.end() ? nullptr : it->second;
 }
 /* fight.c and sparser.c are lifted without the production training-dummy
  * translation unit. Keep this harness focused on death-field behavior by
@@ -215,6 +216,7 @@ int main()
     char_data caster{}, targets[8]{};
     npc_only_data npc{};
     pc_only_data players[9]{};
+    caster.runtime_id=1; live_characters.emplace(caster.runtime_id,&caster);
     caster.only.npc = &npc;
     caster.specials.act = ACT_ISNPC;
     caster.player.level = 50;
@@ -223,6 +225,7 @@ int main()
     caster.points.hit = 10000;
     for (int i = 0; i < 8; ++i)
     {
+        targets[i].runtime_id=i+2; live_characters.emplace(targets[i].runtime_id,&targets[i]);
         targets[i].only.pc = &players[i];
         targets[i].specials.position = POS_STANDING | STAT_NORMAL;
         targets[i].specials.fighting = &caster;
@@ -314,6 +317,7 @@ int main()
     }
     assert(melee_misses > 0);
     // Charmed pets and switched immortal bodies use player-caster pruning policy.
+    caster.runtime_id=1; live_characters.emplace(caster.runtime_id,&caster);
     caster.only.npc = &npc;
     caster.specials.act = ACT_ISNPC;
     SET_BIT(caster.specials.affected_by, AFF_CHARM);

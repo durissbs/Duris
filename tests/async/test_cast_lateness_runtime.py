@@ -54,6 +54,7 @@ static int commune;                   // the pulses the continuations gave Delay
 static bool completed;
 static int echo_outcome, recovery_pulses, target_procs;
 static P_char echo_caster, echo_target;
+static bool echo_fired;
 
 void event_spellcast(P_char, P_char, P_obj, void *);
 void telemetry_runtime_game_combat_cast_attempt(P_char, int) {}
@@ -81,6 +82,7 @@ void event_wait(P_char, P_char, P_obj, void *) {}
 P_nevent get_scheduled(P_char,event_func_type) { return nullptr; }
 bool bard_spell_echo(P_char ch,int,char *,uint64_t target_id,int) {
     if (!echo_outcome) return false;
+    echo_fired = true;
     assert(ch==echo_caster && target_id==echo_target->runtime_id);
     if (echo_outcome==1) SET_POS(echo_target,POS_STANDING|STAT_DEAD);
     if (echo_outcome==2 || echo_outcome==3) {
@@ -94,8 +96,9 @@ bool bard_spell_echo(P_char ch,int,char *,uint64_t target_id,int) {
     return true;
 }
 P_char find_character_by_runtime_id(uint64_t id) {
-    if (id==echo_caster->runtime_id) return echo_outcome==5?nullptr:echo_caster;
-    assert(id==echo_target->runtime_id); return echo_outcome==2?nullptr:echo_target;
+    if (!id) return nullptr;
+    if (id==echo_caster->runtime_id) return echo_fired && echo_outcome==5?nullptr:echo_caster;
+    assert(id==echo_target->runtime_id); return echo_fired && echo_outcome==2?nullptr:echo_target;
 }
 
 void disarm_char_nevents(P_char, event_func_type) { assert(false && "no scheduling is refused"); }
@@ -210,6 +213,7 @@ int main()
     skills[SPELL_ADRENALINE_CONTROL].spell_pointer = self_spell;
     skills[SPELL_ADRENALINE_CONTROL].targets = TAR_SELF_ONLY;
     char_data player{}, mob{};
+    player.runtime_id=1; mob.runtime_id=2; echo_caster=&player; echo_target=&mob;
     pc_only_data pc{};
     npc_only_data npc{};
     player.only.pc = &pc;
@@ -273,10 +277,9 @@ int main()
 
     skills[SPELL_MAGIC_MISSILE].spell_pointer=self_spell;
     skills[SPELL_MAGIC_MISSILE].targets=TAR_CHAR_ROOM|TAR_AGGRO;
-    player.runtime_id=1; mob.runtime_id=2; echo_caster=&player; echo_target=&mob;
     // No Echo, target dead/removed/departed, caster dead/released/departed, surviving Echo.
     for (int outcome=0;outcome<=7;++outcome) {
-        echo_outcome=outcome; recovery_pulses=target_procs=0;
+        echo_outcome=outcome; echo_fired=false; recovery_pulses=target_procs=0;
         player.in_room=mob.in_room=0;
         SET_POS(&player,POS_STANDING|STAT_NORMAL); SET_POS(&mob,POS_STANDING|STAT_NORMAL);
         world[0].people=&player; player.next_in_room=&mob; mob.next_in_room=nullptr;
