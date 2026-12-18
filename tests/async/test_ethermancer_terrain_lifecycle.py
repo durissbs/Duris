@@ -20,6 +20,8 @@ PRELUDE = r'''
 #include <cstdio>
 static room_data rooms[3]{};
 P_room world = rooms;
+extern const int top_of_world = 2;
+struct tempest_data { int room; int old_sect; };
 static zone_data zones[1]{};
 zone_data *zone_table = zones;
 Skill skills[MAX_SKILLS]{};
@@ -101,6 +103,20 @@ int main() {
     reject_schedule=true; assert(!affect_to_room(1,&input)); assert(!rooms[1].affected && !in_use);
     reject_schedule=false;
 
+    int room=2;
+    rooms[room].sector_type=SECT_FIELD; rooms[room].room_flags=ROOM_INDOORS;
+    const auto before=sequence;
+    event_tempest_terrain(nullptr,nullptr,nullptr,&room);
+    assert(rooms[room].sector_type==SECT_FIELD && sequence==before);
+    rooms[room].room_flags=0;
+    event_tempest_terrain(nullptr,nullptr,nullptr,&room);
+    assert(rooms[room].sector_type==SECT_AIR_PLANE && sequence==before+1);
+    event_tempest_terrain(nullptr,nullptr,nullptr,&room);
+    assert(sequence==before+1);
+    tempest_data restore{room,SECT_FIELD};
+    event_tempest_terrain_bye(nullptr,nullptr,nullptr,&restore);
+    assert(rooms[room].sector_type==SECT_FIELD);
+
     char_data owner{}, victim{};
     owner.runtime_id=11; victim.runtime_id=12;
     owner.player.m_class=CLASS_ETHERMANCER; owner.player.spec=SPEC_STARMAGUS;
@@ -131,6 +147,10 @@ functions = [extract_function("affects.c", sig) for sig in (
     "void event_room_affect(", "struct room_affect *affect_to_room(",
     "void affect_room_refresh(", "void affect_room_remove(")]
 functions.append(extract_function("specials.c", "void event_negsector("))
+functions += [extract_function("ethermancer.c", sig) for sig in (
+    "static bool ether_terrain_room_allowed(",
+    "static int tempest_terrain_duration(", "void event_tempest_terrain_bye(",
+    "void event_tempest_terrain(")]
 with tempfile.TemporaryDirectory() as tmp:
     cpp=Path(tmp)/"test.cpp"; exe=Path(tmp)/"test"
     cpp.write_text(PRELUDE + '\n'.join(functions) + DRIVER)

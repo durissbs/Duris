@@ -216,7 +216,7 @@ check("divine claims reserve cooldown before submitting an asynchronous grant",
 # Minimal-world death must remain valid when the optional corpse portal prototype
 # is absent. This was found while exercising the player-corpse transfer boundary.
 death_portal = fight[fight.index("P_obj portal = read_object(400220, VIRTUAL);"):]
-death_portal = death_portal[:death_portal.index("if (victim && killer")]
+death_portal = death_portal[:death_portal.index("DestroyStuff(victim,")]
 check("death skips the optional corpse portal when its prototype is unavailable",
       "if (portal)" in death_portal
       and death_portal.index("if (portal)") < death_portal.index("portal->value[0]"))
