@@ -529,6 +529,8 @@ int move_regen(P_char ch, bool display_only)
 
 	if (gain || ch->points.move_reg < 0)
 		gain += ch->points.move_reg;
+	if (gain > 0)
+		gain += ethereal_tailwind_bonus(ch);
 
 	if (gain > 0 && IS_AFFECTED4(ch, AFF4_TUPOR))
 		gain += 20;

@@ -18,6 +18,7 @@
 #endif
 #endif
 #include "ships/ships.h"
+#include "classes/ethermancer_terrain.h"
 
 #include <cstddef>
 #include <cstring>
@@ -1159,18 +1160,20 @@ inline bool is_giant_race(int race)
 /* This is for a check to see if the the player/mob has the footing
    to do any actions, i.e. bash, etc, in certain sector types, such
    as SECT_UNDERWATER. -DR */
-#define HAS_FOOTING(ch)                                                 \
-	((world[(ch)->in_room].sector_type != SECT_WATER_NOSWIM) &&     \
-	 (world[(ch)->in_room].sector_type != SECT_WATER_SWIM) &&       \
-	 (world[(ch)->in_room].sector_type != SECT_NO_GROUND) &&        \
-	 (world[(ch)->in_room].sector_type != SECT_UNDERWATER) &&       \
-	 (world[(ch)->in_room].sector_type != SECT_FIREPLANE) &&        \
-	 (world[(ch)->in_room].sector_type != SECT_OCEAN) &&            \
-	 (world[(ch)->in_room].sector_type != SECT_UNDRWLD_NOSWIM) &&   \
-	 (world[(ch)->in_room].sector_type != SECT_UNDRWLD_NOGROUND) && \
-	 (world[(ch)->in_room].sector_type != SECT_AIR_PLANE) &&        \
-	 (world[(ch)->in_room].sector_type != SECT_WATER_PLANE) &&      \
-	 (world[(ch)->in_room].sector_type != SECT_ETHEREAL) &&         \
+#define HAS_FOOTING(ch)                                                     \
+	((ch)->in_room != NOWHERE &&                                        \
+	 !ether_terrain_active(world[(ch)->in_room], SPELL_VOID_TERRAIN) && \
+	 (world[(ch)->in_room].sector_type != SECT_WATER_NOSWIM) &&         \
+	 (world[(ch)->in_room].sector_type != SECT_WATER_SWIM) &&           \
+	 (world[(ch)->in_room].sector_type != SECT_NO_GROUND) &&            \
+	 (world[(ch)->in_room].sector_type != SECT_UNDERWATER) &&           \
+	 (world[(ch)->in_room].sector_type != SECT_FIREPLANE) &&            \
+	 (world[(ch)->in_room].sector_type != SECT_OCEAN) &&                \
+	 (world[(ch)->in_room].sector_type != SECT_UNDRWLD_NOSWIM) &&       \
+	 (world[(ch)->in_room].sector_type != SECT_UNDRWLD_NOGROUND) &&     \
+	 (world[(ch)->in_room].sector_type != SECT_AIR_PLANE) &&            \
+	 (world[(ch)->in_room].sector_type != SECT_WATER_PLANE) &&          \
+	 (world[(ch)->in_room].sector_type != SECT_ETHEREAL) &&             \
 	 (world[(ch)->in_room].sector_type != SECT_ASTRAL) && ((ch)->specials.z_cord == 0))
 
 // Certain mobs are feared more than others. This define simply

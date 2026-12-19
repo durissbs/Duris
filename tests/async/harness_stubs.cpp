@@ -32,6 +32,7 @@
 #include <cerrno>
 
 #define HARNESS_STUB __attribute__((weak))
+HARNESS_STUB void end_ethereal_alliance(P_char) {}
 // Output-only fixtures can keep their existing raw-queue capture. Runtime link
 // fixtures link output_links.c, replacing this boundary with the real scanner.
 HARNESS_STUB void write_to_q(const char *, txt_q *, int)

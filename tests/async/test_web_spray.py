@@ -147,6 +147,7 @@ static void advance(int pulses) {
 P_char get_linked_char(P_char ch, ush_int) { return ch == rider_fixture ? mount_fixture : nullptr; }
 P_char get_linking_char(P_char ch, ush_int) { return ch == mount_fixture ? rider_fixture : nullptr; }
 void char_from_room(P_char ch) { ch->in_room = NOWHERE; }
+void frost_beacon_leave(P_char, int, int) {}
 // Departure rules have their own runtime matrix; this harness isolates movement completion.
 static bool leave_walking_group(P_char ch, int, int) { char_from_room(ch); return true; }
 bool char_to_room(P_char ch, int room, int, bool ordinary_movement) {
@@ -196,6 +197,7 @@ int main() {
     character_list = &first;
     for (size_t i = 0; i < chars.size(); ++i) {
         auto *ch = chars[i]; ch->next = i + 1 < chars.size() ? chars[i+1] : nullptr;
+        ch->runtime_id = i + 1;
         SET_POS(ch, STAT_NORMAL + POS_STANDING); GET_RACE(ch) = RACE_DRIDER;
         ch->player.level = 31; GET_VITALITY(ch) = 100; ch->curr_stats.Agi = 100;
     }
@@ -342,7 +344,7 @@ start = move.rfind('\tchar_from_room(ch);', 0, move.index('\ttelemetry_gameplay_
 if '\t// Snapshot the linked participants' in move:
     start = move.index('\t// Snapshot the linked participants')
 end = move.index('\n\tchar_light(ch);', start)
-production += '\nint completed_move(P_char ch) { P_char mount, rider; int was_in = ch->in_room, new_room = destination, exitnumb = 0;\n' + move[start:end] + '\nreturn true; }\n'
+production += '\nint completed_move(P_char ch) { P_char mount, rider; int was_in = ch->in_room, new_room = destination, exitnumb = 0; const int source_z = ch->specials.z_cord;\n' + move[start:end] + '\nreturn true; }\n'
 
 build = ROOT / 'bin/tests'
 build.mkdir(parents=True, exist_ok=True)

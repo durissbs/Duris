@@ -5750,11 +5750,14 @@ See also: ANIMALIST
 Area of effect: <victim>
 Aggressive:     No
 Cumulative:     No
-Duration:       Dependent on proficiency of caster
+Duration:       32 game hours
 Type of spell:  Enchantment
 
-When cast on a consented player, the damage taken by the Ethermancer will
-be equally shared by the other player.
+While in Ethereal Form, an Ethermancer can form an alliance with a
+consenting group member, granting invisibility, flight and haste.
+Ethermancers can maintain two alliances, or four as a Tempest Magus.
+Allied targets qualify for Ethereal Recharge. The alliance does not
+share or reduce incoming damage.
 ===========================================================================
 
 # 
@@ -20515,14 +20518,13 @@ See also: GSAY, TUPOR
 WINDTALKER 
 ===========================================================================
 The Windtalker focuses on the defensive elements of the storms, with the 
-ability to heal themselves more effectively and to distribute the damage 
-they take among others.
+ability to heal themselves more effectively and support consenting group
+members through Ethereal Alliance.
 
 Spells
 ---------------------------------------------------------------------------
-9th circle:     Way of the Wind
-10th circle:    Greater Ethereal Recharge
-12th circle:    Ethereal Alliance
+8th circle:     Ethereal Alliance
+9th circle:     Way of the Wind, Greater Ethereal Recharge
 ===========================================================================
 See also: ETHERMANCER, "GREATER ETHEREAL RECHARGE", "ETHEREAL ALLIANCE" 
 
@@ -20536,9 +20538,10 @@ Duration:       Instantaneous
 Type of spell:  Teleportation
 
 "Windwalk" is a more powerful version of the "Teleport" spell. It allows the 
-caster to ride the winds and instantly travel to any player or mob within a 
-distance-specific area (distance is dependant on the proficiency of the 
-caster).
+caster to ride the winds to an eligible player or mob within range. Range
+is based on cast level. Tempest Magi gain the same specialist range bonus
+as Shadowmages, Dark Dreamers and Spiritualists (+15 rooms), and Windwalk
+imposes no additional lag on them.
 ===========================================================================
 See also: TELEPORT, GATE, "SPIRIT JUMP", "DIMENSION DOOR", "SHADOW TRAVEL"
 

@@ -681,6 +681,8 @@ bool player_load_materialize(P_char ch, const player_load_result &loaded)
 	{
 		affected_type affect = {};
 		const player_affect_snapshot &entry = *affect_entry;
+		if (entry.type == SPELL_ETHEREAL_ALLIANCE)
+			continue;
 		affect.type = entry.type;
 		affect.duration = entry.duration;
 		affect.flags = entry.flags;

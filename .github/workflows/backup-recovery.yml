@@ -2,7 +2,7 @@ name: backup recovery
 
 on:
   pull_request:
-    branches: [master]
+    branches: [master, 'ethermancer-phase*']
   push:
     branches: [master]
   schedule:

@@ -10,6 +10,7 @@
 #include "core/prototypes.h"
 #include "core/structs.h"
 #include "net/comm.h"
+#include "net/gmcp.h"
 #include "world/db.h"
 #include "world/events.h"
 #include "cmd/interp.h"
@@ -327,9 +328,52 @@ void event_negsector(P_char ch, P_char /*victim*/, P_obj /*obj*/, void * /*data*
 {
 	struct affected_type *af, *next;
 
-	if (IS_TRUSTED(ch) || GET_RACE(ch) == RACE_UNDEAD || ch->in_room == NOWHERE ||
-	    ((world[ch->in_room].sector_type != SECT_NEG_PLANE)))
+	if (!IS_ALIVE(ch) || IS_TRUSTED(ch) || GET_RACE(ch) == RACE_UNDEAD ||
+	    ch->in_room == NOWHERE ||
+	    (world[ch->in_room].sector_type != SECT_NEG_PLANE &&
+	     (!ether_terrain_active(world[ch->in_room], SPELL_VOID_TERRAIN) ||
+	      IS_ROOM(ch->in_room, ROOM_SAFE | ROOM_NO_MAGIC) || (IS_NPC(ch) && !IS_PC_PET(ch)))))
 		return;
+
+	if (world[ch->in_room].sector_type != SECT_NEG_PLANE)
+	{
+		const int room = ch->in_room;
+		if (IS_HOMETOWN(room) || IS_ROOM(room, ROOM_GUILD | ROOM_INN | ROOM_UNDERWATER) ||
+		    IS_SET(zone_table[world[room].zone].flags, ZONE_SAFE))
+			return;
+		const auto id = ch->runtime_id;
+		auto *terrain = get_spell_from_room(&world[room], SPELL_VOID_TERRAIN);
+		P_char owner = terrain ? find_character_by_runtime_id(terrain->caster_runtime_id) :
+					 nullptr;
+		P_char target = IS_PC(ch) ? ch : GET_MASTER(ch);
+		if (!IS_AFFECTED5(ch, AFF5_PROT_UNDEAD) && IS_ALIVE(target) &&
+		    is_Raidable(target, 0, 0))
+		{
+			// Only an eligible, present rival can deal lethal attributed damage.
+			// The environmental drain on allies or an abandoned overlay is nonlethal.
+			if (IS_ALIVE(owner) && IS_PC(owner) && owner->in_room == room &&
+			    GET_SPEC(owner, CLASS_ETHERMANCER, SPEC_STARMAGUS) &&
+			    is_Raidable(owner, 0, 0) && target != owner &&
+			    opposite_racewar(owner, target) && !grouped(owner, target))
+			{
+				raw_damage(owner, ch, 3, RAWDAM_DEFAULT | RAWDAM_NOEXP, nullptr);
+			}
+			else if (GET_HIT(ch) > 1)
+			{
+				GET_HIT(ch) = MAX(1, GET_HIT(ch) - 3);
+				update_pos(ch);
+				StartRegen(ch, regen_resource::hit);
+				update_group_vitals(ch);
+				gmcp_char_vitals(ch);
+				if (ch->desc)
+					ch->desc->prompt_mode = TRUE;
+			}
+		}
+		if (find_character_by_runtime_id(id) == ch && IS_ALIVE(ch) && ch->in_room == room &&
+		    ether_terrain_active(world[room], SPELL_VOID_TERRAIN))
+			add_event(event_negsector, 3, ch, 0, 0, 0, 0, 0);
+		return;
+	}
 
 	if (IS_AFFECTED5(ch, AFF5_PROT_UNDEAD))
 	{
@@ -368,8 +412,11 @@ void event_negsector(P_char ch, P_char /*victim*/, P_obj /*obj*/, void * /*data*
 
 void negsector(P_char ch)
 {
-	if (IS_TRUSTED(ch) || GET_RACE(ch) == RACE_UNDEAD || ch->in_room == NOWHERE ||
-	    (IS_NPC(ch) && !IS_PC_PET(ch)) || ((world[ch->in_room].sector_type != SECT_NEG_PLANE)))
+	if (!IS_ALIVE(ch) || IS_TRUSTED(ch) || GET_RACE(ch) == RACE_UNDEAD ||
+	    ch->in_room == NOWHERE || (IS_NPC(ch) && !IS_PC_PET(ch)) ||
+	    (world[ch->in_room].sector_type != SECT_NEG_PLANE &&
+	     (!ether_terrain_active(world[ch->in_room], SPELL_VOID_TERRAIN) ||
+	      IS_ROOM(ch->in_room, ROOM_SAFE | ROOM_NO_MAGIC))))
 		return;
 
 	if (!get_scheduled(ch, event_negsector))

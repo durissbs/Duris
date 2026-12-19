@@ -27,6 +27,9 @@ SPELL_ARCTIC_BLAST arctic_blast ethermancer.c
 SPELL_COLD_SNAP cold_snap ethermancer.c
 SPELL_COMET comet ethermancer.c
 SPELL_CONJURE_AIR conjure_air ethermancer.c
+SPELL_CONJURE_GREATER_AIR conjure_greater_air ethermancer.c
+SPELL_CONJURE_GREATER_ICE conjure_greater_ice ethermancer.c
+SPELL_CONJURE_GREATER_VOID conjure_greater_void ethermancer.c
 SPELL_CONJURE_ICE conjure_ice_elemental ethermancer.c
 SPELL_CONJURE_VOID conjure_void_elemental ethermancer.c
 SPELL_COSMIC_RIFT cosmic_rift ethermancer.c
@@ -47,6 +50,10 @@ SPELL_ICE_ARMOR iceflow_armor ethermancer.c
 SPELL_ICE_SPIKES ice_spikes ethermancer.c
 SPELL_INDUCE_TUPOR induce_tupor ethermancer.c
 SPELL_MASS_FLY mass_fly ethermancer.c
+SPELL_TAILWIND tailwind ethermancer.c
+SPELL_TUNDRA_TERRAIN tundra_terrain ethermancer.c
+SPELL_VOID_TERRAIN void_terrain ethermancer.c
+SPELL_PATH_OF_FROST path_of_frost ethermancer.c
 SPELL_NEG_ARMOR negative_feedback_barrier ethermancer.c
 SPELL_PLANETARY_ALIGNMENT planetary_alignment ethermancer.c
 SPELL_POLAR_VORTEX polar_vortex ethermancer.c
@@ -89,7 +96,8 @@ PREFIXES = {
     ALCHEMIST: ("napalm_", "strong_acid_", "glass_bomb_", "nitrogen_", "grease_"),
 }
 # Older statics with the same prefixes.
-OLDER = {"wind_blade_grant_completed", "blood_tithe_body"}
+OLDER = {"wind_blade_grant_completed", "blood_tithe_body", "conjure_air_impl",
+         "conjure_ice_elemental_impl", "conjure_void_elemental_impl"}
 
 # What each handler (or the event or per-target callback doing its work) must call, per file.
 HANDLER_CALLS = {
@@ -99,10 +107,8 @@ HANDLER_CALLS = {
         "spell_frost_beam": ["int dam = frost_beam_damage(live_rolls, ch)",
                              "frost_beam_noshrug_roll(live_rolls) < frost_beam_noshrug_chance()",
                              "af.duration = frost_beam_paralysis(level)"],
-        "spell_faerie_sight": ["pAff->duration < faerie_sight_duration(level)",
-                               "pAff->duration = faerie_sight_duration(level)",
-                               "af.duration = faerie_sight_duration(level)",
-                               "if (faerie_sight_detects_invisible(ch))"],
+        "spell_faerie_sight": ["const int duration = faerie_sight_duration(level)",
+                               "const bool dust_free_invis = faerie_sight_detects_invisible(ch)"],
         "spell_cold_snap": ["num = cold_snap_amount(live_rolls)", "af.duration = cold_snap_duration()",
                             "af2.duration = cold_snap_duration()", "af2.modifier = cold_snap_caster_ac(num)",
                             "cold_snap_slow_roll(live_rolls) < cold_snap_slow_chance()"],
@@ -113,9 +119,9 @@ HANDLER_CALLS = {
                              "if (wind_blade_gives_coldshield(ch))", "if (wind_blade_procs_cone_of_cold(ch))",
                              "if (wind_blade_procs_frostbite(ch))", "if (wind_blade_procs_iceball(ch))",
                              "if (wind_blade_gives_air_aura(ch))", "blade->value[7] = wind_blade_proc_chance()"],
-        "spell_windwalk": ["if (IS_PC(ch)) CharWait(ch, windwalk_pc_lag()); else CharWait(ch, windwalk_npc_lag());",
+        "spell_windwalk": ["if (IS_NPC(ch)) CharWait(ch, windwalk_npc_lag()); else if (!GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS)) CharWait(ch, windwalk_pc_lag());",
                            "distance = windwalk_distance(level, ch)", "!windwalk_unseen_roll(live_rolls)"],
-        "spell_frost_beacon": ["set_obj_affected(beacon, frost_beacon_decay(live_rolls, level)"],
+        "spell_frost_beacon": ["set_obj_affected(beacon, frost_beacon_duration(frost_beacon_decay(live_rolls, level), frost)"],
         "spell_vapor_strike": ["af.duration = vapor_strike_duration(level)",
                                "af.modifier = vapor_strike_hitroll(live_rolls)",
                                "af1->duration = vapor_strike_duration(level)"],
@@ -130,13 +136,13 @@ HANDLER_CALLS = {
                              "af.modifier = frost_bolt_chill_strength()",
                              "add_event(event_frost_bolt, frost_bolt_first_delay()"],
         "spell_ethereal_form": ["int duration = ethereal_form_duration(ch)"],
-        "spell_conjure_air": ["conjure_air_huge_roll(live_rolls) < conjure_air_huge_chance()",
+        "conjure_air_impl": ["conjure_air_huge_roll(live_rolls) < conjure_air_huge_chance()",
                               "conjure_air_tempest_hit_points(ch, charisma)"],
-        "spell_conjure_void_elemental": ["conjure_void_star_hit_points(live_rolls, GET_LEVEL(mob), charisma)"],
-        "spell_conjure_ice_elemental": ["conjure_ice_frost_hit_points(live_rolls, GET_LEVEL(mob), charisma)"],
+        "conjure_void_elemental_impl": ["conjure_void_star_hit_points(live_rolls, GET_LEVEL(mob), charisma)"],
+        "conjure_ice_elemental_impl": ["conjure_ice_frost_hit_points(live_rolls, GET_LEVEL(mob), charisma)"],
         "spell_storm_empathy": ["af.duration = storm_empathy_duration(level)"],
-        "spell_greater_ethereal_recharge": ["healpoints = greater_ethereal_recharge_healing(live_rolls, ch)"],
-        "spell_ethereal_recharge": ["healpoints = ethereal_recharge_healing(live_rolls, level)",
+        "spell_greater_ethereal_recharge": ["greater_ethereal_recharge_healing(live_rolls, ch)"],
+        "spell_ethereal_recharge": ["ethereal_recharge_healing(live_rolls, level)",
                                     "GET_HIT(victim) + ethereal_recharge_air_cap()"],
         "spell_arcane_whirlwind": ["arcane_whirlwind_roll(live_rolls) < level"],
         "spell_purge": ["dam = purge_damage(level, GET_LEVEL(victim))"],
@@ -163,8 +169,7 @@ HANDLER_CALLS = {
         "spell_tempest": ["cast_as_damage_area(ch, spell_single_tempest, level", "CharWait(ch, tempest_lag())"],
         "spell_wind_rage": ["af.duration = wind_rage_duration(level)", "af.modifier = wind_rage_wisdom_max(level)",
                             "if (wind_rage_quickens(level))", "af.modifier = wind_rage_spell_pulse(level)"],
-        "spell_ethereal_alliance": ["af1.duration = ethereal_alliance_duration()",
-                                    "af2.duration = ethereal_alliance_duration()"],
+        "spell_ethereal_alliance": ["af.duration = ethereal_alliance_duration()"],
         "spell_comet": ["dam = comet_damage(live_rolls, level)", "dam = comet_star_damage(live_rolls, level)",
                         "dam = comet_failed_save(dam)"],
         "spell_cosmic_vacuum": ["success_chance = cosmic_success_chance(GET_LEVEL(ch), GET_LEVEL(victim))",
@@ -197,11 +202,11 @@ HANDLER_CALLS = {
                                       "af.duration = planetary_alignment_short_duration(level)"],
         "spell_single_polar_vortex": ["int dam = polar_vortex_damage(live_rolls, level)",
                                       "dam = polar_vortex_player_damage(dam)", "dam = polar_vortex_area_damage(dam)",
-                                      "NewSaves(victim, SAVING_PARA, polar_vortex_save_mod())",
+                                      "NewSaves(victim, SAVING_PARA, polar_vortex_save_mod() + (frost ? 1 : 0))",
                                       "af.duration = polar_vortex_paralysis(live_rolls)"],
         "spell_polar_vortex": ["cast_as_damage_area(ch, spell_single_polar_vortex, level"],
-        "spell_ethereal_travel": ["CharWait(gl->ch, ethereal_travel_member_lag())",
-                                  "CharWait(ch, ethereal_travel_caster_lag())"],
+        "spell_ethereal_travel": ["ethereal_travel_member_lag(ethereal_travel_allied(ch, member))",
+                                  "CharWait(member, lag)", "if (IS_FIGHTING(member))"],
         "spell_single_cosmic_rift": ["int dam = cosmic_rift_damage(live_rolls)", "dam = cosmic_rift_player_damage(dam)",
                                      "dam = cosmic_rift_area_damage(dam)",
                                      "GET_HIT(victim) < cosmic_rift_kill_threshold(dam)",
@@ -408,6 +413,13 @@ int main() {
             SAME(number(5, 15), wind_blade_hitroll(rolls));
             SAME(dice(level / 7, 2) * WAIT_MIN, frost_beacon_decay(rolls, level));
             SAME(number(0, 2), frost_beacon_alert_roll(rolls));
+            assert(frost_beacon_cap(26, false) == 4);
+            assert(frost_beacon_cap(56, true) == 11);
+            assert(frost_beacon_duration(100, true) == 130);
+            assert(frost_beacon_detection(100, 100, false) == 1000);
+            assert(frost_beacon_detection(100, 100, true) == 750);
+            assert(frost_beacon_detection(100, 50, true) == 300);
+            assert(frost_beacon_detection(100, 175, false) == 2500);
             SAME(dice(3, 3) + number(0, 2), vapor_strike_hitroll(rolls));
             SAME(2 * level + number(30, 64), forked_lightning_damage(rolls, level));
             SAME(4 * (number(6, 9) + (frost_bolt_level(level) / 3)),
@@ -541,6 +553,7 @@ int main() {
                                          "  Your lag: 9 seconds, even if it fails\n"
                                          "  Chance each onlooker misses you going or coming: 1 in 6\n"));
     assert(contains(frost_beacon_facts(&ch), "  Beacon lasts: 8 minutes to 16 minutes at your level, 56\n"
+                                             "  Frost Magus duration bonus: +30%\n"
                                              "  Warns you of a player walking out of its room: 2 in 3\n"));
     assert(contains(vapor_strike_facts(&ch), "  Hitroll: +3-11\n"));
     assert(contains(forked_lightning_facts(&ch), "  Forks: 4 at your level, 56\n"
@@ -552,6 +565,9 @@ int main() {
                                            "  Stopped by: any globe of invulnerability or spirit ward\n"
                                            "  If its first hit lands and a second save fails: strength -1\n"
                                            "  That strength loss lasts: 2-3 game hours (2.5-3.75 minutes)\n"));
+    assert(greater_ethereal_elemental_level(51) == 51);
+    assert(greater_ethereal_elemental_level(55) == 55);
+    assert(greater_ethereal_elemental_level(56) == 55);
     assert(conjure_air_facts(&ch) == "  Huge elemental: 15 in 101\n"
                                      "  Elemental's level: 22-45 at your level, 56\n"
                                      "  Its hit points: 144-376 with your charisma\n"
@@ -563,9 +579,9 @@ int main() {
     assert(contains(storm_empathy_facts(&ch), "  Duration: 56-57 game hours (70-71.25 minutes) at your level, 56\n"
                                               "  Cold and lightning spell damage: 15% less\n"
                                               "  Lightning breath damage: 20% less\n"));
-    assert(contains(greater_ethereal_recharge_facts(&ch), "  Healing: 150-280 at your level, 56\n"));
-    assert(contains(ethereal_recharge_facts(&ch), "  Healing: 5-150 at your level, 56\n"
-                                                  "  It also cures blindness.\n"));
+    assert(contains(greater_ethereal_recharge_facts(&ch), "  Healing on an Ethermancer or your ally: 200, or 250 in Ethereal Form\n"));
+    assert(contains(ethereal_recharge_facts(&ch), "  Self healing: 100, or 150 in Ethereal Form\n"
+                                                  "  Healing on your active ally: 100\n"));
     assert(contains(arcane_whirlwind_facts(&ch), "  Chance to steal each spell: 56 in 101 at your level, 56\n"));
     assert(contains(purge_facts(&ch), "  Damage: 1680 at your level, 56, less 10 per target level\n"));
     assert(contains(induce_tupor_facts(&ch), "  Sleep: 20 seconds\n  Target wakes after: 20 seconds\n"
@@ -590,8 +606,8 @@ int main() {
     assert(wind_rage_facts(&ch) == "  Duration: 18-19 game hours (22.5-23.75 minutes) at your level, 56\n"
                                    "  Maximum wisdom: +14\n  Spell pulse: -2\n");
     assert(contains(ethereal_alliance_facts(&ch), "  Duration: 32-33 game hours (40-41.25 minutes)\n"
-                                                  "  Spell damage to either of you: 50% less\n"
-                                                  "  Share of it the other ally takes: 50%\n"));
+                                                  "  Maximum allied group members: 2\n"));
+    assert(contains(ethereal_alliance_facts(&ch), "  Does not share or reduce incoming damage.\n"));
     assert(contains(comet_facts(&ch), "  Damage: 92-552 at your level, 56\n"
                                       "  If the target fails its save: 110-662\n"));
     assert(contains(cosmic_vacuum_facts(&ch), "  Chance to work: 50-80%, higher the more you outlevel the target\n"
@@ -618,9 +634,9 @@ int main() {
                                              "  Against a player: 84-504\n"
                                              "  Major paralysis first: 1 second to 3 seconds\n"
                                              "  Its paralysis save: +2, harder\n"));
-    assert(contains(ethereal_travel_facts(&ch), "  Your lag in a group: 10 seconds\n"
-                                                "  Lag of each group member moved: 8 seconds\n"
-                                                "  Travelling alone has no lag.\n"));
+    assert(contains(ethereal_travel_facts(&ch), "  Your arrival lag: None\n"
+                                                "  Active alliance passenger lag: 4 seconds\n"
+                                                "  Other passenger lag: 8 seconds\n"));
     assert(contains(cosmic_rift_facts(&ch), "  Damage: 100-1200 to each target\n"
                                             "  Against a player: 50-600\n"
                                             "  Dies outright below: 25-300 hit points, a quarter of its damage\n"));
@@ -703,7 +719,7 @@ int main() {
     assert(wind_blade_facts(&ch).find("cold spell damage") == std::string::npos);
     assert(contains(conjure_air_facts(&ch), "  If it outlevels you, by charisma: attacks, gone in 5 seconds to 10 seconds\n"));
     ch = viewer(viewers[1], 10);
-    assert(contains(greater_ethereal_recharge_facts(&ch), "  Healing: 50-150 at your level, 10\n"));
+    assert(contains(greater_ethereal_recharge_facts(&ch), "  Healing on an Ethermancer or your ally: 200, or 250 in Ethereal Form\n"));
     ch = viewer(viewers[1], 20);
     assert(ethereal_recharge_facts(&ch).find("rolled twice") == std::string::npos);
     ch = viewer(viewers[1], 30);
@@ -711,7 +727,7 @@ int main() {
     ch = viewer(viewers[1], 31);
     assert(ethereal_recharge_facts(&ch).find("rolled twice") == std::string::npos);
     ch = viewer(viewers[1], 35);
-    assert(contains(faerie_sight_facts(&ch), "  Detect invisibility: not at your level\n"));
+    assert(contains(faerie_sight_facts(&ch), "  Detect invisibility: with a faerie dust\n"));
     ch = viewer(viewers[1], 50);
     assert(wind_rage_facts(&ch).find("Spell pulse") == std::string::npos);
     assert(contains(ice_spikes_facts(&ch), "  Spikes: 3-4 at your level, 50\n"));
@@ -741,7 +757,23 @@ int main() {
                                             "  Elemental's level: 51 at your level, 56\n"
                                             "  Its hit points: 723 with your base hit points and charisma\n"
                                             "  Its hitroll and damroll: 17\n"));
-    assert(contains(windwalk_facts(&ch), "  Range: 90 rooms by exits, either way, at your level, 56\n"));
+    assert(contains(windwalk_facts(&ch), "  Range: 90 rooms by exits, either way, at your level, 56\n"
+                                         "  Your lag: 0 seconds, even if it fails\n"));
+    assert(contains(ethereal_alliance_facts(&ch), "  Maximum allied group members: 4\n"));
+    // Match the actual range helpers for each specialist at all playable levels.
+    char_data shadow{}, spirit{};
+    shadow.player.m_class = CLASS_SORCERER;
+    shadow.player.spec = SPEC_SHADOW;
+    spirit.player.m_class = CLASS_SHAMAN;
+    spirit.player.spec = SPEC_SPIRITUALIST;
+    for (int level = 1; level <= 56; ++level) {
+        const int range = windwalk_distance(level, &ch);
+        assert(range == dimension_door_distance(&shadow, level));
+        assert(range == shadow_travel_distance(level) + shadow_travel_dreamer_distance());
+        assert(range == spirit_jump_distance(level, &spirit));
+        auto base = viewer(viewers[1], level);
+        assert(range == windwalk_distance(level, &base) + 15);
+    }
     ch = viewer(viewers[3], 56); // frost magus
     assert(contains(frost_beam_facts(&ch), "  Cannot be shrugged: always, as a frost magus\n"));
     assert(contains(conjure_ice_elemental_facts(&ch), "  Elemental's level: 51 at your level, 56\n"
@@ -806,10 +838,19 @@ def check_sources():
     assert "if (NewSaves(victim, SAVING_SPELL, mod)) { af.flags = AFFTYPE_SHORT;" in vacuum
     travel = re.sub(r"\s+", " ", function_bodies(code, r"\bvoid\s+spell_ethereal_travel\s*\(")[0])
     assert travel.index("if (ch->group)") < travel.index("ethereal_travel_member_lag")
-    assert travel.count("CharWait") == 2
-    for handler, level_call in (("spell_conjure_air", "conjured_elemental_spec_level(level)"),
-                                ("spell_conjure_void_elemental", "conjured_elemental_spec_level(level)"),
-                                ("spell_conjure_ice_elemental", "conjured_elemental_spec_level(level)")):
+    assert travel.count("CharWait") == 1
+    assert "stop_fighting" not in travel
+    assert "can_relocate_to(ch, victim)" in travel
+    allied = function_bodies(code, r"\bstatic\s+bool\s+ethereal_travel_allied\s*\(")[0]
+    assert "ethereal_alliance_active(caster, passenger)" in allied
+    shared = function_bodies(code, r"\bbool\s+ethereal_alliance_active\s*\(")[0]
+    assert "is_linked_to(recipient, caster, LNK_ETHEREAL)" in shared
+    assert "is_linked_to(caster, recipient, LNK_CONSENT)" in shared
+    assert "can_enter_room(member, location, FALSE)" in travel
+    assert travel.index("if (IS_FIGHTING(member))") < travel.index("CharWait(member, lag)")
+    for handler, level_call in (("conjure_air_impl", "conjured_elemental_spec_level(level)"),
+                                ("conjure_void_elemental_impl", "conjured_elemental_spec_level(level)"),
+                                ("conjure_ice_elemental_impl", "conjured_elemental_spec_level(level)")):
         body = function_bodies(code, rf"\bvoid\s+{handler}\s*\(")[0]
         for call in (level_call, "conjured_elemental_level(lvl)", "conjured_elemental_base(level)",
                      "conjured_elemental_roll(live_rolls, mlvl)", "conjured_elemental_roll_bonus(GET_LEVEL(mob))",
@@ -850,12 +891,15 @@ def check_sources():
                  "dam -= skin_spell_deduct()"):
         assert call in melee, call
     mods = strip_comments(source("dam_mods.c").read_text(encoding="utf-8", errors="replace"))
-    assert "double localDam = ethereal_alliance_partner_damage(damage)" in mods
-    assert "dam_mod->mod += ethereal_alliance_damage_mod()" in mods
+    # Alliance is a support spell: no damage-transfer callback or mitigation predicate.
+    assert "ethereal_alliance" not in mods
+    assert "AFF5_ETHEREAL_ALLIANCE" not in mods
+    assert "LNK_ETHEREAL" not in mods
+    assert "SPELL_ETHEREAL_ALLIANCE" not in mods
     assert "dam_mod->mod += dam_factor[DF_PHANTFORM] - 1.0" in mods
     breath = strip_comments(source("breath_weapons.c").read_text(encoding="utf-8", errors="replace"))
     assert breath.count("(float)dam * storm_empathy_lightning_breath_factor()") == 2
-    assert "frost_beacon_alert_roll(live_rolls)" in function_bodies(procs, r"\bint\s+frost_beacon\s*\(")[0]
+    assert "frost_beacon_alert_roll(live_rolls)" in function_bodies(code, r"\bvoid\s+frost_beacon_leave\s*\(")[0]
     # Flasks throw at the level they were mixed at.
     mix = strip_comments(source("salchemist.c").read_text(encoding="utf-8", errors="replace"))
     assert "potion->value[0] = GET_LEVEL(ch);" in mix
@@ -879,8 +923,8 @@ def check_sources():
     for constant, name, _ in SPELLS:
         assert re.search(rf"case {constant}:\s*return {name}_facts;", table), constant
         assert f"std::string {name}_facts(char_data *ch);" in header, name
-    assert "SPELL_PATH_OF_FROST" not in table
-    assert "SPELL_PATH_OF_FROST" in (ROOT / "tests/fixtures/ability_coverage_no_numbers.txt").read_text().split()
+    assert "SPELL_PATH_OF_FROST" in table
+    assert "SPELL_PATH_OF_FROST" not in (ROOT / "tests/fixtures/ability_coverage_no_numbers.txt").read_text().split()
 
 
 def main():
@@ -890,15 +934,25 @@ def main():
     for file in PREFIXES:
         text, names = statics_of(file)
         for name in names:
+            if name in {"ethereal_travel_allied", "ethereal_travel_move", "ethereal_travel_has_player_companion"}:
+                continue
             functions.append(extract_function(file, re.search(rf"^static [\w:]+ {name}\(", text, re.M).group(0)))
+    for helper in ("tailwind_duration", "tailwind_bonus", "frost_path_duration", "ether_terrain_duration"):
+        functions.append(extract_function(ETHERMANCER, f"static int {helper}("))
     functions.append(extract_function(ETHERMANCER, "int frost_beacon_alert_roll("))
+    functions.append(extract_function(ETHERMANCER, "int frost_beacon_detection("))
     functions.append(extract_function(ETHERMANCER, "void wall_of_air_chances("))
-    for signature in ("int wall_of_air_roll(", "int wall_of_air_stat_bonus(", "double ethereal_alliance_partner_damage(",
-                      "double ethereal_alliance_damage_mod(", "double storm_empathy_lightning_breath_factor("):
+    for signature in ("int wall_of_air_roll(", "int wall_of_air_stat_bonus(",
+                      "double storm_empathy_lightning_breath_factor("):
         functions.append(extract_function(ETHERMANCER, signature))
     for signature in ("int skin_spell_deduct(", "float iceflow_armor_melee_share(",
                       "float negative_feedback_barrier_melee_share("):
         functions.append(extract_function("fight.c", signature))
+    for file, signature in (("magic.c", "static int dimension_door_distance("),
+                            ("sillusionist.c", "static int shadow_travel_distance("),
+                            ("sillusionist.c", "static int shadow_travel_dreamer_distance("),
+                            ("smagic.c", "static int spirit_jump_distance(")):
+        functions.append(extract_function(file, signature))
     functions += [extract_function(file, f"std::string {name}_facts(") for _, name, file in SPELLS]
     pages = ",\n".join(f'    {{ "{name}", {name}_facts }}' for _, name, _ in SPELLS)
     build = ROOT / "bin/tests"

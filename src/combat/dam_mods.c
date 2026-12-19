@@ -447,6 +447,15 @@ if (IS_AFFECTED5(victim, AFF5_WET))
 }
 }
 }
+, { MAKE_DAM_MOD_PRED(){ if (damageType == SPLDAM_COLD && IS_PC(caster) &&
+			     GET_SPEC(caster, CLASS_ETHERMANCER, SPEC_FROSTMAGUS) &&
+			     caster->in_room != NOWHERE && victim->in_room == caster->in_room &&
+			     ether_terrain_active(world[caster->in_room], SPELL_TUNDRA_TERRAIN)){
+	  dam_mod->type = dam_mod_type::More;
+dam_mod->mod += 0.10;
+}
+}
+}
 , { MAKE_DAM_MOD_PRED(){ if (damageType != SPLDAM_COLD) return;
 
 if (GET_RACE(victim) == RACE_F_ELEMENTAL || IS_EFREET(victim))
@@ -813,34 +822,6 @@ if (IS_NPC(caster) && IS_PC(victim))
 }
 , { MAKE_DAM_MOD_PRED(){ dam_mod->mod += get_property("damage.spell.multiplier", 1.0) - 1.0;
 dam_mod->type = dam_mod_type::More;
-}
-}
-, { MAKE_DAM_MOD_PRED(){ if (get_linked_char(victim, LNK_ETHEREAL) ||
-			     get_linking_char(victim, LNK_ETHEREAL)){ P_char eth_ch = NULL;
-
-if (get_linked_char(victim, LNK_ETHEREAL))
-	eth_ch = get_linked_char(victim, LNK_ETHEREAL);
-else if (get_linking_char(victim, LNK_ETHEREAL))
-	eth_ch = get_linking_char(victim, LNK_ETHEREAL);
-
-if (IS_ALIVE(eth_ch))
-{
-	extern double ethereal_alliance_partner_damage(double damage);
-	extern double ethereal_alliance_damage_mod();
-	double localDam = ethereal_alliance_partner_damage(damage);
-
-	send_to_char(
-		"&+cThe damage passes through the &+Wether&+c being absorbed by your alliance!\n",
-		victim);
-	send_to_char("&+cYou feel weak as your &+Wethereal alliance&+c fills you with pain!\n",
-		     eth_ch);
-
-	raw_damage(caster, eth_ch, localDam, RAWDAM_DEFAULT ^ flags, messages);
-
-	dam_mod->type = dam_mod_type::More;
-	dam_mod->mod += ethereal_alliance_damage_mod();
-}
-}
 }
 }
 , { MAKE_DAM_MOD_PRED(){ if (affected_by_spell(victim, SKILL_DREADNAUGHT)){

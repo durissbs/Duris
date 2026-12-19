@@ -957,6 +957,7 @@ bool group_remove_member(P_char ch)
 	}
 
 	purge_linked_auras(ch);
+	end_ethereal_alliance(ch);
 
 	/* okay.. 2 possible special conditions:
 	   1) group LEADER is removed.

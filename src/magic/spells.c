@@ -3214,12 +3214,15 @@ std::string hurricane_facts(P_char ch)
 {
 	const int level = GET_LEVEL(ch);
 	const int first = hurricane_knockdown_roll(lowest_rolls);
-	const int flying = hurricane_knockdown_chance(true, level) - first + 1;
-	const int grounded = hurricane_knockdown_chance(false, level) - first + 1;
-	return fact("Damage to everyone it hits", show({ hurricane_damage(lowest_rolls, level),
-							 hurricane_damage(highest_rolls, level) }) +
-							  " at your level, " +
-							  std::to_string(level)) +
+	const bool tempest = GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS);
+	const int flying = hurricane_knockdown_chance(true, level) + (tempest ? 5 : 0) - first + 1;
+	const int grounded =
+		hurricane_knockdown_chance(false, level) + (tempest ? 3 : 0) - first + 1;
+	const int low = hurricane_damage(lowest_rolls, level);
+	const int high = hurricane_damage(highest_rolls, level);
+	return fact("Damage to everyone it hits",
+		    show({ tempest ? low * 110 / 100 : low, tempest ? high * 110 / 100 : high }) +
+			    " at your level, " + std::to_string(level)) +
 	       fact("Chance a target escapes",
 		    std::to_string(hurricane_miss_below() - hurricane_miss_roll(lowest_rolls)) +
 			    "%") +
@@ -3247,6 +3250,8 @@ void spell_hurricane_hit(P_char ch, P_char victim, int dam)
 		return;
 
 	chance = hurricane_knockdown_chance(IS_AFFECTED(victim, AFF_FLY), GET_LEVEL(ch));
+	if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS))
+		chance += IS_AFFECTED(victim, AFF_FLY) ? 5 : 3;
 
 	affchance = hurricane_knockdown_roll(live_rolls);
 	if (OUTSIDE(ch))
@@ -3268,7 +3273,9 @@ void spell_hurricane_hit(P_char ch, P_char victim, int dam)
 void cast_hurricane(int level, P_char ch, char * /*arg*/, int /*type*/, P_char /*tar_ch*/,
 		    P_obj /*tar_obj*/)
 {
-	const int dam = hurricane_damage(live_rolls, level);
+	int dam = hurricane_damage(live_rolls, level);
+	if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS))
+		dam = dam * 110 / 100;
 	P_char next;
 	for (P_char target = world[ch->in_room].people; target; target = next)
 	{

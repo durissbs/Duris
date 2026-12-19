@@ -67,6 +67,7 @@ void logit(int, const char *format, const char * = nullptr) {
     ++combat_logs;
 }
 void purge_linked_auras(P_char ch) { ++ch->purges; }
+void end_ethereal_alliance(P_char) {}
 P_char in_command_aura(P_char ch) {
     return ch->aura && ch->group ? ch->group->ch : nullptr;
 }

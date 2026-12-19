@@ -75,7 +75,7 @@ char _buff[MAX_STRING_LENGTH];
 aura_description auras[LAST_AURA - FIRST_AURA + 1] = {};
 void send_to_char(const char *message, P_char ch) { ch->messages.emplace_back(message); }
 struct epic_command_result {};
-static int purges = 0, updates = 0, forgotten = 0;
+static int purges = 0, updates = 0, forgotten = 0, recalculated = 0;
 static P_char updated = nullptr, selected = nullptr;
 #define LNK_PALADIN_AURA 1
 void event_apply_group_auras(P_char, P_char, void *, void *) {}
@@ -93,6 +93,8 @@ void disarm_char_nevents(P_char ch, decltype(&event_apply_group_auras) callback)
     ++purges;
 }
 void update_skills(P_char ch) { ++updates; updated = ch; }
+void balance_affects(P_char ch) { assert(ch->player.spec == 0); ++recalculated; }
+void end_ethereal_alliance(P_char) {}
 void forget_spells(P_char, int) { ++forgotten; }
 char *one_argument(const char *text, char *word) { std::strcpy(word, text); return word; }
 P_char get_char_room_vis(P_char, const char *) { return selected; }
@@ -166,10 +168,10 @@ int main() {
     healer.player.spec = 2;
     epic_command_result result;
     unspecialize_committed(&healer, false, result, 0, nullptr, 0);
-    assert(healer.player.spec == 2 && purges == 0 && updates == 0 && forgotten == 0);
+    assert(healer.player.spec == 2 && purges == 0 && updates == 0 && forgotten == 0 && recalculated == 0);
     assert(healer.aura_recipients.size() == 2 && healer.aura_event);
     unspecialize_committed(&healer, true, result, 0, nullptr, 0);
-    assert(healer.player.spec == 0 && purges == 1 && updates == 1 && forgotten == 1);
+    assert(healer.player.spec == 0 && purges == 1 && updates == 1 && forgotten == 1 && recalculated == 1);
     assert(healer.aura_recipients.empty() && !healer.aura_event);
     healer.player.spec = 2;
     healer.aura_recipients = {&healer, &group_member};
@@ -178,7 +180,7 @@ int main() {
     selected = &healer;
     char argument[] = "healer";
     do_unspec(&staff, argument, 0);
-    assert(healer.player.spec == 0 && purges == 2 && updated == &healer);
+    assert(healer.player.spec == 0 && purges == 2 && updated == &healer && recalculated == 2);
     assert(healer.aura_recipients.empty() && !healer.aura_event);
     // Both these classes keep their aura entitlement when their spec is removed.
     for (unsigned cls : {CLASS_PALADIN, CLASS_ANTIPALADIN}) {

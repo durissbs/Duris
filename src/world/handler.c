@@ -1496,6 +1496,8 @@ bool char_to_room(P_char ch, int room, int dir, bool ordinary_movement)
 	was_in_arena = IS_ROOM(was_in, ROOM_ARENA) != 0;
 
 	ch->in_room = room;
+	if (was_in != room)
+		frost_beacon_enter(ch);
 	check_bard_song_rooms(ch, ordinary_movement);
 
 	// Ordinary movement keeps its existing departure/arrival link check. Every
@@ -1690,7 +1692,8 @@ bool char_to_room(P_char ch, int room, int dir, bool ordinary_movement)
 			return FALSE;
 		}
 	}
-	if (world[room].sector_type == SECT_NEG_PLANE)
+	if (world[room].sector_type == SECT_NEG_PLANE ||
+	    ether_terrain_active(world[room], SPELL_VOID_TERRAIN))
 	{
 		negsector(ch);
 		if (!IS_ALIVE(ch))

@@ -1197,6 +1197,12 @@ AbilityFacts ability_facts(int skill)
 		return cold_snap_facts;
 	case SPELL_COMET:
 		return comet_facts;
+	case SPELL_CONJURE_GREATER_AIR:
+		return conjure_greater_air_facts;
+	case SPELL_CONJURE_GREATER_ICE:
+		return conjure_greater_ice_facts;
+	case SPELL_CONJURE_GREATER_VOID:
+		return conjure_greater_void_facts;
 	case SPELL_CONJURE_AIR:
 		return conjure_air_facts;
 	case SPELL_CONJURE_ICE:
@@ -1257,6 +1263,14 @@ AbilityFacts ability_facts(int skill)
 		return supernova_facts;
 	case SPELL_TEMPEST:
 		return tempest_facts;
+	case SPELL_TAILWIND:
+		return tailwind_facts;
+	case SPELL_TUNDRA_TERRAIN:
+		return tundra_terrain_facts;
+	case SPELL_VOID_TERRAIN:
+		return void_terrain_facts;
+	case SPELL_PATH_OF_FROST:
+		return path_of_frost_facts;
 	case SPELL_TEMPEST_TERRAIN:
 		return tempest_terrain_facts;
 	case SPELL_VAPOR_ARMOR:
@@ -1545,6 +1559,8 @@ AbilityFacts ability_facts(int skill)
 		return dodge_facts;
 	case SKILL_DOUBLE_ATTACK:
 		return double_attack_facts;
+	case SKILL_SPELLSTRIKE:
+		return spellstrike_facts;
 	case SKILL_DOUBLE_STRIKE:
 		return double_strike_facts;
 	case SKILL_DUAL_WIELD:

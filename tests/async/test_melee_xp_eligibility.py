@@ -158,6 +158,9 @@ def main() -> None:
                            extract_function("fight.c", "static int battle_senses_duration(") +
                            extract_function("fight.c", "static int shadow_movement_threshold(") +
                            extract_function("fight.c", "static int shadow_movement_duration(") +
+                           extract_function("fight.c", "static int spellstrike_attack_limit(") +
+                           extract_function("utility.c", "int BOUNDED(int a, int b, int c)") +
+                           extract_function("fight.c", "static int spellstrike_chance(") +
                            extract_function("fight.c", "void perform_violence(") + CASES))
         subprocess.run([
             "g++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-Isrc", "-I/usr/include/mysql",

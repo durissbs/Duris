@@ -3,6 +3,7 @@
 
 #include "core/structs.h"
 #include "core/utils.h"
+#include "magic/spells.h"
 #include <string>
 #include <vector>
 #include <algorithm>
@@ -20,17 +21,21 @@ inline std::string wind_blade_owner_token(long pid)
 	return "wind-blade-owner-" + std::to_string(pid);
 }
 
+inline bool wind_blade_pickup_owner(P_char ch, P_obj obj)
+{
+	return wind_blade_is(obj) && ch && IS_PC(ch) && ch->only.pc && GET_PID(ch) > 0 &&
+	       obj->action_description &&
+	       wind_blade_owner_token(GET_PID(ch)) == obj->action_description;
+}
+
 inline bool wind_blade_use_allowed(P_char ch, P_obj obj)
 {
 	if (!wind_blade_is(obj))
 		return true;
-	return ch && IS_PC(ch) && ch->only.pc && GET_PID(ch) > 0 && obj->action_description &&
-	       wind_blade_owner_token(GET_PID(ch)) == obj->action_description;
-}
-
-inline bool wind_blade_pickup_owner(P_char ch, P_obj obj)
-{
-	return wind_blade_is(obj) && wind_blade_use_allowed(ch, obj);
+	// The first packed spell identifies the durable Flail of Stars variant.
+	return wind_blade_pickup_owner(ch, obj) &&
+	       (obj->value[5] % 1000 != SPELL_COMET ||
+		GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_STARMAGUS));
 }
 
 // Reject malformed trees conservatively. Voluntary container storage is

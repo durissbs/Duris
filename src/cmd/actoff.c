@@ -516,6 +516,19 @@ float takedown_check(P_char ch, P_char victim, float chance, int skill, ulong ap
 		}
 	}
 
+	if (ch->in_room != NOWHERE && ch->in_room == victim->in_room && HAS_FOOTING(ch) &&
+	    ether_terrain_active(world[ch->in_room], SPELL_TUNDRA_TERRAIN) && number(1, 100) <= 10)
+	{
+		send_to_char("Your foot slips on the treacherous ice, sending you sprawling!\r\n",
+			     ch);
+		act("$n slips on the treacherous ice and falls sprawling!", FALSE, ch, 0, victim,
+		    TO_ROOM);
+		stop_singing(ch);
+		SET_POS(ch, POS_PRONE + GET_STAT(ch));
+		CharWait(ch, PULSE_VIOLENCE);
+		return TAKEDOWN_CANCELLED;
+	}
+
 	if ((applicable & TAKEDOWN_GHOST) && IS_IMMATERIAL(victim))
 	{
 		if (IS_NPC(victim))

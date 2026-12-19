@@ -127,6 +127,7 @@ void affect_join(P_char, affected_type *, int, int) { assert(false); }
 void affect_to_char_with_messages(P_char, affected_type *, const char *, const char *) {
     assert(false);
 }
+int ethereal_tailwind_bonus(P_char) { return 0; }
 int NumAttackers(P_char owner) { return IS_FIGHTING(owner) ? 1 : 0; }
 void stop_memorizing(P_char, memorization_stop_reason) { assert(false); }
 static void telemetry_gameplay_context_changed(P_char) {}

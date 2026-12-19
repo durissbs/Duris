@@ -170,7 +170,7 @@ HANDLER_CALLS = {
     ("cmd/track.c", "ALL"): ["epic_skill >= number(50, 70)", "epic_skill >= number(90, 100)", "skill > percent || forest_check"],
     ("combat/dam_mods.c", "ALL"): ["int damageReductionMod = spell_penetration_damage_cut(live_rolls);", "-(spell_penetration_damage_cut_bonus() / 100.0)"],
     ("classes/innates.c", "resists_spell"): ["number(0, 110) < spell_penetration_threshold(skill) && caster->in_room == victim->in_room"],
-    ("classes/epic_skills.c", "event_blizzard"): ["spell_damage(ch, victim, summon_blizzard_damage(live_rolls), SPLDAM_COLD, SPLDAM_NOSHRUG | SPLDAM_NODEFLECT,", "add_event(event_blizzard, summon_blizzard_interval(live_rolls, count),"],
+    ("classes/epic_skills.c", "event_blizzard"): ["damage = summon_blizzard_damage(live_rolls)", "spell_damage(ch, victim, damage, SPLDAM_COLD, SPLDAM_NOSHRUG | SPLDAM_NODEFLECT,", "add_event(event_blizzard, summon_blizzard_interval(live_rolls, count),"],
     ("classes/epic_skills.c", "do_summon_blizzard"): ["affect_timer(ch, summon_blizzard_rest(), SKILL_SUMMON_BLIZZARD)", "raf.duration = summon_blizzard_duration(GET_CHAR_SKILL(ch, SKILL_SUMMON_BLIZZARD));"],
     ("classes/epic_skills.c", "do_summon_familiar"): ["affect_timer(ch, summon_familiar_rest(ch_skill_level), SKILL_SUMMON_FAMILIAR)", "int hits = GET_HIT(mob) + summon_familiar_hit_points(ch_skill_level);", "setup_pet(mob, ch, summon_familiar_duration(), PET_NOCASH);"],
     ("classes/epic_skills.c", "two_weapon_check"): ["const int bonus = two_weapon_bonus(twoskl);", "ch->points.hitroll += bonus;", "ch->points.damroll += bonus;"],

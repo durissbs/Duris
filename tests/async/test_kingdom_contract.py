@@ -1608,7 +1608,7 @@ def test_garrison_identity_and_hunts_survive_extraction() -> None:
         snapshot = code.find("const auto removal_before = character_removal_generation;")
         moved = code.find("do_simple_move(ch")
         live = code.find("char_in_list(ch)", moved)
-        after = code.find("affected_by_spell(ch, SPELL_PATH_OF_FROST)", moved)
+        after = code.find("if (!moved)", moved)
         check(-1 < snapshot < moved < live < after,
               "do_move revalidates a character after a destination proc before dereferencing it")
         check(re.search(

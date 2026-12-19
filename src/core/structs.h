@@ -1222,6 +1222,12 @@ struct affected_type
 	struct affected_type *next;
 };
 
+struct nevent_handle
+{
+	P_nevent event;
+	unsigned long long sequence;
+};
+
 struct room_affect
 {
 	int type; /* The type of spell that caused this      */
@@ -1230,6 +1236,8 @@ struct room_affect
 	ulong room_flags; /* DEATH, DARK ... etc                */
 	P_char ch; /* whoever created the affect */
 	struct room_affect *next;
+	nevent_handle expiry; // exact runtime event, never persisted
+	uint64_t caster_runtime_id; // optional owner identity for player-created terrain
 };
 
 struct follow_type
@@ -2206,12 +2214,6 @@ struct nevent_data
 	P_nevent next_obj_nev;
 	P_nevent prev_sched;
 	P_nevent next_sched;
-};
-
-struct nevent_handle
-{
-	P_nevent event;
-	unsigned long long sequence;
 };
 
 enum class nevent_schedule_status : ubyte

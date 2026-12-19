@@ -2078,10 +2078,14 @@ int restoreAffects(char *buf, P_char ch)
 			}
 		}
 		if (custom_messages == 0)
-			affect_to_char(ch, &af);
+		{
+			if (af.type != SPELL_ETHEREAL_ALLIANCE)
+				affect_to_char(ch, &af);
+		}
 		else
 		{
-			affect_to_char_with_messages(ch, &af, wear_off_char, wear_off_room);
+			if (af.type != SPELL_ETHEREAL_ALLIANCE)
+				affect_to_char_with_messages(ch, &af, wear_off_char, wear_off_room);
 			if (wear_off_char)
 				str_free(wear_off_char);
 			if (wear_off_room)

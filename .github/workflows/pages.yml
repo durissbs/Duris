@@ -12,7 +12,7 @@ on:
         ".github/workflows/pages.yml",
       ]
   pull_request:
-    branches: [master]
+    branches: [master, 'ethermancer-phase*']
     paths:
       [
         "site/**",

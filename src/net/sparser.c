@@ -3424,16 +3424,18 @@ void event_spellcast(P_char ch, P_char victim, P_obj /*obj*/, void *data)
 	}
 	if (!safe_room_spell_target_allowed(ch, arg->spell, tar_char))
 		return;
+	const uint64_t cast_caster_id = ch->runtime_id;
 	const uint64_t echo_target_id = tar_char ? tar_char->runtime_id : 0;
 	telemetry_runtime_game_combat_cast_complete(ch);
 	((*skills[arg->spell].spell_pointer)((int)GET_LEVEL(ch), ch, args, SPELL_TYPE_SPELL,
 					     tar_char, tar_obj));
 
-	if (!IS_ALIVE(ch))
+	if (find_character_by_runtime_id(cast_caster_id) != ch || !IS_ALIVE(ch))
 	{
 		return;
 	}
 
+	tar_char = find_character_by_runtime_id(echo_target_id);
 	if (IS_AGG_SPELL(arg->spell) && is_char_in_room(tar_char, room) &&
 	    is_char_in_room(ch, room))
 	{
@@ -3460,10 +3462,9 @@ void event_spellcast(P_char ch, P_char victim, P_obj /*obj*/, void *data)
 		{
 			((*skills[arg->spell].spell_pointer)(dev_power, ch, args, SPELL_TYPE_SPELL,
 							     tar_char, tar_obj));
-			if (!IS_ALIVE(ch))
-			{
+			if (find_character_by_runtime_id(cast_caster_id) != ch || !IS_ALIVE(ch))
 				return;
-			}
+			tar_char = find_character_by_runtime_id(echo_target_id);
 		}
 
 		// FALSE -> proc from non-physical.
@@ -3489,7 +3490,13 @@ void event_spellcast(P_char ch, P_char victim, P_obj /*obj*/, void *data)
 	  }
 	}
 	*/
-	CharWait(ch, PULSE_SPELLCAST / 2);
+	// Successful Tempest group travel imposes no additional caster recovery.
+	const bool tempest = GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS);
+	const bool lagless = tempest &&
+			     (arg->spell == SPELL_WINDWALK || arg->spell == SPELL_WAY_OF_THE_WIND ||
+			      (arg->spell == SPELL_ETHEREAL_TRAVEL && ch->in_room != room));
+	if (!lagless)
+		CharWait(ch, PULSE_SPELLCAST / 2);
 }
 
 void assign_spell_pointers(void)

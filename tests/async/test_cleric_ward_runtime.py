@@ -75,6 +75,7 @@ affected_type *get_spell_from_char(P_char ch, int id, void *, int) {
     return nullptr;
 }
 bool affected_by_spell(P_char ch, int id) { return get_spell_from_char(ch, id) != nullptr; }
+bool ethereal_alliance_active(P_char, P_char) { return false; }
 bool affected_by_skill(P_char ch, int id) { return affected_by_spell(ch, id); }
 void wear_off_message(P_char, affected_type *) {}
 void affect_remove(P_char ch, affected_type *af) {

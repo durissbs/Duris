@@ -151,7 +151,7 @@ BRANCHES = {
     },
     "magic/magic.c": {
         "void spell_anti_magic_ray(": ["if(anti_magic_ray_noshrug_roll(live_rolls)<=anti_magic_ray_noshrug_chance())noshrug=SPLDAM_NOSHRUG;"],
-        "void spell_cyclone(": ["affchance=cyclone_stun_roll(live_rolls);if(affchance>5&&affchance<=cyclone_stun_chance())"],
+        "void spell_cyclone(": ["affchance=cyclone_stun_roll(live_rolls);if(affchance>5&&affchance<=cyclone_stun_chance()+(casterIsTempestMagus?10:0))"],
         "void spell_entangle(": ["chance=entangle_bind_chance();", "SECT_FOREST&&entangle_bind_roll(live_rolls)<chance&&!IS_AFFECTED(victim,AFF_BOUND))"],
         "void spell_single_obtenebration(": ["if(IS_ALIVE(ch)&&obtenebration_blind_roll(live_rolls)<obtenebration_blind_chance())"],
         "parse_chaos_shield(": ["chance=chaos_shield_chance();if(chance<chaos_shield_roll(live_rolls))returnFALSE;"],

@@ -23,8 +23,13 @@
 #include "cmd/interp.h"
 #include "core/utils.h"
 #include "item/wind_blade_owner.h"
+#include "item/objmisc.h"
+#include "player/pet_restore_runtime.h"
+#include "classes/necromancy.h"
 #include <stdio.h>
 #include <string.h>
+#include <vector>
+#include <map>
 #include "combat/ctf.h"
 #include "combat/damage.h"
 #include "classes/disguise.h"
@@ -295,118 +300,60 @@ std::string faerie_sight_facts(P_char ch)
 					std::to_string(level)) +
 	       fact("Detect invisibility", faerie_sight_detects_invisible(ch) ?
 						   "yes, at your level" :
-						   "not at your level") +
+					   GET_LEVEL(ch) >= 31 ? "with a faerie dust" :
+								 "not at your level") +
 	       "  Carrying faerie dust uses one to add detect magic, good and evil.\n"
 	       "  Recasting tops up a shorter duration; detect magic costs a dust.\n";
 }
 
-void spell_faerie_sight(int level, P_char ch, char * /*arg*/, [[maybe_unused]] int type,
-			P_char victim, P_obj /*tar_obj*/)
+void spell_faerie_sight(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
+			P_obj /*tar_obj*/)
 {
+	if (!ch || !victim)
+		return;
 	named_set_ordinary_cast ordinary_cast(victim, SPELL_FAERIE_SIGHT);
-	struct affected_type af;
-	P_obj t_obj;
-	bool refreshed;
-	struct affected_type *pAff;
-
-	if (!(victim && ch))
+	const int duration = faerie_sight_duration(level);
+	const bool dust_free_invis = faerie_sight_detects_invisible(ch);
+	const bool dust_invis = GET_LEVEL(ch) >= 31 && !dust_free_invis;
+	int base_remaining = duration;
+	int dust_remaining = -2;
+	for (auto *af = victim->affected; af; af = af->next)
 	{
-		logit(LOG_EXIT, "spell_faerie_sight: bogus params.");
-		return;
-	}
-
-	if (affected_by_spell(victim, SPELL_FAERIE_SIGHT))
-	{
-		refreshed = FALSE;
-
-		for (pAff = victim->affected; pAff; pAff = pAff->next)
-		{
-			if ((pAff->type == SPELL_FAERIE_SIGHT) &&
-			    (pAff->duration < faerie_sight_duration(level)))
-			{
-				// Takes a faerie dust to refresh the detect magic/good/evil.
-				if (!IS_SET(pAff->bitvector2, AFF2_DETECT_MAGIC) ||
-				    (vnum_in_inv(ch, VOBJ_FORAGE_FAERIE_DUST) > 0))
-				{
-					if (IS_SET(pAff->bitvector2, AFF2_DETECT_MAGIC))
-					{
-						vnum_from_inv(ch, VOBJ_FORAGE_FAERIE_DUST, 1);
-					}
-					pAff->duration = faerie_sight_duration(level);
-					refreshed = TRUE;
-				}
-			}
-		}
-
-		if (!IS_AFFECTED2(victim, AFF2_DETECT_MAGIC) &&
-		    (vnum_in_inv(ch, VOBJ_FORAGE_FAERIE_DUST) > 0))
-		{
-			vnum_from_inv(ch, VOBJ_FORAGE_FAERIE_DUST, 1);
-			memset(&af, 0, sizeof(af));
-			af.type = SPELL_FAERIE_SIGHT;
-			af.duration = faerie_sight_duration(level);
-			af.bitvector2 = AFF2_DETECT_MAGIC | AFF2_DETECT_GOOD | AFF2_DETECT_EVIL;
-			affect_to_char(victim, &af);
-			send_to_char("&+mYour eyes begin to twinkle even &+Mmore&+m.&n\r\n",
-				     victim);
-			refreshed = TRUE;
-		}
-		if (!refreshed)
-		{
-			send_to_char("Nothing happens.\n", victim);
-		}
+		if (af->type != SPELL_FAERIE_SIGHT || (af->flags & AFFTYPE_SET_AFFECT))
+			continue;
+		if (IS_SET(af->bitvector2, AFF2_DETECT_MAGIC))
+			dust_remaining = MAX(dust_remaining, af->duration);
 		else
-		{
-			send_to_char("Your eyes feel &+mwonderful&n.\n", victim);
-		}
-		return;
+			base_remaining = MAX(base_remaining, af->duration);
 	}
-
-	memset(&af, 0, sizeof(af));
+	// At most one dust per cast; it is only consumed if extending the dust effect.
+	if (dust_remaining < duration && vnum_in_inv(ch, VOBJ_FORAGE_FAERIE_DUST) > 0)
+	{
+		vnum_from_inv(ch, VOBJ_FORAGE_FAERIE_DUST, 1);
+		dust_remaining = duration;
+	}
+	// Canonicalize legacy duplicate records without removing equipment set grants.
+	for (auto *af = victim->affected, *next = af; af; af = next)
+	{
+		next = af->next;
+		if (af->type == SPELL_FAERIE_SIGHT && !(af->flags & AFFTYPE_SET_AFFECT))
+			affect_remove(victim, af);
+	}
+	struct affected_type af
+	{
+	};
 	af.type = SPELL_FAERIE_SIGHT;
-	af.duration = faerie_sight_duration(level);
-	af.bitvector = AFF_FARSEE;
-
+	af.duration = base_remaining;
+	af.bitvector = AFF_FARSEE | (dust_free_invis ? AFF_DETECT_INVISIBLE : 0);
 	affect_to_char(victim, &af);
-
-	if (faerie_sight_detects_invisible(ch))
+	if (dust_remaining >= 0)
 	{
-		af.bitvector = af.bitvector | AFF_DETECT_INVISIBLE;
-		af.bitvector2 = 0;
+		af.duration = dust_remaining;
+		af.bitvector = dust_invis ? AFF_DETECT_INVISIBLE : 0;
+		af.bitvector2 = AFF2_DETECT_MAGIC | AFF2_DETECT_GOOD | AFF2_DETECT_EVIL;
+		affect_to_char(victim, &af);
 	}
-
-	/* Changed this to the below, can change it back if 2 dusts do anything.
-	  for (count = 0, t_obj = ch->carrying; t_obj; t_obj = next_obj)
-	  {
-	    next_obj = t_obj->next_content;
-
-	    if (obj_index[t_obj->R_num].virtual_number == VOBJ_FORAGE_FAERIE_DUST)
-	    {
-	      used_obj[count] = t_obj;
-	      count++;
-	    }
-	  }
-
-	  if( GET_LEVEL(ch) >= 50 || count > 0 )
-	  {
-	    af.bitvector2 = AFF2_DETECT_MAGIC | AFF2_DETECT_GOOD | AFF2_DETECT_EVIL;
-
-	    if( count > 0 )
-	       extract_obj(used_obj[0]);
-	  }
-	*/
-	for (t_obj = ch->carrying; t_obj; t_obj = t_obj->next_content)
-	{
-		if (OBJ_VNUM(t_obj) == VOBJ_FORAGE_FAERIE_DUST)
-		{
-			af.bitvector2 = AFF2_DETECT_MAGIC | AFF2_DETECT_GOOD | AFF2_DETECT_EVIL;
-			extract_obj(t_obj);
-			break;
-		}
-	}
-
-	affect_to_char(victim, &af);
-	send_to_char("&+mYour eyes begin to twinkle.&n\r\n", ch);
+	send_to_char("&+mYour eyes begin to twinkle.&n\r\n", victim);
 }
 
 // The target's armor class worsens by this much and the caster's improves by it.
@@ -502,24 +449,46 @@ void spell_cold_snap(int level, P_char ch, char * /*arg*/, [[maybe_unused]] int 
 		spell_slow(level, ch, 0, 0, victim, tar_obj);
 }
 
-void spell_path_of_frost(int /*level*/, P_char ch, char * /*arg*/, [[maybe_unused]] int type,
-			 P_char /*victim*/, P_obj /*tar_obj*/)
+static int frost_path_duration()
 {
-	struct affected_type af;
+	return 30 * WAIT_SEC;
+}
 
-	if (affected_by_spell(ch, SPELL_PATH_OF_FROST))
-	{
-		send_to_char("You are frosty enough as it is..\r\n", ch);
+std::string path_of_frost_facts(P_char /*ch*/)
+{
+	return fact("Duration", seconds(frost_path_duration())) +
+	       "  Allows you and nearby active allies to step onto ocean ice.\n"
+	       "  Does not leave public ice trails.\n";
+}
+
+bool frost_path_allows(P_char ch, int destination)
+{
+	if (!IS_ALIVE(ch) || !IS_PC(ch))
+		return false;
+	if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS) &&
+	    affected_by_spell(ch, SPELL_PATH_OF_FROST))
+		return true;
+	P_char caster = get_linking_char(ch, LNK_ETHEREAL);
+	return ethereal_alliance_active(caster, ch) &&
+	       GET_SPEC(caster, CLASS_ETHERMANCER, SPEC_FROSTMAGUS) &&
+	       affected_by_spell(caster, SPELL_PATH_OF_FROST) &&
+	       (caster->in_room == ch->in_room || caster->in_room == destination);
+}
+
+void spell_path_of_frost(int /*level*/, P_char ch, char * /*arg*/, int /*type*/, P_char /*victim*/,
+			 P_obj /*tar_obj*/)
+{
+	if (!IS_PC(ch) || !GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS) ||
+	    affected_by_spell(ch, SPELL_PATH_OF_FROST))
 		return;
-	}
-
-	send_to_char("Your body emanates with a &+Cfrosty&n glow.\r\n", ch);
-
-	memset(&af, 0, sizeof(af));
+	struct affected_type af
+	{
+	};
 	af.type = SPELL_PATH_OF_FROST;
-	af.flags = AFFTYPE_SHORT;
-	af.duration = 980;
+	af.flags = AFFTYPE_SHORT | AFFTYPE_NOSAVE;
+	af.duration = frost_path_duration();
 	affect_to_char(ch, &af);
+	send_to_char("Your body emanates with a &+Cfrosty&n glow.\r\n", ch);
 }
 
 std::string mass_fly_facts(P_char ch)
@@ -612,6 +581,10 @@ std::string wind_blade_facts(P_char ch)
 			   fact("Hitroll during those attacks",
 				"+" + std::to_string(wind_blade_hitroll(lowest_rolls)) + " to +" +
 					std::to_string(wind_blade_hitroll(highest_rolls)));
+	if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_STARMAGUS))
+		return text + fact("Flail of Stars spell",
+				   GET_LEVEL(ch) >= 56 ? "Comet or Solar Flare, 1 in 60 hits" :
+							 "Comet, 1 in 60 hits");
 	const char *proc = wind_blade_procs_iceball(ch)	     ? "shattering iceball" :
 			   wind_blade_procs_frostbite(ch)    ? "frostbite" :
 			   wind_blade_procs_cone_of_cold(ch) ? "cone of cold" :
@@ -767,8 +740,8 @@ static void wind_blade_grant_completed(P_char actor, bool committed,
 		return;
 	}
 
-	act("&+cSwirling air solidifies into a slender sword.&n.", TRUE, actor, blade, 0, TO_ROOM);
-	act("&+cSwirling air solidifies into a slender sword.&n", TRUE, actor, blade, 0, TO_CHAR);
+	act("&+cSwirling ether solidifies into $p.&n", TRUE, actor, blade, 0, TO_ROOM);
+	act("&+cSwirling ether solidifies into $p.&n", TRUE, actor, blade, 0, TO_CHAR);
 	if (actor->equipment[PRIMARY_WEAPON])
 	{
 		send_to_char("You are now wielding another weapon, so the wind blade remains "
@@ -842,6 +815,22 @@ void grant_wind_blade(P_char ch)
 	if (wind_blade_gives_air_aura(ch))
 	{
 		SET_BIT(blade->bitvector2, AFF2_AIR_AURA);
+	}
+	// Retain the same owner-bound durable prototype and grant lifecycle.
+	if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_STARMAGUS))
+	{
+		blade->name = str_dup("flail stars star vapor");
+		blade->short_description = str_dup("&+Wa flail of &+Ystars&n");
+		blade->description = str_dup("&+WA flail of shimmering stars lies here.&n");
+		SET_BIT(blade->str_mask, STRUNG_KEYS | STRUNG_DESC1 | STRUNG_DESC2);
+		blade->value[0] = WEAPON_FLAIL;
+		blade->value[5] = SPELL_COMET;
+		if (GET_LEVEL(ch) >= 56)
+			blade->value[5] += 1000000000 + SPELL_SOLAR_FLARE * 1000;
+		blade->value[6] = GET_LEVEL(ch);
+		blade->value[7] = 60;
+		REMOVE_BIT(blade->bitvector2, AFF2_PROT_COLD | AFF2_AIR_AURA);
+		REMOVE_BIT(blade->bitvector3, AFF3_COLDSHIELD);
 	}
 	blade->timer[0] = 180;
 
@@ -922,7 +911,8 @@ static int windwalk_unseen_roll(const Rolls &rolls)
 	return rolls.number(0, 5);
 }
 
-// Windwalk reaches this many rooms, more for a tempest magus.
+// Windwalk uses the same +15 room specialist bonus as dimension door, shadow travel
+// and spirit jump.
 static int windwalk_distance(int level, P_char ch)
 {
 	int distance = (int)(level * get_property("spell.dim.perlevel.modifier", 1.35));
@@ -937,7 +927,10 @@ std::string windwalk_facts(P_char ch)
 	return fact("Range", std::to_string(windwalk_distance(level, ch)) +
 				     " rooms by exits, either way, at your level, " +
 				     std::to_string(level)) +
-	       fact("Your lag", seconds(IS_PC(ch) ? windwalk_pc_lag() : windwalk_npc_lag()) +
+	       fact("Your lag", seconds(IS_NPC(ch) ? windwalk_npc_lag() :
+					GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS) ?
+						     0 :
+						     windwalk_pc_lag()) +
 					", even if it fails") +
 	       fact("Chance each onlooker misses you going or coming",
 		    "1 in " + std::to_string(windwalk_unseen_roll(highest_rolls) -
@@ -956,18 +949,18 @@ void spell_windwalk(int level, P_char ch, char * /*arg*/, int /*type*/, P_char v
 	P_char tmp = NULL;
 	int distance;
 
-	if (!ch)
+	if (!IS_ALIVE(ch) || ch->in_room == NOWHERE)
 	{
 		logit(LOG_EXIT, "assert: bogus parms");
 		return;
 	}
 
-	if (IS_PC(ch))
-		CharWait(ch, windwalk_pc_lag());
-	else
+	if (IS_NPC(ch))
 		CharWait(ch, windwalk_npc_lag());
+	else if (!GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS))
+		CharWait(ch, windwalk_pc_lag());
 
-	if (!victim)
+	if (!IS_ALIVE(victim) || victim->in_room == NOWHERE)
 	{
 		send_to_char("&+yYou failed.\r\n", ch);
 		return;
@@ -978,7 +971,8 @@ void spell_windwalk(int level, P_char ch, char * /*arg*/, int /*type*/, P_char v
 		send_to_char("&+yYou failed.\r\n", ch);
 		return;
 	}
-	if (IS_ROOM(ch->in_room, ROOM_NO_TELEPORT) || world[ch->in_room].sector_type == SECT_OCEAN)
+	if (IS_ROOM(ch->in_room, ROOM_NO_TELEPORT | ROOM_SINGLE_FILE) || IS_HOMETOWN(ch->in_room) ||
+	    world[ch->in_room].sector_type == SECT_OCEAN)
 	{
 		send_to_char("&+yYou failed.\r\n", ch);
 		return;
@@ -997,10 +991,16 @@ void spell_windwalk(int level, P_char ch, char * /*arg*/, int /*type*/, P_char v
 
 	location = victim->in_room;
 
-	if (IS_ROOM(location, ROOM_NO_TELEPORT) || world[location].sector_type == SECT_CASTLE ||
+	if (location == ch->in_room)
+		return;
+	if (IS_ROOM(location, ROOM_NO_TELEPORT | ROOM_SINGLE_FILE) || IS_HOMETOWN(location) ||
+	    world[location].sector_type == SECT_OCEAN ||
+	    world[location].sector_type == SECT_CASTLE ||
 	    world[location].sector_type == SECT_CASTLE_WALL ||
 	    world[location].sector_type == SECT_CASTLE_GATE || racewar(ch, victim) ||
-	    (GET_MASTER(ch) && IS_PC(victim)))
+	    (GET_MASTER(ch) && IS_PC(victim)) || (!IS_TRUSTED(ch) && IS_TRUSTED(victim)) ||
+	    (GET_RIDER(ch) && IS_PC(GET_RIDER(ch))) || (GET_MOUNT(ch) && IS_PC(GET_MOUNT(ch))) ||
+	    !can_enter_room(ch, location, FALSE))
 	{
 		send_to_char("&+yYou failed.\r\n", ch);
 		return;
@@ -1049,8 +1049,46 @@ void spell_windwalk(int level, P_char ch, char * /*arg*/, int /*type*/, P_char v
 	}
 #endif
 
+	const int source = ch->in_room;
+	const auto caster_id = ch->runtime_id, target_id = victim->runtime_id;
 	char_from_room(ch);
-	char_to_room(ch, location, -1);
+	if (find_character_by_runtime_id(caster_id) != ch || !IS_ALIVE(ch) ||
+	    ch->in_room != NOWHERE)
+		return;
+	// A departure hook can move the target, alter restrictions or fill a private room.
+	int occupants = 0;
+	if (IS_ROOM(location, ROOM_PRIVATE))
+		for (P_char occupant = world[location].people; occupant;
+		     occupant = occupant->next_in_room)
+			++occupants;
+	if (find_character_by_runtime_id(target_id) != victim || !IS_ALIVE(victim) ||
+	    victim->in_room != location || IS_AFFECTED3(victim, AFF3_NON_DETECTION) ||
+	    (IS_PC(victim) && IS_SET(victim->specials.act2, PLR2_NOLOCATE) &&
+	     !is_introd(victim, ch)) ||
+	    (!IS_TRUSTED(ch) && IS_TRUSTED(victim)) || racewar(ch, victim) ||
+	    (GET_MASTER(ch) && IS_PC(victim)) || (IS_NPC(victim) && GET_RIDER(victim)) ||
+	    world[source].sector_type == SECT_OCEAN || !is_Raidable(ch, 0, 0) ||
+	    (IS_PC(ch) && IS_PC(victim) && !is_Raidable(victim, 0, 0)) ||
+	    IS_ROOM(source, ROOM_NO_TELEPORT | ROOM_SINGLE_FILE) || IS_HOMETOWN(source) ||
+	    IS_ROOM(location, ROOM_NO_TELEPORT | ROOM_SINGLE_FILE) || IS_HOMETOWN(location) ||
+	    world[location].sector_type == SECT_OCEAN ||
+	    world[location].sector_type == SECT_CASTLE ||
+	    world[location].sector_type == SECT_CASTLE_WALL ||
+	    world[location].sector_type == SECT_CASTLE_GATE ||
+	    (occupants > 1 && GET_LEVEL(ch) < 59) || (GET_RIDER(ch) && IS_PC(GET_RIDER(ch))) ||
+	    (GET_MOUNT(ch) && IS_PC(GET_MOUNT(ch))))
+	{
+		char_to_room(ch, source, -1);
+		return;
+	}
+	const bool placed = char_to_room(ch, location, -1);
+	if (find_character_by_runtime_id(caster_id) != ch || !IS_ALIVE(ch))
+		return;
+	if (ch->in_room == NOWHERE)
+		char_to_room(ch, source, -1);
+	if (!placed || find_character_by_runtime_id(caster_id) != ch || !IS_ALIVE(ch) ||
+	    ch->in_room != location)
+		return;
 
 	for (tmp = world[ch->in_room].people; tmp; tmp = tmp->next_in_room)
 	{
@@ -1074,10 +1112,116 @@ static int frost_beacon_decay(const Rolls &rolls, int level)
 	return rolls.dice(level / 7, 2) * WAIT_MIN;
 }
 
+static int frost_beacon_cap(int level, bool frost)
+{
+	return BOUNDED(4, 4 + (level - 26) / 5, 10) + (frost ? 1 : 0);
+}
+
+static int frost_beacon_duration(int pulses, bool frost)
+{
+	return frost ? pulses * 13 / 10 : pulses;
+}
+
+// Hundredths of a percent. Clamp first, then apply the Frost reduction.
+int frost_beacon_detection(int caster_wis, int passer_wis, bool frost)
+{
+	const int chance = BOUNDED(300, 1000 + (passer_wis - caster_wis) * 20, 2500);
+	return frost ? MAX(300, chance * 3 / 4) : chance;
+}
+
+static bool active_frost_beacon(P_obj obj)
+{
+	return OBJ_VNUM(obj) == 99 && obj->loc_p == LOC_ROOM &&
+	       IS_SET(obj->extra_flags, ITEM_SECRET) && obj->value[0] &&
+	       get_obj_affect(obj, TAG_OBJ_DECAY);
+}
+
+void frost_beacon_enter(P_char ch)
+{
+	if (!IS_PC(ch) || IS_TRUSTED(ch) || ch->specials.z_cord != 0)
+		return;
+	extern unsigned long long ne_event_tick;
+	static std::map<std::pair<unsigned long, int>, unsigned long long> cooldowns;
+	for (auto it = cooldowns.begin(); it != cooldowns.end();)
+	{
+		if (it->second <= ne_event_tick)
+			it = cooldowns.erase(it);
+		else
+			++it;
+	}
+	for (P_obj obj = world[ch->in_room].contents; obj; obj = obj->next_content)
+	{
+		if (!active_frost_beacon(obj) || obj->value[0] == GET_PID(ch))
+			continue;
+		const auto key = std::make_pair(obj->obj_uid, (int)GET_PID(ch));
+		if (cooldowns.count(key))
+			continue;
+		cooldowns[key] =
+			ne_event_tick +
+			MAX(1, get_property("spell.frost.beacon.detect.cooldown", 30)) * WAIT_SEC;
+		int wisdom = obj->value[1];
+		for (P_char owner = character_list; owner; owner = owner->next)
+		{
+			if (IS_PC(owner) && GET_PID(owner) == obj->value[0])
+			{
+				wisdom = GET_C_WIS(owner);
+				break;
+			}
+		}
+		if (number(1, 10000) <=
+		    frost_beacon_detection(wisdom, GET_C_WIS(ch), obj->value[2] != 0))
+			send_to_char("You feel an icy eye watching you.\r\n", ch);
+	}
+}
+
+void do_beacons(P_char ch, char * /*arg*/, int /*cmd*/)
+{
+	if (!IS_PC(ch))
+		return;
+	int count = 0;
+	for (P_obj obj = object_list; obj; obj = obj->next)
+	{
+		if (!active_frost_beacon(obj) || obj->value[0] != GET_PID(ch))
+			continue;
+		const int left = obj_affect_time(obj, get_obj_affect(obj, TAG_OBJ_DECAY));
+		if (left <= 0)
+			continue;
+		const P_room room = &world[obj->loc.room];
+		const std::string line = std::string(room->name) + " (" +
+					 zone_table[room->zone].name + "): " + real_time(left) +
+					 " remaining.\r\n";
+		send_to_char(line.c_str(), ch);
+		++count;
+	}
+	if (!count)
+		send_to_char("You have no active frost beacons.\r\n", ch);
+}
+
 // A nonzero roll in the beacon's object proc warns its owner of someone leaving its room.
 int frost_beacon_alert_roll(const Rolls &rolls)
 {
 	return rolls.number(0, 2);
+}
+
+void frost_beacon_leave(P_char ch, int source, int source_z)
+{
+	if (!IS_ALIVE(ch) || !IS_PC(ch) || IS_TRUSTED(ch) || source_z != 0 || source == NOWHERE ||
+	    ch->in_room == source)
+		return;
+	for (P_obj obj = world[source].contents; obj; obj = obj->next_content)
+	{
+		if (!active_frost_beacon(obj) || obj->value[0] == GET_PID(ch) ||
+		    !frost_beacon_alert_roll(live_rolls))
+			continue;
+		P_char owner = find_player_by_pid(obj->value[0]);
+		if (owner && owner->in_room != source && !grouped(ch, owner))
+		{
+			char buf[1024];
+			snprintf(buf, sizeof(buf), "$N has set off your frost beacon at %s!",
+				 world[source].name);
+			act(buf, FALSE, owner, 0, ch, TO_CHAR);
+		}
+	}
 }
 
 std::string frost_beacon_facts(P_char ch)
@@ -1088,15 +1232,38 @@ std::string frost_beacon_facts(P_char ch)
 	return fact("Beacon lasts", real_time(frost_beacon_decay(lowest_rolls, level)) + " to " +
 					    real_time(frost_beacon_decay(highest_rolls, level)) +
 					    " at your level, " + std::to_string(level)) +
+	       fact("Frost Magus duration bonus", "+30%") +
 	       fact("Warns you of a player walking out of its room",
 		    std::to_string(outcomes - 1) + " in " + std::to_string(outcomes)) +
-	       "  No warning for your group, or while you are in that room.\n";
+	       "  No warning for your group, or while you are in that room.\n" +
+	       fact("Detection by passersby", "3-25%, based on relative Wisdom") +
+	       "  One beacon per caster per room.\n" +
+	       "  Frost Magus beacons last longer and are harder to detect.\n";
 }
 
 void spell_frost_beacon(int level, P_char ch, char * /*arg*/, int /*type*/, P_char /*victim*/,
 			P_obj /*tar_obj*/)
 {
+	if (!IS_ALIVE(ch) || !IS_PC(ch) || ch->in_room == NOWHERE || GET_PID(ch) <= 0)
+		return;
 	P_obj beacon;
+	const bool frost = GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS);
+	int count = 0;
+	for (P_obj obj = object_list; obj; obj = obj->next)
+		if (active_frost_beacon(obj) && obj->value[0] == GET_PID(ch))
+		{
+			if (obj->loc.room == ch->in_room)
+			{
+				send_to_char("You already maintain a frost beacon here.\r\n", ch);
+				return;
+			}
+			++count;
+		}
+	if (count >= frost_beacon_cap(GET_LEVEL(ch), frost))
+	{
+		send_to_char("You cannot maintain any more frost beacons.\r\n", ch);
+		return;
+	}
 
 	beacon = read_object(real_object(99), REAL);
 
@@ -1112,9 +1279,13 @@ void spell_frost_beacon(int level, P_char ch, char * /*arg*/, int /*type*/, P_ch
 	    TO_ROOM);
 
 	// 8 to 16 minutes at lvl 56.  Get spell 6th circle, so level 26 / 7 = 3 to 6 minutes when you get it.
-	set_obj_affected(beacon, frost_beacon_decay(live_rolls, level), TAG_OBJ_DECAY, 0);
+	set_obj_affected(beacon,
+			 frost_beacon_duration(frost_beacon_decay(live_rolls, level), frost),
+			 TAG_OBJ_DECAY, 0);
 
 	beacon->value[0] = GET_PID(ch);
+	beacon->value[1] = GET_C_WIS(ch);
+	beacon->value[2] = frost;
 
 	obj_to_room(beacon, ch->in_room);
 	SET_BIT(beacon->extra_flags, ITEM_SECRET);
@@ -1467,6 +1638,11 @@ static int conjured_elemental_level(int lvl)
 	return BOUNDED(10, lvl, 45);
 }
 
+static int greater_ethereal_elemental_level(int level)
+{
+	return MIN(level, 55);
+}
+
 static int conjured_elemental_spec_level(int level)
 {
 	return BOUNDED(10, level, 51);
@@ -1588,8 +1764,7 @@ std::string conjure_air_facts(P_char ch)
 				       "charisma");
 }
 
-void spell_conjure_air(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
-		       P_obj /*tar_obj*/)
+static void conjure_air_impl(int level, P_char ch, P_char victim, bool greater)
 {
 	P_char mob;
 	int sum, mlvl, lvl;
@@ -1603,6 +1778,10 @@ void spell_conjure_air(int level, P_char ch, char * /*arg*/, int /*type*/, P_cha
 		const char *message;
 	} summons[] = { { 1102, "&+CA gust of wind solidifies into&n $n." },
 			{ 43, "&+CA HUGE gust of wind solidifies into&n $n." } };
+
+	if (greater && (!IS_PC(ch) || GET_LEVEL(ch) < 51 ||
+			!GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS)))
+		return;
 
 	if (CHAR_IN_SAFE_ROOM(ch))
 	{
@@ -1644,7 +1823,9 @@ void spell_conjure_air(int level, P_char ch, char * /*arg*/, int /*type*/, P_cha
 		return;
 	}
 
-	GET_SIZE(mob) = SIZE_MEDIUM;
+	GET_SIZE(mob) = greater ? SIZE_LARGE : SIZE_MEDIUM;
+	if (greater)
+		mob->player.spec = SPEC_SWASHBUCKLER;
 	mob->player.m_class = CLASS_WARRIOR;
 	char_to_room(mob, ch->in_room, 0);
 
@@ -1653,7 +1834,9 @@ void spell_conjure_air(int level, P_char ch, char * /*arg*/, int /*type*/, P_cha
 	mlvl = conjured_elemental_base(level);
 	lvl = conjured_elemental_roll(live_rolls, mlvl);
 
-	if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS))
+	if (greater)
+		mob->player.level = greater_ethereal_elemental_level(GET_LEVEL(ch));
+	else if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS))
 		mob->player.level = conjured_elemental_spec_level(level);
 	else
 		mob->player.level = conjured_elemental_level(lvl);
@@ -1661,7 +1844,8 @@ void spell_conjure_air(int level, P_char ch, char * /*arg*/, int /*type*/, P_cha
 	if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS))
 	{
 		GET_MAX_HIT(mob) = GET_HIT(mob) = mob->points.base_hit =
-			conjure_air_tempest_hit_points(ch, charisma);
+			conjure_air_tempest_hit_points(ch, charisma) -
+			(greater ? 2 * (GET_LEVEL(ch) - GET_LEVEL(mob)) : 0);
 		/*
 		 GET_MAX_HIT(mob) = GET_HIT(mob) = mob->points.base_hit =
 		dice(GET_LEVEL(mob) / 2, 45) + GET_LEVEL(mob) + charisma;
@@ -1680,6 +1864,8 @@ void spell_conjure_air(int level, P_char ch, char * /*arg*/, int /*type*/, P_cha
 	mob->points.base_damroll = mob->points.damroll =
 		conjured_elemental_roll_bonus(GET_LEVEL(mob));
 	MonkSetSpecialDie(mob); /* 2d6 to 4d5 */
+	if (greater)
+		summoned_pet_mark(mob, summoned_pet_kind::greater_ethereal_air);
 
 	if (IS_PC(ch) && /*(GET_LEVEL(mob) > number((level - i * 4), level * 3 / 2)) */
 	    (GET_LEVEL(mob) > GET_LEVEL(ch)) &&
@@ -1705,12 +1891,33 @@ void spell_conjure_air(int level, P_char ch, char * /*arg*/, int /*type*/, P_cha
 		/* if the pet will stop being charmed after a bit, also make it suicide 2-11 real minutes later */
 		if (duration >= 0)
 		{
-			add_event(event_pet_death,
-				  conjured_elemental_death_delay(
-					  duration, conjured_elemental_late_death_roll(live_rolls)),
-				  mob, NULL, NULL, 0, NULL, 0);
+			const int delay = conjured_elemental_death_delay(
+				duration, conjured_elemental_late_death_roll(live_rolls));
+			if (greater)
+				schedule_pet_death(mob, delay);
+			else
+				add_event(event_pet_death, delay, mob, NULL, NULL, 0, NULL, 0);
 		}
 	}
+}
+
+void spell_conjure_air(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
+		       P_obj /*tar_obj*/)
+{
+	conjure_air_impl(level, ch, victim, false);
+}
+
+void spell_conjure_greater_air(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
+			       P_obj /*tar_obj*/)
+{
+	conjure_air_impl(level, ch, victim, true);
+}
+
+std::string conjure_greater_air_facts(P_char ch)
+{
+	return fact("Elemental's level",
+		    std::to_string(greater_ethereal_elemental_level(GET_LEVEL(ch)))) +
+	       "  Large Warrior / Swashbuckler; one elemental at a time.\n";
 }
 
 static int storm_empathy_duration(int level)
@@ -1760,6 +1967,10 @@ static int greater_ethereal_recharge_healing(const Rolls &rolls, P_char ch)
 
 std::string greater_ethereal_recharge_facts(P_char ch)
 {
+	if (ch->player.m_class & CLASS_ETHERMANCER)
+		return fact("Healing on an Ethermancer or your ally",
+			    "200, or 250 in Ethereal Form") +
+		       "  Also cures blindness; elemental pet healing is unchanged.\n";
 	return fact("Healing", show({ greater_ethereal_recharge_healing(lowest_rolls, ch),
 				      greater_ethereal_recharge_healing(highest_rolls, ch) }) +
 				       " at your level, " + std::to_string(GET_LEVEL(ch))) +
@@ -1772,6 +1983,9 @@ void spell_greater_ethereal_recharge(int level, P_char ch, char * /*arg*/, int /
 {
 	int healpoints;
 
+	const bool ether_target =
+		IS_PC(ch) && GET_CLASS(ch, CLASS_ETHERMANCER) && IS_PC(victim) &&
+		(GET_CLASS(victim, CLASS_ETHERMANCER) || ethereal_alliance_active(ch, victim));
 	if (IS_PC_PET(victim) && GET_RACE(victim) != RACE_A_ELEMENTAL &&
 	    GET_RACE(victim) != RACE_V_ELEMENTAL)
 	{
@@ -1779,7 +1993,7 @@ void spell_greater_ethereal_recharge(int level, P_char ch, char * /*arg*/, int /
 		return;
 	}
 
-	if (!IS_PC_PET(victim) && !IS_AFFECTED4(victim, AFF4_PHANTASMAL_FORM))
+	if (!ether_target && !IS_PC_PET(victim) && !IS_AFFECTED4(victim, AFF4_PHANTASMAL_FORM))
 	{
 		send_to_char("They are not composed of ethereal matter...\r\n", ch);
 		return;
@@ -1787,7 +2001,8 @@ void spell_greater_ethereal_recharge(int level, P_char ch, char * /*arg*/, int /
 
 	spell_cure_blind(level, ch, NULL, SPELL_TYPE_SPELL, victim, tar_obj);
 
-	healpoints = greater_ethereal_recharge_healing(live_rolls, ch);
+	healpoints = ether_target ? (affected_by_spell(victim, SPELL_ETHEREAL_FORM) ? 250 : 200) :
+				    greater_ethereal_recharge_healing(live_rolls, ch);
 	heal(victim, ch, healpoints, GET_MAX_HIT(victim));
 
 	if (victim != ch)
@@ -1820,6 +2035,10 @@ static int ethereal_recharge_air_cap()
 
 std::string ethereal_recharge_facts(P_char ch)
 {
+	if (ch->player.m_class & CLASS_ETHERMANCER)
+		return fact("Self healing", "100, or 150 in Ethereal Form") +
+		       fact("Healing on your active ally", "100") +
+		       "  Also cures blindness; elemental pet healing is unchanged.\n";
 	const int level = GET_LEVEL(ch);
 	const int high = ethereal_recharge_healing(highest_rolls, level);
 	std::string text =
@@ -1837,6 +2056,9 @@ void spell_ethereal_recharge(int level, P_char ch, char * /*arg*/, int /*type*/,
 			     P_obj tar_obj)
 {
 	int healpoints;
+	const bool ether_caster = IS_PC(ch) && GET_CLASS(ch, CLASS_ETHERMANCER);
+	const bool ether_self = ether_caster && ch == victim;
+	const bool ether_ally = ether_caster && ethereal_alliance_active(ch, victim);
 	const bool air_self = ch == victim && IS_PC(ch) && GET_SPEC(ch, CLASS_CONJURER, SPEC_AIR) &&
 			      affected_by_spell(ch, SPELL_AIR_FORM);
 
@@ -1847,7 +2069,8 @@ void spell_ethereal_recharge(int level, P_char ch, char * /*arg*/, int /*type*/,
 		return;
 	}
 
-	if (!air_self && !IS_PC_PET(victim) && !IS_AFFECTED4(victim, AFF4_PHANTASMAL_FORM))
+	if (!air_self && !ether_self && !ether_ally && !IS_PC_PET(victim) &&
+	    !IS_AFFECTED4(victim, AFF4_PHANTASMAL_FORM))
 	{
 		send_to_char("They are not composed of ethereal matter...\r\n", ch);
 		return;
@@ -1855,7 +2078,9 @@ void spell_ethereal_recharge(int level, P_char ch, char * /*arg*/, int /*type*/,
 
 	spell_cure_blind(level, ch, NULL, SPELL_TYPE_SPELL, victim, tar_obj);
 
-	healpoints = ethereal_recharge_healing(live_rolls, level);
+	healpoints = ether_self ? (affected_by_spell(ch, SPELL_ETHEREAL_FORM) ? 150 : 100) :
+		     ether_ally ? 100 :
+				  ethereal_recharge_healing(live_rolls, level);
 	heal(victim, ch, healpoints,
 	     air_self ? MIN(GET_MAX_HIT(victim), GET_HIT(victim) + ethereal_recharge_air_cap()) :
 			GET_MAX_HIT(victim));
@@ -1888,14 +2113,14 @@ std::string arcane_whirlwind_facts(P_char ch)
 		    std::to_string(level) + " in " + std::to_string(outcomes) + " at your level, " +
 			    std::to_string(level)) +
 	       "  A stolen spell is cast on you at the target's level.\n"
-	       "  Self-only, aggressive and stored spells cannot be stolen.\n";
+	       "  Eligible self-only buffs are dispelled instead of stolen.\n"
+	       "  Protected and aggressive effects are excluded.\n";
 }
 
 void spell_arcane_whirlwind(int level, P_char ch, char * /*arg*/, [[maybe_unused]] int type,
 			    P_char victim, P_obj /*tar_obj*/)
 {
 	int success = 0;
-	struct affected_type *aff;
 
 	if (IS_TRUSTED(victim))
 	{
@@ -1903,29 +2128,46 @@ void spell_arcane_whirlwind(int level, P_char ch, char * /*arg*/, [[maybe_unused
 		return;
 	}
 
-	if (victim->affected)
+	// Roll once per spell, not once per affect record. Never steal or dispel a
+	// protected, linked, equipment, permanent, or stored effect.
+	constexpr unsigned protected_flags = AFFTYPE_STORE | AFFTYPE_LINKED_CH |
+					     AFFTYPE_LINKED_OBJ | AFFTYPE_SET_AFFECT |
+					     AFFTYPE_SET_SUSPENDED | AFFTYPE_NOSAVE;
+	std::vector<int> candidates;
+	for (auto *af = victim->affected; af; af = af->next)
+		if (IS_SPELL(af->type) && skills[af->type].spell_pointer &&
+		    !(skills[af->type].targets & TAR_AGGRO) &&
+		    std::find(candidates.begin(), candidates.end(), af->type) == candidates.end())
+			candidates.push_back(af->type);
+
+	for (int spell : candidates)
 	{
-		struct affected_type *next;
-
-		for (aff = victim->affected; aff; aff = next)
+		if (!IS_ALIVE(ch) || !IS_ALIVE(victim))
+			return;
+		bool eligible = false;
+		for (auto *af = victim->affected; af; af = af->next)
 		{
-			next = aff->next;
-
-			if (arcane_whirlwind_roll(live_rolls) < level)
+			if (af->type != spell)
+				continue;
+			if ((af->flags & protected_flags) || af->duration < 0)
 			{
-				if (IS_SPELL(aff->type) && skills[aff->type].spell_pointer &&
-				    !(skills[aff->type].targets & TAR_SELF_ONLY) &&
-				    !(skills[aff->type].targets & TAR_AGGRO) &&
-				    !(aff->flags & AFFTYPE_STORE))
-				{
-					success++;
-					skills[aff->type].spell_pointer(GET_LEVEL(victim), ch, 0,
-									SPELL_TYPE_SPELL, ch, 0);
-					wear_off_message(victim, aff);
-					affect_remove(victim, aff);
-				}
+				eligible = false;
+				break;
 			}
+			eligible = true;
 		}
+		if (!eligible || !(arcane_whirlwind_roll(live_rolls) < level))
+			continue;
+		if (!(skills[spell].targets & TAR_SELF_ONLY))
+			skills[spell].spell_pointer(GET_LEVEL(victim), ch, 0, SPELL_TYPE_SPELL, ch,
+						    0);
+		if (!IS_ALIVE(ch) || !IS_ALIVE(victim))
+			return;
+		P_char remaining = dispel_character_affect(ch, victim, spell);
+		if (remaining)
+			++success;
+		if (remaining && remaining != victim)
+			return;
 	}
 
 	if (success)
@@ -2129,6 +2371,136 @@ void spell_induce_tupor(int /*level*/, P_char ch, char * /*arg*/, [[maybe_unused
 	StopMercifulAttackers(victim);
 }
 
+static int tailwind_duration()
+{
+	return 8;
+}
+
+static int tailwind_bonus()
+{
+	return 5;
+}
+
+std::string tailwind_facts(P_char /*ch*/)
+{
+	return fact("Duration", game_hours(tailwind_duration())) +
+	       fact("Vitality regeneration rating", "+" + std::to_string(tailwind_bonus())) +
+	       "  Benefits your co-located group; does not stack with Song of Flight.\n";
+}
+
+int ethereal_tailwind_bonus(P_char ch)
+{
+	if (!IS_ALIVE(ch) || ch->in_room == NOWHERE)
+		return 0;
+	for (auto *af = ch->affected; af; af = af->next)
+		if (af->type == SONG_FLIGHT && af->location == APPLY_MOVE_REG)
+			return 0;
+	const auto active = [ch](P_char caster)
+	{
+		return IS_ALIVE(caster) && IS_PC(caster) &&
+		       GET_SPEC(caster, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS) &&
+		       caster->in_room == ch->in_room && affected_by_spell(caster, SPELL_TAILWIND);
+	};
+	if (active(ch))
+		return tailwind_bonus();
+	for (auto *member = ch->group; member; member = member->next)
+		if (active(member->ch))
+			return tailwind_bonus();
+	return 0;
+}
+
+void spell_tailwind(int /*level*/, P_char ch, char * /*arg*/, int /*type*/, P_char /*victim*/,
+		    P_obj /*tar_obj*/)
+{
+	if (!IS_PC(ch) || !GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS))
+		return;
+	if (auto *existing = get_spell_from_char(ch, SPELL_TAILWIND))
+		existing->duration = MAX(existing->duration, tailwind_duration());
+	else
+	{
+		struct affected_type af
+		{
+		};
+		af.type = SPELL_TAILWIND;
+		af.duration = tailwind_duration();
+		affect_to_char(ch, &af);
+	}
+	send_to_char("A swift tailwind gathers around you.\r\n", ch);
+}
+
+static int ether_terrain_duration()
+{
+	return 60 * WAIT_SEC;
+}
+
+static bool ether_terrain_room_allowed(int room)
+{
+	extern const int top_of_world;
+	return room >= 0 && room <= top_of_world && !IS_HOMETOWN(room) &&
+	       !IS_ROOM(room,
+			ROOM_SAFE | ROOM_NO_MAGIC | ROOM_GUILD | ROOM_INN | ROOM_UNDERWATER) &&
+	       !IS_SET(zone_table[world[room].zone].flags, ZONE_SAFE) && NORMAL_PLANE(room) &&
+	       world[room].sector_type != SECT_ROAD && world[room].sector_type != SECT_OCEAN &&
+	       !ether_terrain_active(world[room], SPELL_TUNDRA_TERRAIN) &&
+	       !ether_terrain_active(world[room], SPELL_VOID_TERRAIN);
+}
+
+std::string tundra_terrain_facts(P_char /*ch*/)
+{
+	return fact("Duration", seconds(ether_terrain_duration())) +
+	       fact("Chance to slip on an eligible takedown", "10%") +
+	       fact("Frost Magus cold spell damage in the room", "+10%") +
+	       "  Cannot overlap another terrain spell or affect protected rooms.\n";
+}
+
+std::string void_terrain_facts(P_char /*ch*/)
+{
+	return fact("Duration", seconds(ether_terrain_duration())) +
+	       "  Negates combat footing and drains life like the negative plane.\n"
+	       "  Protection from Undead prevents the drain without being consumed.\n"
+	       "  Affects eligible occupants, including your group and yourself.\n"
+	       "  Lethal damage requires a present, eligible enemy caster.\n"
+	       "  Cannot overlap another terrain spell or affect protected rooms.\n";
+}
+
+static bool ether_terrain_create(P_char ch, int spell)
+{
+	if (!ether_terrain_room_allowed(ch->in_room))
+	{
+		send_to_char("The terrain resists your magic.\r\n", ch);
+		return false;
+	}
+	struct room_affect af
+	{
+	};
+	af.type = spell;
+	af.duration = ether_terrain_duration();
+	af.caster_runtime_id = ch->runtime_id;
+	return affect_to_room(ch->in_room, &af) != nullptr;
+}
+
+void spell_tundra_terrain(int /*level*/, P_char ch, char * /*arg*/, int /*type*/, P_char /*victim*/,
+			  P_obj /*tar_obj*/)
+{
+	if (!IS_PC(ch) || !GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS) ||
+	    !ether_terrain_create(ch, SPELL_TUNDRA_TERRAIN))
+		return;
+	send_to_room("A sheet of treacherous ice spreads across the terrain.\r\n", ch->in_room);
+}
+
+void spell_void_terrain(int /*level*/, P_char ch, char * /*arg*/, int /*type*/, P_char /*victim*/,
+			P_obj /*tar_obj*/)
+{
+	if (!IS_PC(ch) || !GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_STARMAGUS) ||
+	    !ether_terrain_create(ch, SPELL_VOID_TERRAIN))
+		return;
+	send_to_room("The ground vanishes into an expanse of negative energy.\r\n", ch->in_room);
+	// Initiate existing environmental events for occupants already in the room.
+	for (auto *occupant = world[ch->in_room].people; occupant;
+	     occupant = occupant->next_in_room)
+		negsector(occupant);
+}
+
 // The terrain changes this many pulses after casting and changes back after this many more.
 static int tempest_terrain_delay()
 {
@@ -2156,7 +2528,8 @@ struct tempest_data
 void spell_tempest_terrain(int /*level*/, P_char ch, char * /*arg*/, int /*type*/,
 			   P_char /*victim*/, P_obj /*tar_obj*/)
 {
-	if (CHAR_IN_TOWN(ch))
+	if (!IS_PC(ch) || !GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS) ||
+	    !ether_terrain_room_allowed(ch->in_room))
 	{
 		send_to_char("This spell is too powerful to use around town.\n", ch);
 		return;
@@ -2171,7 +2544,7 @@ void spell_tempest_terrain(int /*level*/, P_char ch, char * /*arg*/, int /*type*
 		send_to_char("Nothing seems to happen.\n", ch);
 		return;
 	}
-	if (world[ch->in_room].sector_type == SECT_INSIDE)
+	if (world[ch->in_room].sector_type == SECT_INSIDE || IS_ROOM(ch->in_room, ROOM_INDOORS))
 	{
 		send_to_char("You need to see the sky to invoke the tempest powers.\n", ch);
 		return;
@@ -2193,20 +2566,26 @@ void event_tempest_terrain(P_char /*ch*/, P_char /*victim*/, P_obj /*obj*/, void
 	struct tempest_data tdata;
 
 	tdata.room = *((int *)data);
+	if (!ether_terrain_room_allowed(tdata.room) || IS_ROOM(tdata.room, ROOM_INDOORS) ||
+	    world[tdata.room].sector_type == SECT_INSIDE)
+		return;
 	tdata.old_sect = world[tdata.room].sector_type;
+	if (!add_event(event_tempest_terrain_bye, tempest_terrain_duration(), 0, NULL, NULL, 0,
+		       &tdata, sizeof(tdata))
+		     .was_scheduled())
+		return;
 
 	send_to_room("&+cThe landscape suddenly turns into a billowing cloudscape!\n", tdata.room);
 
 	world[tdata.room].sector_type = SECT_AIR_PLANE;
-
-	add_event(event_tempest_terrain_bye, tempest_terrain_duration(), 0, NULL, NULL, 0, &tdata,
-		  sizeof(tdata));
 }
 
 void event_tempest_terrain_bye(P_char /*ch*/, P_char /*victim*/, P_obj /*obj*/, void *data)
 {
 	struct tempest_data *tdata = (struct tempest_data *)data;
 
+	if (world[tdata->room].sector_type != SECT_AIR_PLANE)
+		return;
 	world[tdata->room].sector_type = tdata->old_sect;
 
 	send_to_room(
@@ -2559,90 +2938,120 @@ static int ethereal_alliance_duration()
 	return 32;
 }
 
-// What a hit on one ally passes to the other, and the change to the hit itself.
-double ethereal_alliance_partner_damage(double damage)
+static int ethereal_alliance_capacity(P_char ch)
 {
-	return damage * 0.5;
+	return GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS) ? 4 : 2;
 }
 
-double ethereal_alliance_damage_mod()
+bool ethereal_alliance_active(P_char caster, P_char recipient)
 {
-	return -0.5;
+	return IS_ALIVE(caster) && IS_ALIVE(recipient) && IS_PC(caster) && IS_PC(recipient) &&
+	       GET_CLASS(caster, CLASS_ETHERMANCER) && caster->group &&
+	       caster->group == recipient->group &&
+	       affected_by_spell(caster, SPELL_ETHEREAL_ALLIANCE) &&
+	       affected_by_spell(recipient, SPELL_ETHEREAL_ALLIANCE) &&
+	       is_linked_to(recipient, caster, LNK_ETHEREAL) &&
+	       is_linked_to(caster, recipient, LNK_CONSENT);
 }
 
-std::string ethereal_alliance_facts(P_char /*ch*/)
+void end_ethereal_alliance(P_char ch)
+{
+	if (!ch)
+		return;
+	while (P_char caster = get_linking_char(ch, LNK_ETHEREAL))
+		unlink_char(caster, ch, LNK_ETHEREAL);
+	clear_links(ch, LNK_ETHEREAL);
+}
+
+void ethereal_alliance_broken(struct char_link_data *link)
+{
+	// Both references have already been detached. Never sever another ally's link.
+	P_char caster = link->linking;
+	P_char recipient = link->linked;
+	affect_from_char(recipient, SPELL_ETHEREAL_ALLIANCE);
+	if (!get_linked_char(caster, LNK_ETHEREAL))
+		affect_from_char(caster, SPELL_ETHEREAL_ALLIANCE);
+}
+
+void ethereal_consent_broken(struct char_link_data *link)
+{
+	// Consent flows recipient -> caster, whereas alliance flows caster -> recipient.
+	unlink_char(link->linked, link->linking, LNK_ETHEREAL);
+}
+
+std::string ethereal_alliance_facts(P_char ch)
 {
 	return fact("Duration", game_hours(ethereal_alliance_duration())) +
-	       fact("Spell damage to either of you",
-		    damage_change(1.0 + ethereal_alliance_damage_mod())) +
-	       fact("Share of it the other ally takes",
-		    std::to_string((int)(ethereal_alliance_partner_damage(1.0) * 100)) + "%") +
-	       "  The player turns invisible while it lasts.\n"
-	       "  Needs your ethereal form and another player's consent.\n";
+	       fact("Maximum allied group members",
+		    std::to_string(ethereal_alliance_capacity(ch))) +
+	       "  Grants recipients invisibility, fly and haste.\n"
+	       "  Does not share or reduce incoming damage.\n"
+	       "  Needs your ethereal form and a group member's consent.\n";
 }
 
-// Windtalker spec
-
-void spell_ethereal_alliance(int /*level*/, P_char ch, char * /*arg*/, [[maybe_unused]] int type,
-			     P_char victim, P_obj /*tar_obj*/)
+void spell_ethereal_alliance(int /*level*/, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
+			     P_obj /*tar_obj*/)
 {
-	struct affected_type af1, af2;
-
-	bzero(&af1, sizeof(af1));
-	bzero(&af2, sizeof(af2));
-
-	af1.type = SPELL_ETHEREAL_ALLIANCE;
-
-	if (!ch || !victim || ch == victim)
-	{
+	if (!IS_ALIVE(ch) || !IS_ALIVE(victim) || ch == victim || IS_NPC(ch) || IS_NPC(victim) ||
+	    !GET_CLASS(ch, CLASS_ETHERMANCER))
 		return;
-	}
 
-	if (IS_NPC(victim))
+	if (!ch->group || ch->group != victim->group || !is_linked_to(ch, victim, LNK_CONSENT))
 	{
-		send_to_char("I don't think so.\n", ch);
-		return;
-	}
-
-	if (!is_linked_to(ch, victim, LNK_CONSENT))
-	{
-		send_to_char("They won't appreciate it.\n", ch);
-		return;
-	}
-
-	if (get_linked_char(ch, LNK_ETHEREAL) || get_linking_char(victim, LNK_ETHEREAL))
-	{
-		send_to_char("You already have an ethereal alliance.\n", ch);
+		send_to_char("They must be a consenting member of your group.\r\n", ch);
 		return;
 	}
 
 	if (!affected_by_spell(ch, SPELL_ETHEREAL_FORM))
 	{
-		send_to_char("You must be in ethereal form.\n", ch);
+		send_to_char("You must be in ethereal form.\r\n", ch);
 		return;
 	}
 
-	af1.type = SPELL_ETHEREAL_ALLIANCE;
-	af1.duration = ethereal_alliance_duration();
-	af1.bitvector5 = AFF5_ETHEREAL_ALLIANCE;
+	if (ethereal_alliance_active(ch, victim))
+	{
+		auto *alliance = get_spell_from_char(victim, SPELL_ETHEREAL_ALLIANCE);
+		alliance->duration = ethereal_alliance_duration();
+		SET_BIT(alliance->bitvector, AFF_INVISIBLE);
+		SET_BIT(victim->specials.affected_by, AFF_INVISIBLE);
+		send_to_char("You renew your ethereal alliance.\r\n", ch);
+		return;
+	}
 
-	// Removing phantasmal form and passdoor from target,
-	// that's way too powerful for a basher/shreader.
-	af2.type = SPELL_ETHEREAL_ALLIANCE;
-	af2.duration = ethereal_alliance_duration();
-	af2.bitvector = AFF_INVISIBLE;
-	// af2.bitvector2 = AFF2_PASSDOOR;
-	// af2.bitvector4 = AFF4_PHANTASMAL_FORM;
-	af2.bitvector5 = AFF5_ETHEREAL_ALLIANCE;
+	// Prevent chains, cycles, conflicting caster ownership, and duplicate affects.
+	if (get_linking_char(ch, LNK_ETHEREAL) || get_linking_char(victim, LNK_ETHEREAL) ||
+	    get_linked_char(victim, LNK_ETHEREAL))
+	{
+		send_to_char("An existing ethereal alliance prevents this connection.\r\n", ch);
+		return;
+	}
+	int count = 0;
+	for (auto *link = ch->linking; link; link = link->next_linking)
+		if (link->type == LNK_ETHEREAL)
+			++count;
+	if (count >= ethereal_alliance_capacity(ch))
+	{
+		send_to_char("You cannot maintain any more ethereal alliances.\r\n", ch);
+		return;
+	}
 
-	affect_to_char(victim, &af2);
-	affect_to_char(ch, &af1);
-
+	// A caster's marker lasts exactly as long as at least one recipient's timed
+	// affect. Neither side may survive a save without its runtime relationship.
+	struct affected_type af
+	{
+	};
+	af.type = SPELL_ETHEREAL_ALLIANCE;
+	af.flags = AFFTYPE_NOSAVE;
+	af.bitvector5 = AFF5_ETHEREAL_ALLIANCE;
+	af.duration = -1;
+	if (!affected_by_spell(ch, SPELL_ETHEREAL_ALLIANCE))
+		affect_to_char(ch, &af);
+	af.duration = ethereal_alliance_duration();
+	af.bitvector = AFF_INVISIBLE | AFF_FLY | AFF_HASTE;
+	affect_to_char(victim, &af);
+	link_char(ch, victim, LNK_ETHEREAL);
 	act("&+CYou form an ethereal connection with $N.", FALSE, ch, 0, victim, TO_CHAR);
 	act("&+CYou form an ethereal connection with $n.", FALSE, ch, 0, victim, TO_VICT);
-
-	link_char(ch, victim, LNK_ETHEREAL);
-	return;
 }
 
 // Cosmomancer spec
@@ -2871,7 +3280,7 @@ std::string supernova_facts(P_char ch)
 	       fact("Lasts if it fails", game_hours(cosmic_failed_duration(level))) +
 	       fact("You are then knocked out", seconds(supernova_knockout()) + ", left prone") +
 	       "  Safe rooms block it, and a crowd of players may not all be hit.\n"
-	       "  You must be outside to cast it, not indoors or underground.\n"
+	       "  Star Magi can cast it indoors or underground; others must be outside.\n"
 	       "  Globes and spirit wards do not stop it.\n"
 	       "  Spell damage modifiers and the target's defenses apply after.\n";
 }
@@ -2938,7 +3347,7 @@ void spell_supernova(int level, P_char ch, char * /*arg*/, int /*type*/, P_char 
 
 	room = ch->in_room;
 
-	if (!OUTSIDE(ch))
+	if (!GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_STARMAGUS) && !OUTSIDE(ch))
 	{
 		send_to_char("You must be outside to cast this spell!\n", ch);
 		return;
@@ -3402,7 +3811,11 @@ std::string polar_vortex_facts(P_char ch)
 		    seconds(polar_vortex_paralysis(lowest_rolls)) + " to " +
 			    seconds(polar_vortex_paralysis(highest_rolls))) +
 	       fact("Its paralysis save",
-		    "+" + std::to_string(polar_vortex_save_mod()) + ", harder") +
+		    "+" +
+			    std::to_string(
+				    polar_vortex_save_mod() +
+				    (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS) ? 1 : 0)) +
+			    ", harder") +
 	       "  Cold shield stops it, except on thrikreen, who also risk a plain save.\n"
 	       "  Freedom of movement can stop it too.\n"
 	       "  Safe rooms block it, and a crowd of players may not all be hit.\n"
@@ -3428,8 +3841,10 @@ void spell_single_polar_vortex(int level, P_char ch, char * /*arg*/, [[maybe_unu
 		dam = polar_vortex_player_damage(dam);
 	dam = polar_vortex_area_damage(dam);
 
-	if (((!IS_AFFECTED3(victim, AFF3_COLDSHIELD) &&
-	      !NewSaves(victim, SAVING_PARA, polar_vortex_save_mod())) ||
+	const bool frost = GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS);
+	if ((!frost || !IS_AFFECTED2(victim, AFF2_MAJOR_PARALYSIS)) &&
+	    ((!IS_AFFECTED3(victim, AFF3_COLDSHIELD) &&
+	      !NewSaves(victim, SAVING_PARA, polar_vortex_save_mod() + (frost ? 1 : 0))) ||
 	     (GET_RACE(victim) == RACE_THRIKREEN && !NewSaves(victim, SAVING_PARA, 0))) &&
 	    !check_freedom_of_movement(victim))
 	{
@@ -3483,125 +3898,154 @@ void spell_polar_vortex(int level, P_char ch, char * /*arg*/, int /*type*/, P_ch
 		"&+CA blast of &+cfreezing &+Cair from the %s swirls violently through the area.\r\n");
 }
 
-// The lag of a grouped caster and of each group member moved; a lone caster has none.
-static double ethereal_travel_caster_lag()
+// Arrival waits apply only to passengers, not to the casting Tempest Magus.
+static int ethereal_travel_member_lag(bool allied)
 {
-	return 2.5 * PULSE_VIOLENCE;
-}
-
-static int ethereal_travel_member_lag()
-{
-	return 2 * PULSE_VIOLENCE;
+	return allied ? 4 * WAIT_SEC : 8 * WAIT_SEC;
 }
 
 std::string ethereal_travel_facts(P_char /*ch*/)
 {
-	return fact("Your lag in a group", seconds((int)ethereal_travel_caster_lag())) +
-	       fact("Lag of each group member moved", seconds(ethereal_travel_member_lag())) +
-	       "  Travelling alone has no lag.\n"
-	       "  It moves your group in the room to another player.\n"
-	       "  No-teleport rooms, hometowns and ocean block it.\n"
-	       "  You and the target must be raidable.\n";
+	return fact("Your arrival lag", "None") +
+	       fact("Active alliance passenger lag", seconds(ethereal_travel_member_lag(true))) +
+	       fact("Other passenger lag", seconds(ethereal_travel_member_lag(false))) +
+	       "  It moves your eligible group members in the room to another player.\n"
+	       "  Group members in combat stay behind.\n"
+	       "  Normal relocation restrictions apply.\n";
+}
+
+static bool ethereal_travel_allied(P_char caster, P_char passenger)
+{
+	return ethereal_alliance_active(caster, passenger);
+}
+
+// A departure hook can extract, redirect or veto a traveler. Only insert a
+// surviving detached character and only announce a completed arrival.
+static bool ethereal_travel_has_player_companion(P_char traveler)
+{
+	const P_char mount = GET_MOUNT(traveler), rider = GET_RIDER(traveler);
+	return (mount && IS_PC(mount)) || (rider && IS_PC(rider));
+}
+
+static bool ethereal_travel_move(P_char traveler, int location, uint64_t target_id,
+				 uint64_t caster_id)
+{
+	const auto id = traveler->runtime_id;
+	const int source = traveler->in_room;
+#if defined(CTF_MUD) && (CTF_MUD == 1)
+	if (ctf_carrying_flag(traveler) == CTF_PRIMARY)
+		drop_ctf_flag(traveler);
+#endif
+	act("$n&+W slowly fades into the ethereal mists.&n", FALSE, traveler, 0, 0, TO_ROOM);
+	char_from_room(traveler);
+	if (find_character_by_runtime_id(id) != traveler || !IS_ALIVE(traveler) ||
+	    traveler->in_room != NOWHERE)
+		return false;
+	P_char target = find_character_by_runtime_id(target_id);
+	P_char caster = find_character_by_runtime_id(caster_id);
+	// Departure callbacks can change the destination or fill its last private slot.
+	int occupants = 0;
+	if (IS_ROOM(location, ROOM_PRIVATE))
+		for (P_char occupant = world[location].people; occupant;
+		     occupant = occupant->next_in_room)
+			++occupants;
+	if (!IS_ALIVE(target) || !IS_ALIVE(caster) || target->in_room != location ||
+	    IS_FIGHTING(traveler) || traveler->specials.z_cord != 0 ||
+	    (traveler != caster &&
+	     (caster->in_room != location || !caster->group || traveler->group != caster->group)) ||
+	    target->specials.z_cord != 0 || IS_AFFECTED3(target, AFF3_NON_DETECTION) ||
+	    (IS_SET(target->specials.act2, PLR2_NOLOCATE) && !IS_TRUSTED(caster) &&
+	     (!is_linked_to(caster, target, LNK_CONSENT) || !is_introd(target, caster))) ||
+	    !is_Raidable(target, 0, 0) || !is_Raidable(traveler, 0, 0) ||
+	    IS_ROOM(source, ROOM_NO_TELEPORT | ROOM_SINGLE_FILE) ||
+	    IS_ROOM(location, ROOM_NO_TELEPORT | ROOM_SINGLE_FILE) || IS_HOMETOWN(source) ||
+	    IS_HOMETOWN(location) || world[location].sector_type == SECT_OCEAN ||
+	    (occupants > 1 && GET_LEVEL(traveler) < 59) ||
+	    (IS_PC(traveler) && !IS_TRUSTED(traveler) &&
+	     (racewar(traveler, target) || IS_TRUSTED(target))) ||
+	    ethereal_travel_has_player_companion(traveler))
+	{
+		char_to_room(traveler, source, -1);
+		return false;
+	}
+	const bool placed = char_to_room(traveler, location, -1);
+	if (find_character_by_runtime_id(id) != traveler || !IS_ALIVE(traveler))
+		return false;
+	if (traveler->in_room == NOWHERE)
+		char_to_room(traveler, source, -1);
+	if (!placed || find_character_by_runtime_id(id) != traveler || !IS_ALIVE(traveler) ||
+	    traveler->in_room != location)
+		return false;
+	act("&+WA HUGE ethereal portal opens up, and&n $n&+W emerges from the mists!&n", FALSE,
+	    traveler, 0, 0, TO_ROOM);
+	return true;
 }
 
 void spell_ethereal_travel(int /*level*/, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
 			   P_obj /*obj*/)
 {
-	int from_room;
-	int location;
-	struct group_list *gl = 0;
-
-	location = victim->in_room;
-
-	if (IS_ROOM(ch->in_room, ROOM_NO_TELEPORT) || IS_HOMETOWN(ch->in_room))
-	{
-		send_to_char("The magic in this room prevents you from leaving.\n", ch);
+	if (!IS_ALIVE(ch) || !IS_ALIVE(victim) || ch->in_room == NOWHERE ||
+	    victim->in_room == NOWHERE || ch == victim || IS_NPC(victim) || IS_FIGHTING(ch))
 		return;
-	}
-
-	if (world[ch->in_room].sector_type == SECT_OCEAN)
-	{
-		send_to_char("Yeah, break out the bathing suit and...idiot.\n", ch);
+	if (ethereal_travel_has_player_companion(ch) ||
+	    world[ch->in_room].sector_type == SECT_OCEAN || !can_relocate_to(ch, victim))
 		return;
-	}
 
-	if (IS_NPC(victim) || (victim == ch))
-	{
-		send_to_char("Can only travel to another player.\n", ch);
+	const int from_room = ch->in_room;
+	const int location = victim->in_room;
+	if (from_room == location)
 		return;
-	}
-	if (IS_PC_PET(ch) && IS_PC(victim))
-	{
-		send_to_char("won't work.\n", ch);
-		return;
-	}
-	if (IS_ROOM(location, ROOM_NO_TELEPORT) || IS_HOMETOWN(location))
-	{
-		send_to_char("The magic in that room prevents you from entering.\n", ch);
-		return;
-	}
 
-	if ((ch && !is_Raidable(ch, 0, 0)) || (victim && !is_Raidable(victim, 0, 0)))
-	{
-		send_to_char("&+WYou or your target is not raidable. The spell fails!\r\n", ch);
-		return;
-	}
-
-	// get the room the teleport is taking place so we don't have to move the teleporter last
-	from_room = ch->in_room;
-
-	// if the teleporter is grouped
+	const uint64_t caster_id = ch->runtime_id;
+	const uint64_t target_id = victim->runtime_id;
+	std::vector<uint64_t> passengers;
 	if (ch->group)
 	{
-		// teleport the group members in the character's room
-		for (gl = ch->group; gl; gl = gl->next)
-		{
-			if (gl->ch->in_room == from_room)
-			{
-				// show the room they're fading
-				act("$n&+W slowly fades into the ethereal mists.&n", FALSE, gl->ch,
-				    0, 0, TO_ROOM);
-
-				// if they're fighting, break it up
-				if (IS_FIGHTING(gl->ch))
-					stop_fighting(gl->ch);
-
-				// move the char
-				char_from_room(gl->ch);
-				char_to_room(gl->ch, location, -1);
-
-				// show the new room they've arrived
-				act("&+WA HUGE ethereal portal opens up, and&n $n&+W emerges from the mists!&n",
-				    FALSE, gl->ch, 0, 0, TO_ROOM);
-				CharWait(gl->ch, ethereal_travel_member_lag());
-			}
-			CharWait(ch, ethereal_travel_caster_lag());
-		}
+		for (struct group_list *gl = ch->group; gl; gl = gl->next)
+			if (gl->ch && gl->ch != ch && gl->ch->in_room == from_room)
+				passengers.push_back(gl->ch->runtime_id);
 	}
-	else
+
+	// Reserve the caster's place first. A PRIVATE room with just one free
+	// place must never strand the party without its caster.
+	if (!ethereal_travel_move(ch, location, target_id, caster_id))
+		return;
+	for (const auto id : passengers)
 	{
-		// show the room they're fading
-		act("$n&+W slowly fades into the ethereal mists.&n", FALSE, ch, 0, 0, TO_ROOM);
-
-		// if they're fighting, break it up
-		if (IS_FIGHTING(ch))
-			stop_fighting(ch);
-
-#if defined(CTF_MUD) && (CTF_MUD == 1)
-		if (ctf_carrying_flag(ch) == CTF_PRIMARY)
+		if (find_character_by_runtime_id(caster_id) != ch || !IS_ALIVE(ch) ||
+		    ch->in_room != location || find_character_by_runtime_id(target_id) != victim ||
+		    !IS_ALIVE(victim) || victim->in_room != location ||
+		    victim->specials.z_cord != 0 || IS_AFFECTED3(victim, AFF3_NON_DETECTION) ||
+		    (IS_SET(victim->specials.act2, PLR2_NOLOCATE) && !IS_TRUSTED(ch) &&
+		     (!is_linked_to(ch, victim, LNK_CONSENT) || !is_introd(victim, ch))) ||
+		    !is_Raidable(victim, 0, 0) ||
+		    IS_ROOM(from_room, ROOM_NO_TELEPORT | ROOM_SINGLE_FILE) ||
+		    IS_ROOM(location, ROOM_NO_TELEPORT | ROOM_SINGLE_FILE) ||
+		    IS_HOMETOWN(from_room) || IS_HOMETOWN(location) ||
+		    world[location].sector_type == SECT_OCEAN)
+			return;
+		P_char member = find_character_by_runtime_id(id);
+		if (!IS_ALIVE(member) || member->in_room != from_room || !ch->group ||
+		    member->group != ch->group)
+			continue;
+		if (IS_FIGHTING(member))
 		{
-			send_to_char("You can't carry that with you.\r\n", ch);
-			drop_ctf_flag(ch);
+			send_to_char("You are too busy fighting to travel.\r\n", member);
+			continue;
 		}
-#endif
-
-		// move the char
-		char_from_room(ch);
-		char_to_room(ch, location, -1);
-
-		// show the new room they've arrived
-		act("&+WA HUGE ethereal portal opens up, and&n $n&+W emerges from the mists!&n",
-		    FALSE, ch, 0, 0, TO_ROOM);
+		// Player passengers must satisfy their own relocation gates. Owned
+		// grouped pets may accompany their master without personal consent.
+		if (ethereal_travel_has_player_companion(member) || member->specials.z_cord != 0 ||
+		    !is_Raidable(member, 0, 0) ||
+		    (IS_PC(member) && !IS_TRUSTED(member) &&
+		     (racewar(member, victim) || IS_TRUSTED(victim))) ||
+		    (IS_NPC(member) && (!IS_PC_PET(member) || !GET_MASTER(member) ||
+					GET_MASTER(member)->group != ch->group)) ||
+		    !can_enter_room(member, location, FALSE))
+			continue;
+		const int lag = ethereal_travel_member_lag(ethereal_travel_allied(ch, member));
+		if (ethereal_travel_move(member, location, target_id, caster_id))
+			CharWait(member, lag);
 	}
 }
 
@@ -4081,14 +4525,17 @@ std::string conjure_void_elemental_facts(P_char ch)
 				       "charisma");
 }
 
-void spell_conjure_void_elemental(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
-				  P_obj /*tar_obj*/)
+static void conjure_void_elemental_impl(int level, P_char ch, P_char victim, bool greater)
 {
 	P_char mob;
 	int mlvl, lvl;
 	int i, j;
 	int charisma = conjured_elemental_charisma(ch);
 	struct follow_type *k;
+
+	if (greater &&
+	    (!IS_PC(ch) || GET_LEVEL(ch) < 51 || !GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_STARMAGUS)))
+		return;
 
 	if (CHAR_IN_SAFE_ROOM(ch))
 	{
@@ -4122,7 +4569,9 @@ void spell_conjure_void_elemental(int level, P_char ch, char * /*arg*/, int /*ty
 		return;
 	}
 
-	GET_SIZE(mob) = SIZE_MEDIUM;
+	GET_SIZE(mob) = greater ? SIZE_LARGE : SIZE_MEDIUM;
+	if (greater)
+		mob->player.spec = SPEC_SWORDSMAN;
 	mob->player.m_class = CLASS_WARRIOR;
 	char_to_room(mob, ch->in_room, 0);
 
@@ -4132,7 +4581,9 @@ void spell_conjure_void_elemental(int level, P_char ch, char * /*arg*/, int /*ty
 	mlvl = conjured_elemental_base(level);
 	lvl = conjured_elemental_roll(live_rolls, mlvl);
 
-	if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_STARMAGUS))
+	if (greater)
+		mob->player.level = greater_ethereal_elemental_level(GET_LEVEL(ch));
+	else if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_STARMAGUS))
 		mob->player.level = conjured_elemental_spec_level(level);
 	else
 		mob->player.level = conjured_elemental_level(lvl);
@@ -4155,6 +4606,8 @@ void spell_conjure_void_elemental(int level, P_char ch, char * /*arg*/, int /*ty
 	mob->points.base_damroll = mob->points.damroll =
 		conjured_elemental_roll_bonus(GET_LEVEL(mob));
 	MonkSetSpecialDie(mob); /* 2d6 to 4d5 */
+	if (greater)
+		summoned_pet_mark(mob, summoned_pet_kind::greater_ethereal_void);
 
 	if (IS_PC(ch) && /*(GET_LEVEL(mob) > number((level - i * 4), level * 3 / 2)) */
 	    (GET_LEVEL(mob) > GET_LEVEL(ch)) &&
@@ -4180,12 +4633,33 @@ void spell_conjure_void_elemental(int level, P_char ch, char * /*arg*/, int /*ty
 		/* if the pet will stop being charmed after a bit, also make it suicide 2-11 real minutes later */
 		if (duration >= 0)
 		{
-			add_event(event_pet_death,
-				  conjured_elemental_death_delay(
-					  duration, conjured_elemental_late_death_roll(live_rolls)),
-				  mob, NULL, NULL, 0, NULL, 0);
+			const int delay = conjured_elemental_death_delay(
+				duration, conjured_elemental_late_death_roll(live_rolls));
+			if (greater)
+				schedule_pet_death(mob, delay);
+			else
+				add_event(event_pet_death, delay, mob, NULL, NULL, 0, NULL, 0);
 		}
 	}
+}
+
+void spell_conjure_void_elemental(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
+				  P_obj /*tar_obj*/)
+{
+	conjure_void_elemental_impl(level, ch, victim, false);
+}
+
+void spell_conjure_greater_void(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
+				P_obj /*tar_obj*/)
+{
+	conjure_void_elemental_impl(level, ch, victim, true);
+}
+
+std::string conjure_greater_void_facts(P_char ch)
+{
+	return fact("Elemental's level",
+		    std::to_string(greater_ethereal_elemental_level(GET_LEVEL(ch)))) +
+	       "  Large Warrior / Swordsman; one elemental at a time.\n";
 }
 
 // A frost magus's ice elemental.
@@ -4211,14 +4685,17 @@ std::string conjure_ice_elemental_facts(P_char ch)
 				       "charisma");
 }
 
-void spell_conjure_ice_elemental(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
-				 P_obj /*tar_obj*/)
+static void conjure_ice_elemental_impl(int level, P_char ch, P_char victim, bool greater)
 {
 	P_char mob;
 	int mlvl, lvl;
 	int i, j;
 	int charisma = conjured_elemental_charisma(ch);
 	struct follow_type *k;
+
+	if (greater &&
+	    (!IS_PC(ch) || GET_LEVEL(ch) < 51 || !GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS)))
+		return;
 
 	if (CHAR_IN_SAFE_ROOM(ch))
 	{
@@ -4252,7 +4729,9 @@ void spell_conjure_ice_elemental(int level, P_char ch, char * /*arg*/, int /*typ
 		return;
 	}
 
-	GET_SIZE(mob) = SIZE_MEDIUM;
+	GET_SIZE(mob) = greater ? SIZE_LARGE : SIZE_MEDIUM;
+	if (greater)
+		mob->player.spec = SPEC_GUARDIAN;
 	mob->player.m_class = CLASS_WARRIOR;
 	char_to_room(mob, ch->in_room, 0);
 
@@ -4261,7 +4740,9 @@ void spell_conjure_ice_elemental(int level, P_char ch, char * /*arg*/, int /*typ
 	mlvl = conjured_elemental_base(level);
 	lvl = conjured_elemental_roll(live_rolls, mlvl);
 
-	if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS))
+	if (greater)
+		mob->player.level = greater_ethereal_elemental_level(GET_LEVEL(ch));
+	else if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_FROSTMAGUS))
 		mob->player.level = conjured_elemental_spec_level(level);
 	else
 		mob->player.level = conjured_elemental_level(lvl);
@@ -4284,6 +4765,8 @@ void spell_conjure_ice_elemental(int level, P_char ch, char * /*arg*/, int /*typ
 	mob->points.base_damroll = mob->points.damroll =
 		conjured_elemental_roll_bonus(GET_LEVEL(mob));
 	MonkSetSpecialDie(mob); /* 2d6 to 4d5 */
+	if (greater)
+		summoned_pet_mark(mob, summoned_pet_kind::greater_ethereal_ice);
 
 	if (IS_PC(ch) && /*(GET_LEVEL(mob) > number((level - i * 4), level * 3 / 2)) */
 	    (GET_LEVEL(mob) > GET_LEVEL(ch)) &&
@@ -4309,12 +4792,33 @@ void spell_conjure_ice_elemental(int level, P_char ch, char * /*arg*/, int /*typ
 		/* if the pet will stop being charmed after a bit, also make it suicide 2-11 real minutes later */
 		if (duration >= 0)
 		{
-			add_event(event_pet_death,
-				  conjured_elemental_death_delay(
-					  duration, conjured_elemental_late_death_roll(live_rolls)),
-				  mob, NULL, NULL, 0, NULL, 0);
+			const int delay = conjured_elemental_death_delay(
+				duration, conjured_elemental_late_death_roll(live_rolls));
+			if (greater)
+				schedule_pet_death(mob, delay);
+			else
+				add_event(event_pet_death, delay, mob, NULL, NULL, 0, NULL, 0);
 		}
 	}
+}
+
+void spell_conjure_ice_elemental(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
+				 P_obj /*tar_obj*/)
+{
+	conjure_ice_elemental_impl(level, ch, victim, false);
+}
+
+void spell_conjure_greater_ice(int level, P_char ch, char * /*arg*/, int /*type*/, P_char victim,
+			       P_obj /*tar_obj*/)
+{
+	conjure_ice_elemental_impl(level, ch, victim, true);
+}
+
+std::string conjure_greater_ice_facts(P_char ch)
+{
+	return fact("Elemental's level",
+		    std::to_string(greater_ethereal_elemental_level(GET_LEVEL(ch)))) +
+	       "  Large Warrior / Guardian; one elemental at a time.\n";
 }
 
 // Hits the armor absorbs before it breaks; casting it always doubles the roll.

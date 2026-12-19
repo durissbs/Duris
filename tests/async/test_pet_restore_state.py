@@ -84,6 +84,14 @@ int main()
         for (int vnum : {1099,1101,1109,1113,1201})
             assert(!summoned_pet_matches_prototype(kind,vnum));
     }
+    for (auto [kind, vnum] : {std::pair{summoned_pet_kind::greater_ethereal_air, 43},
+                            std::pair{summoned_pet_kind::greater_ethereal_ice, 1157},
+                            std::pair{summoned_pet_kind::greater_ethereal_void, 76}}) {
+        s.kind = kind;
+        assert(pet_restore_state_encode(s, &again) && pet_restore_state_decode(again, &decoded));
+        assert(decoded.kind == kind && summoned_pet_matches_prototype(kind, vnum));
+        assert(!summoned_pet_matches_prototype(kind, 1201));
+    }
     assert(summoned_pet_matches_prototype(summoned_pet_kind::titan, 78));
     assert(!summoned_pet_matches_prototype(summoned_pet_kind::titan, 3));
     assert(legacy_summon_prototype(1201) && !legacy_summon_prototype(200));
