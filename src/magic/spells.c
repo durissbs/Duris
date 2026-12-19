@@ -3249,8 +3249,10 @@ void spell_hurricane_hit(P_char ch, P_char victim, int dam)
 	if (hurricane_miss_roll(live_rolls) < hurricane_miss_below())
 		return;
 
+	// Read the spec before GET_LEVEL, whose NULL check makes GCC 15 warn here.
+	const bool tempest = GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS);
 	chance = hurricane_knockdown_chance(IS_AFFECTED(victim, AFF_FLY), GET_LEVEL(ch));
-	if (GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS))
+	if (tempest)
 		chance += IS_AFFECTED(victim, AFF_FLY) ? 5 : 3;
 
 	affchance = hurricane_knockdown_roll(live_rolls);
