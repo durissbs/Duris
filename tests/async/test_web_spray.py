@@ -197,6 +197,7 @@ int main() {
     character_list = &first;
     for (size_t i = 0; i < chars.size(); ++i) {
         auto *ch = chars[i]; ch->next = i + 1 < chars.size() ? chars[i+1] : nullptr;
+        ch->runtime_id = i + 1;
         SET_POS(ch, STAT_NORMAL + POS_STANDING); GET_RACE(ch) = RACE_DRIDER;
         ch->player.level = 31; GET_VITALITY(ch) = 100; ch->curr_stats.Agi = 100;
     }

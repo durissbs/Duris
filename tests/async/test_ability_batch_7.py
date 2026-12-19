@@ -117,7 +117,7 @@ HANDLER_CALLS = {
                              "if (wind_blade_gives_coldshield(ch))", "if (wind_blade_procs_cone_of_cold(ch))",
                              "if (wind_blade_procs_frostbite(ch))", "if (wind_blade_procs_iceball(ch))",
                              "if (wind_blade_gives_air_aura(ch))", "blade->value[7] = wind_blade_proc_chance()"],
-        "spell_windwalk": ["if (IS_PC(ch)) CharWait(ch, windwalk_pc_lag()); else CharWait(ch, windwalk_npc_lag());",
+        "spell_windwalk": ["if (IS_NPC(ch)) CharWait(ch, windwalk_npc_lag()); else if (!GET_SPEC(ch, CLASS_ETHERMANCER, SPEC_TEMPESTMAGUS)) CharWait(ch, windwalk_pc_lag());",
                            "distance = windwalk_distance(level, ch)", "!windwalk_unseen_roll(live_rolls)"],
         "spell_frost_beacon": ["set_obj_affected(beacon, frost_beacon_duration(frost_beacon_decay(live_rolls, level), frost)"],
         "spell_vapor_strike": ["af.duration = vapor_strike_duration(level)",
