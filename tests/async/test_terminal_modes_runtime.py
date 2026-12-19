@@ -35,6 +35,7 @@ PRELUDE = r'''
 #include "economy/boon.h"
 #include "economy/nexus_stones.h"
 #include <cassert>
+#include <cjson/cJSON.h>
 #include <cmath>
 #include <cctype>
 #include <cstring>
@@ -72,15 +73,22 @@ int flag2idx(int) { return 1; }
 int IS_MORPH(P_char) { return false; }
 bool ac_can_see(P_char, P_char target, bool) { return member_visible || target != hidden_member; }
 static int row_visits;
-bool racewar(P_char, P_char) { ++row_visits; return false; }
+bool racewar(P_char viewer, P_char member) {
+    ++row_visits;
+    return GET_RACEWAR(viewer) != GET_RACEWAR(member);
+}
 bool has_innate(P_char, int) { return false; }
 int get_real_race(P_char) { return 0; }
 const char *get_class_name(P_char, P_char) { return "Warrior"; }
 std::string pad_ansi(const char *text, int, bool) { return text; }
 int get_property(const char *, int fallback) { return fallback; }
 float get_property(const char *, double fallback) { return fallback; }
-void gmcp_send_group_status(P_char) { ++group_updates; }
-void gmcp_send(P_desc, const char *package, const char *) {
+static std::string group_status;
+void gmcp_send(P_desc, const char *package, const char *data) {
+    if (!strcmp(package, GMCP_PKG_GROUP_STATUS)) {
+        ++group_updates;
+        group_status = data;
+    }
     if (!strcmp(package, GMCP_PKG_CHAR_VITALS)) ++self_vitals;
 }
 char *json_build_char_vitals(P_char) { return strdup("{}"); }
@@ -198,7 +206,7 @@ void check_derived_vitals() {
     pending_group_update(&a);
     assert(group_updates == 2);
     event_balance_affects(&b, nullptr, nullptr, nullptr);
-    assert(da.last_group_update && GET_HIT((&b)) == GET_MAX_HIT((&b)));
+    assert(!da.last_group_update && GET_HIT((&b)) == GET_MAX_HIT((&b)));
     pending_group_update(&a);
     // Quiet mode still gets current self vitals without automatic group frames.
     db.msp_group_manual = true; db.prompt_mode = false; db.last_group_update = 0;
@@ -211,8 +219,145 @@ void check_derived_vitals() {
 '''
 
 CASES = r'''
+void check_group_vitals_visibility() {
+    descriptor_data d{};
+    char_data viewer{}, member{};
+    pc_only_data viewer_pc{}, member_pc{};
+    viewer.desc = &d; d.character = &viewer; d.gmcp_enabled = true; d.term_type = TERM_ANSI;
+    viewer.only.pc = &viewer_pc; member.only.pc = &member_pc;
+    viewer.player.name = (char *)"Viewer";
+    member.player.name = member.player.short_descr = (char *)"Member";
+    viewer.in_room = member.in_room = 1;
+    viewer.player.racewar = member.player.racewar = RACEWAR_GOOD;
+    member.points.hit = 37; member.points.max_hit = 81;
+    member.points.vitality = 23; member.points.max_vitality = 62;
+    group_list tail{&member, nullptr}, head{&viewer, &tail};
+    viewer.group = member.group = &head;
+
+    auto check_packet = [&](bool visible) {
+        auto *root = cJSON_Parse(group_status.c_str());
+        auto *members = cJSON_GetObjectItem(root, "members");
+        assert(cJSON_GetArraySize(members) == 2);
+        auto *row = cJSON_GetArrayItem(members, head.ch == &member ? 0 : 1);
+        auto *name = cJSON_GetObjectItem(row, "name");
+        assert(cJSON_IsString(name) && !strcmp(name->valuestring, "Member"));
+        auto *local = cJSON_GetObjectItem(row, "inRoom");
+        assert(cJSON_IsBool(local) && bool(cJSON_IsTrue(local)) == (member.in_room == viewer.in_room));
+        for (const auto &[key, value] : {std::pair{"hp", 37}, {"maxHp", 81},
+                                        {"move", 23}, {"maxMove", 62}}) {
+            auto *field = cJSON_GetObjectItem(row, key);
+            assert(visible ? cJSON_IsNumber(field) && field->valueint == value : cJSON_IsNull(field));
+        }
+        cJSON_Delete(root);
+    };
+    auto check = [&](bool visible) {
+        output.clear();
+        show_group_member(&viewer, &member, false);
+        assert((output.find("37/81") != std::string::npos) == visible);
+        assert((output.find("23/62") != std::string::npos) == visible);
+        group_status.clear();
+        gmcp_send_group_status(&viewer);
+        check_packet(visible);
+        group_updates = 0;
+        update_group_vitals(&member);
+        assert(bool(d.last_group_update) == visible);
+        pending_group_update(&viewer);
+        assert(group_updates == int(visible));
+    };
+    check(true);
+    // Room placement alone must clear and restore all four values on the next pulse.
+    for (int room : {0, 1}) {
+        group_status.clear();
+        group_updates = 0;
+        member.in_room = room;
+        update_groupies(&member);
+        pending_group_update(&viewer);
+        assert(group_updates == 1 && !d.last_group_update);
+        check_packet(room == viewer.in_room);
+    }
+    puts("PASS: Group.Status clears and restores vitals on departure and return");
+    member.in_room = 0;
+    check(false);
+    member.player.racewar = RACEWAR_EVIL;
+    check(false);
+    member.in_room = 1;
+    check(false);
+    d.term_type = TERM_MSP;
+    update_group_vitals(&member);
+    assert(d.last_group_update == GROUP_UPDATE_MSP_ONLY);
+    pending_group_update(&viewer);
+    assert(!group_updates);
+    // A hidden change must neither cancel nor duplicate a pending roster update.
+    update_groupies(&member);
+    update_group_vitals(&member);
+    pending_group_update(&viewer);
+    assert(group_updates == 1);
+    // Two members change before dispatch. In manual mode the visible ally
+    // requests only GMCP. The hidden opponent requests only automatic MSP.
+    char_data ally{};
+    pc_only_data ally_pc{};
+    ally.only.pc = &ally_pc;
+    ally.player.name = ally.player.short_descr = (char *)"Ally";
+    ally.player.racewar = viewer.player.racewar;
+    ally.in_room = viewer.in_room;
+    ally.points.hit = ally.points.max_hit = 100;
+    group_list third{&ally, nullptr};
+    tail.next = &third;
+    ally.group = &head;
+    auto change = [&](P_char changed, bool manual) {
+        d.msp_group_manual = manual;
+        changed->points.hit -= 10;
+        update_group_vitals(changed);
+    };
+    auto dispatch_both = [&]() {
+        assert(d.last_group_update == GROUP_UPDATE_ALL);
+        d.msp_group_manual = false;
+        output.clear();
+        group_updates = 0;
+        pending_group_update(&viewer);
+        assert(!d.last_group_update && group_updates == 1);
+        assert(output.find("<group>") != std::string::npos);
+    };
+    change(&member, false);
+    assert(d.last_group_update == GROUP_UPDATE_MSP_ONLY);
+    change(&ally, true);
+    dispatch_both();
+    change(&ally, true);
+    assert(d.last_group_update == GROUP_UPDATE_GMCP_ONLY);
+    change(&member, false);
+    dispatch_both();
+    // Also cover a dual-protocol viewer staying in automatic mode throughout.
+    change(&member, false);
+    assert(d.last_group_update == GROUP_UPDATE_MSP_ONLY);
+    change(&ally, false);
+    dispatch_both();
+    member.points.hit = 37;
+    tail.next = nullptr;
+    puts("PASS: both pending orders preserve MSP and GMCP for two members in one pulse");
+    delete d.msp_group_output;
+    d.msp_group_output = nullptr;
+    d.term_type = TERM_ANSI;
+    member.disguise.active_pc = true;
+    check(true);
+    member.in_room = 0;
+    check(false);
+    member.in_room = 1;
+    member.disguise.active_pc = false;
+    SET_BIT(member.specials.act, ACT_ISNPC);
+    check(true);
+    member.in_room = 0;
+    check(false);
+    REMOVE_BIT(member.specials.act, ACT_ISNPC);
+    head.ch = &member; tail.ch = &viewer;
+    check(false);
+    member.in_room = 1;
+    check(true);
+    puts("PASS: text and GMCP group vitals, racewar exceptions and hidden updates");
+}
+
 int main()
 {
+    check_group_vitals_visibility();
     check_derived_vitals();
     descriptor_data d{};
     for (const auto &[input, terminal] : std::vector<std::pair<const char *, int>>{
@@ -361,10 +506,10 @@ int main()
             if (structure) update_groupies(&member);
             else if (group_changed) update_group_vitals(&member);
             gmcp_char_vitals(&member);
-            assert(bool(d.last_group_update) == (group_changed &&
-                   (gmcp || structure || (!d.msp_group_manual && member.in_room == actor.in_room))));
+            const bool refresh = group_changed && (structure || member.in_room == actor.in_room);
+            assert(bool(d.last_group_update) == refresh);
             pending_group_update(&actor);
-            assert(!d.last_group_update && group_updates == int(gmcp && group_changed));
+            assert(!d.last_group_update && group_updates == int(gmcp && refresh));
             return output;
         };
         const std::string initial = automatic();
@@ -517,8 +662,7 @@ int main()
     d.prompt_mode = false;
     update_group_vitals(&actor);
     assert(!d.prompt_mode); // Ordinary MSP retains its existing prompt policy.
-    // Local regeneration schedules a filtered MSP evaluation; remote
-    // regeneration remains GMCP-only.
+    // Local regeneration schedules a filtered MSP evaluation. Remote gains are hidden.
     d.last_group_update = 0;
     update_group_vitals(&member, false);
     assert(d.last_group_update == GROUP_UPDATE_ALL);
@@ -529,7 +673,7 @@ int main()
     member.in_room = 0;
     d.last_group_update = 0;
     update_group_vitals(&member, false);
-    assert(d.last_group_update == GROUP_UPDATE_REMOTE_VITALS);
+    assert(!d.last_group_update);
     member.in_room = actor.in_room;
     d.gmcp_enabled = false;
     d.last_group_update = 0;
@@ -553,6 +697,8 @@ int main()
 
 
 def main():
+    placement = extract_function("handler.c", "bool char_to_room(P_char ch, int room, int dir, bool")
+    assert placement.index("ch->in_room = room;") < placement.index("\n\tupdate_groupies(ch);")
     entry = extract_function("nanny.c", "void enter_game(")
     reset_start = entry.index("\tdelete d->msp_group_output;")
     reset_end = entry.index("\n\tP_desc i;", reset_start)
@@ -588,7 +734,9 @@ void do_group(P_char ch, char *, int) {
               extract_function("group.c", "void displayM("),
               extract_function("group.c", "void send_msp_group("),
               extract_function("group.c", "void update_groupies("),
+              extract_function("group.c", "bool group_member_vitals_visible("),
               extract_function("group.c", "void update_group_vitals("),
+              extract_function("gmcp.c", "void gmcp_send_group_status("),
               extract_function("gmcp.c", "void gmcp_char_vitals("),
               member_line, group_wrapper, pending, death_menu,
               extract_function("limits.c", "int death_exp_loss_level_threshold("),
@@ -611,7 +759,7 @@ void do_group(P_char ch, char *, int) {
                         "-fsanitize=address,undefined", "-fno-pie", "-no-pie", "-Isrc",
                         str(cpp), "src/net/ansi.c", "src/net/unicode.c", "src/core/safe_format.c",
                         "src/telemetry/telemetry_progression.c",
-                        str(HARNESS_STUBS), "-o", str(binary)], cwd=ROOT, check=True, timeout=120)
+                        str(HARNESS_STUBS), "-lcjson", "-o", str(binary)], cwd=ROOT, check=True, timeout=120)
         subprocess.run([str(binary)], check=True, timeout=30)
 
 

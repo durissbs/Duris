@@ -1458,10 +1458,20 @@ void gmcp_send_group_status(struct char_data *ch)
 						race_names_table[(int)GET_RACE(member)].normal);
 		}
 
-		cJSON_AddNumberToObject(member_obj, "hp", GET_HIT(member));
-		cJSON_AddNumberToObject(member_obj, "maxHp", GET_MAX_HIT(member));
-		cJSON_AddNumberToObject(member_obj, "move", GET_VITALITY(member));
-		cJSON_AddNumberToObject(member_obj, "maxMove", GET_MAX_VITALITY(member));
+		if (group_member_vitals_visible(ch, member))
+		{
+			cJSON_AddNumberToObject(member_obj, "hp", GET_HIT(member));
+			cJSON_AddNumberToObject(member_obj, "maxHp", GET_MAX_HIT(member));
+			cJSON_AddNumberToObject(member_obj, "move", GET_VITALITY(member));
+			cJSON_AddNumberToObject(member_obj, "maxMove", GET_MAX_VITALITY(member));
+		}
+		else
+		{
+			cJSON_AddNullToObject(member_obj, "hp");
+			cJSON_AddNullToObject(member_obj, "maxHp");
+			cJSON_AddNullToObject(member_obj, "move");
+			cJSON_AddNullToObject(member_obj, "maxMove");
+		}
 
 		/* position */
 		const char *pos_str;

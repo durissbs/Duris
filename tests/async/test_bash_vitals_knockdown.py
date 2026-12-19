@@ -148,6 +148,7 @@ void act(const char *, int, P_char, P_obj, void *, int) {}
 void debug(const char *, ...) {}
 void logit(int, const char *, ...) {}
 
+bool racewar(P_char, P_char) { return false; }
 int flag2idx(int) { return 1; }
 int BOUNDED(int a, int b, int c) { return b < a ? a : b > c ? c : b; }
 int STAT_INDEX(int s) { return s; }
@@ -406,6 +407,7 @@ int main()
                 prelude,
                 json_build_char_vitals_fn,
                 update_groupies_fn,
+                extract_function("group.c", "bool group_member_vitals_visible("),
                 extract_function("guild/group.c", "void update_group_vitals("),
                 gmcp_char_vitals_fn,
                 gmcp_send_group_status_fn,

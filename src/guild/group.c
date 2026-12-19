@@ -504,9 +504,17 @@ static char group_vital_ansi(int percent)
 	return 'r';
 }
 
+// Even the head, NPCs and disguised opponents must be in the viewer's room.
+bool group_member_vitals_visible(P_char viewer, P_char member)
+{
+	return viewer->group && viewer->in_room == member->in_room &&
+	       (IS_NPC(member) || member == viewer->group->ch || !racewar(viewer, member) ||
+		IS_DISGUISE(member));
+}
+
 // One line of the group list. The sorted layout (toggle groupsort) lines every
 // member's vitals up in one column and leaves out the race and aura tags.
-static void show_group_member(P_char ch, P_char member, bool head, bool sorted)
+static void show_group_member(P_char ch, P_char member, bool sorted)
 {
 	char vitals[MAX_STRING_LENGTH], who[MAX_STRING_LENGTH], line[MAX_STRING_LENGTH];
 	const bool same_room = ch->in_room == member->in_room;
@@ -533,9 +541,7 @@ static void show_group_member(P_char ch, P_char member, bool head, bool sorted)
 			 pad_ansi(get_class_name(member, ch), 16, TRUE).c_str(),
 			 pad_ansi(GET_NAME(member), MAX_NAME_LENGTH, TRUE).c_str());
 
-	// A racewar opponent other than the head shows vitals only while disguised.
-	const bool show_vitals = same_room && (IS_NPC(member) || head || !racewar(ch, member) ||
-					       IS_DISGUISE(member));
+	const bool show_vitals = group_member_vitals_visible(ch, member);
 	if (sorted)
 	{
 		// As wide as a player's "[level class] name" column.
@@ -644,14 +650,14 @@ void do_group(P_char ch, char *argument, int /*cmd*/)
 			send_to_char(Gbuf1, ch);
 
 			const bool sorted = IS_PC(ch) && PLR3_FLAGGED(ch, PLR3_GROUP_SORTED);
-			show_group_member(ch, ch->group->ch, true, sorted);
+			show_group_member(ch, ch->group->ch, sorted);
 			// The sorted layout lists players before pets; the classic one keeps join order.
 			for (gl = ch->group->next; gl; gl = gl->next)
 				if (!sorted || IS_PC(gl->ch))
-					show_group_member(ch, gl->ch, false, sorted);
+					show_group_member(ch, gl->ch, sorted);
 			for (gl = ch->group->next; sorted && gl; gl = gl->next)
 				if (IS_NPC(gl->ch))
-					show_group_member(ch, gl->ch, false, sorted);
+					show_group_member(ch, gl->ch, sorted);
 		}
 		return;
 	}
@@ -1076,13 +1082,24 @@ void update_group_vitals(P_char ch, bool force_prompt)
 	for (struct group_list *gl = ch->group; gl; gl = gl->next)
 	{
 		P_desc d = gl->ch ? gl->ch->desc : nullptr;
-		if (!d)
+		if (!d || d->last_group_update == GROUP_UPDATE_ALL)
 			continue;
-		if (d->term_type == TERM_MSP && !d->msp_group_manual &&
-		    ch->in_room == gl->ch->in_room)
-			d->last_group_update = GROUP_UPDATE_ALL;
-		else if (GMCP_ENABLED(gl->ch) && !d->last_group_update)
-			d->last_group_update = GROUP_UPDATE_REMOTE_VITALS;
+
+		// A descriptor can use both protocols. A local MSP refresh must not
+		// trigger a GMCP update for a hidden opponent.
+		const bool msp = d->term_type == TERM_MSP && !d->msp_group_manual &&
+				 ch->in_room == gl->ch->in_room;
+		const bool gmcp = GMCP_ENABLED(gl->ch);
+		const bool visible = gmcp && group_member_vitals_visible(gl->ch, ch);
+		if (!msp && !visible)
+			continue;
+
+		// Keep both requests if different protocols need a refresh this pulse.
+		const auto want = !msp		   ? GROUP_UPDATE_GMCP_ONLY :
+				  gmcp && !visible ? GROUP_UPDATE_MSP_ONLY :
+						     GROUP_UPDATE_ALL;
+		const int pending = d->last_group_update;
+		d->last_group_update = !pending || pending == want ? want : GROUP_UPDATE_ALL;
 	}
 }
 

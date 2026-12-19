@@ -891,7 +891,8 @@ static void advance_level_impl(P_char ch, bool notify_player, bool process_boons
 	if (process_boons)
 		check_boon_completion(ch, NULL, 0, BOPT_LEVEL);
 
-	// Send GMCP update for level change
+	// Level changes update the whole roster, even where vitals are hidden.
+	update_groupies(ch);
 	update_group_vitals(ch);
 	gmcp_char_status(ch);
 
@@ -967,7 +968,8 @@ static void lose_level_impl(P_char ch, std::uint64_t threshold_xp,
 
 	balance_affects(ch);
 
-	// Send GMCP update for level change
+	// Level changes update the whole roster, even where vitals are hidden.
+	update_groupies(ch);
 	update_group_vitals(ch);
 	gmcp_char_status(ch);
 }

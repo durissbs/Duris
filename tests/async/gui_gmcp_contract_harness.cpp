@@ -131,6 +131,11 @@ static int websockets;
 const class_names class_names_table[64] = { { "Warrior", "Warrior", "War", 'W' } };
 extern const race_names race_names_table[LAST_RACE + 1] = { { "Human", "Human", "Human", "Hum" } };
 long new_exp_table[100] = {};
+bool racewar(P_char, P_char)
+{
+	return false;
+}
+
 static int group_limit = 13;
 int get_property(const char *, int)
 {

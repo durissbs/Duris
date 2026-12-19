@@ -2653,12 +2653,13 @@ static void run_combat_phase(game_loop_pulse_context &ctx)
 			}
 			if (t_ch->desc && t_ch->desc->last_group_update)
 			{
-				if (GMCP_ENABLED(t_ch))
+				if (GMCP_ENABLED(t_ch) &&
+				    t_ch->desc->last_group_update != GROUP_UPDATE_MSP_ONLY)
 				{
 					gmcp_send_group_status(t_ch);
 				}
 				if (t_ch->desc->term_type == TERM_MSP &&
-				    t_ch->desc->last_group_update == GROUP_UPDATE_ALL)
+				    t_ch->desc->last_group_update != GROUP_UPDATE_GMCP_ONLY)
 				{
 					send_msp_group(t_ch, false);
 				}

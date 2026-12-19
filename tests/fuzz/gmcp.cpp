@@ -95,6 +95,11 @@ char *PERS(P_char ch, P_char, int, bool)
 	return ch->player.name;
 }
 void update_groupies(P_char, bool) {}
+// This target exercises only unauthenticated input, never group output.
+bool group_member_vitals_visible(P_char, P_char)
+{
+	return false;
+}
 void gmcp_comm_channel_body(char_data *, const char *, const char *, const char *, const char *) {}
 char *json_build_char_affects(struct char_data *)
 {

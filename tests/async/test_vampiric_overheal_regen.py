@@ -71,6 +71,7 @@ bool IS_OUTDOORS(int) { return false; }
 #define IS_SUNLIT(r) false
 int char_in_list(const P_char) { return 1; }
 void die(P_char, P_char) { assert(false && "the over-cap test must not enter death"); }
+bool racewar(P_char, P_char) { return false; }
 void gmcp_char_vitals(P_char) {}
 // Exercise the production scheduler rather than substituting a notification stub.
 static int vitals_updates = 0;
@@ -91,6 +92,7 @@ HELPERS = "\n".join(
         extract_function("events.c", "static struct regen_event_state regen_state_from_data("),
         extract_function("events.c", "static unsigned long long regen_elapsed_ticks("),
         extract_function("limits.c", "int hit_regen("),
+        extract_function("group.c", "bool group_member_vitals_visible("),
         extract_function("group.c", "void update_group_vitals("),
         extract_function("events.c", "void event_hit_regen(P_char ch,"),
     ]

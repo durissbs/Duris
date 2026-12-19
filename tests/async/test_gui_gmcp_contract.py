@@ -51,6 +51,7 @@ functions = [
     ('ship_utils.c', 'int ShipCrew::get_display_stamina('),
     ('ship_utils.c', 'int eq_ram_weight('),
     ('ship_utils.c', 'int eq_levistone_weight('),
+    ('group.c', 'bool group_member_vitals_visible('),
     ('gmcp.c', 'void gmcp_send_group_status('),
     ('gmcp.c', 'void gmcp_char_status('),
     ('gmcp.c', 'void gmcp_char_affects('),

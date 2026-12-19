@@ -1766,7 +1766,8 @@ struct gmcp_combat_subject
 enum group_update_kind
 {
 	GROUP_UPDATE_ALL = 1,
-	GROUP_UPDATE_REMOTE_VITALS = 2
+	GROUP_UPDATE_GMCP_ONLY = 2,
+	GROUP_UPDATE_MSP_ONLY = 3
 };
 
 // Last transmitted MSP group rows, owned by the recipient's descriptor.
