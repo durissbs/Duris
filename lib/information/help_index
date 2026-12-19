@@ -30188,3 +30188,119 @@ Read 'help mindflayer skills' and 'help mindflayer'.
 Ironhold Grudge Ferry
 The Ironhold Grudge is a passenger ferry between Deramuth Port and
 Venan'Trut. A ticket costs 10 platinum. Read 'help ferry' for boarding.
+#
+Sunk Sinking Ship Firing Frag Ship Ship Frags
+Lock onto a ship with 'lock <ID>', then fire with 'fire <weapon number>'.
+A ship sinks once two of its four hull sides lose all internal structure.
+Sinking a player ship earns ship frags equal to its hull weight, split among
+same-side warships in contact, plus salvage. A ship that had over 100 frags
+also pays a bounty. A ship sunk by a player loses frags and crew. NPC ships
+give no frags, except Cyric's Revenge, which gives a fifth. 'fraglist ship'
+shows the top ships. Read 'help ship combat' and 'help ship_commands'.
+#
+Deputy Guild Ranks
+Deputy is a guild rank. Deputies and higher ranks can enroll, promote,
+demote and remove members and withdraw from the guild bank. Read
+'help guilds' for every rank.
+#
+Drugs
+Duris has no drugs, but you can smoke magical herbs in a pipe for temporary
+effects. Read 'help herbs' and 'help smoke'.
+#
+Blue Sparks Fly From Fingers
+"Blue sparks fly from <someone>'s fingers" is one of the pose messages.
+It has no game effect. Read 'help pose'.
+#
+Ilienze Flaming Sword
+Read 'help ilienzes flaming sword' for the reaver spell.
+#
+Soul Shard Ethereal Soul Shards
+NPCs above level 51 sometimes leave an ethereal soul shard when they die,
+more often when they are elite. Pets and conjured creatures do not. The
+Harvester, in Tharnadia and Kh'Ildarak, trades three shards in your
+inventory for a greater orb of magic: 'list' and 'buy 1'.
+#
+Troll Skin
+A Troll innate from level 21. Melee damage you take is reduced to 85% of
+normal. Hits that ignore damage reductions go through it. 'innate info troll
+skin' shows the current value. Read 'help swamp troll' and 'help innate'.
+#
+Ruiner Skills
+Ruiner is a Blighter specialization. Read 'help ruiner' and
+'help blighter skills'.
+#
+TAILWIND (Spell)
+===========================================================================
+Area of effect: <self and group in the room>
+Aggressive:     No
+Cumulative:     No
+Duration:       8 game hours
+Type of spell:  Enchantment
+
+A Tempest Magus spell (11th circle). While it lasts, you and your group
+members in the same room gain +5 movement regeneration rating. It does not
+stack with Song of Flight or another Tailwind. 'spells info tailwind'
+shows the current values.
+===========================================================================
+See also: "TEMPEST MAGUS", ETHERMANCER
+
+#
+"TUNDRA TERRAIN" (Spell)
+===========================================================================
+Area of effect: <room>
+Aggressive:     No
+Cumulative:     No
+Duration:       60 seconds
+Type of spell:  Enchantment
+
+A Frost Magus spell (11th circle) that coats the room in ice. Anyone in the
+room who tries a takedown such as bash has a 10% chance to slip instead,
+falling prone and losing a round. A Frost Magus's cold spells deal 10% more
+damage in the room. It cannot be cast in combat, in hometowns, on roads or
+ocean, in safe, no-magic, guild, inn or underwater rooms, or where another
+terrain spell is active.
+===========================================================================
+See also: "FROST MAGUS", "VOID TERRAIN", "TEMPEST TERRAIN"
+
+#
+"VOID TERRAIN" (Spell)
+===========================================================================
+Area of effect: <room>
+Aggressive:     No
+Cumulative:     No
+Duration:       60 seconds
+Type of spell:  Enchantment
+
+A Star Magus spell (11th circle). The room loses its footing for combat
+and drains life like the negative plane from everyone eligible in it,
+including you and your group. Undead and Protection from Undead are not
+drained. The drain can only kill while an eligible enemy caster is
+present. It has the same casting limits as Tundra Terrain.
+===========================================================================
+See also: "STAR MAGUS", "TUNDRA TERRAIN"
+
+#
+SPELLSTRIKE (Skill)
+===========================================================================
+Star Magi and Zealots of level 46 or higher can keep fighting while
+casting. Each round of casting gives up to three of your normal attacks a
+chance to go through, equal to your skill, up to 80%. It adds no extra
+attacks, and normal defenses still apply. 'skills info spellstrike'
+shows your chance.
+===========================================================================
+See also: "STAR MAGUS", ZEALOT
+
+#
+BEACONS (Command)
+===========================================================================
+Syntax:  beacons
+
+Lists your active frost beacons: each one's room, zone and time left.
+===========================================================================
+See also: "FROST BEACON"
+
+#
+Flail of Stars
+A Star Magus's Wind Blade becomes the Flail of Stars, bound to its owner.
+Its hits can cast Comet, or from level 56 Comet or Solar Flare, about 1 in
+60 hits. Read 'help wind blade' and 'help star magus'.

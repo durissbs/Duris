@@ -4,10 +4,65 @@
 &+R                   PWIPE HAPPENED &+YOCT 28TH 1800 UTC!&n
 &+G                     A NEW SEASON OF BLOOD BEGINS&n
 &+W======================================================================&n
-&+WUpdated: December 17, 2026&n
+&+WUpdated: December 19, 2026&n
 
-Welcome back! Charmed pets now stay asleep when you tell them to.
+Welcome back! Ethermancers are reworked, with new spells for each path.
 Newest first. The full archive is on the website.
+
+&+R12/19/26&n &+L-&n &+YThe Ethermancer rework&n
+&+W----------------------------------------------------------------------&n
+
+&+CEthermancers&n
+&+Y-&n Every Ethermancer gets Recharge, Mass Fly, Fly, Levitate, Way of the
+  Wind and Ethereal Alliance at lower circles. Check &+C'spells'&n for yours.
+&+Y-&n &+MEthereal Alliance&n now grants flight, haste and invisibility to up
+  to &+Y2&n consenting group members (&+Y4&n for a Tempest Magus). It no longer
+  shares the damage you take. Recharge can heal your allies.
+&+Y-&n Faerie Sight with dust reveals invisible things sooner. Arcane
+  Whirlwind now dispels suitable self-only effects instead of stealing them.
+&+Y-&n Frost Beacons have a limit per caster, and an intruder's Wisdom decides
+  whether they notice one. &+C'beacons'&n lists yours and their time left.
+&+Y-&n Each specialization gets a large greater elemental at the 11th circle:
+  &+C'conjure greater air'&n, &+C'conjure greater ice'&n or
+  &+C'conjure greater void'&n. You can still have only one elemental.
+
+&+CTempest Magus&n
+&+Y-&n Ethereal Travel comes at the 10th circle, casts faster and adds no lag
+  on arrival. Allied passengers wait &+Y4 seconds&n, others &+Y8&n; anyone
+  fighting is left behind. Windwalk and Way of the Wind add no lag.
+&+Y-&n New: &+C'tailwind'&n (+5 movement regeneration for your group in the
+  room, 8 game hours). Tempest Terrain is now Tempest-only.
+&+Y-&n Hurricane deals 10% more and knocks down more often; Cyclone stuns
+  fliers more often. Tempests lose Binding Wind and Wind Tunnel.
+
+&+CFrost Magus&n
+&+Y-&n New: Iceball, &+C'tundra terrain'&n (icy ground for &+Y60 seconds&n: a
+  10% slip chance on takedowns, +10% to your cold spells) and
+  &+C'path of frost'&n.
+&+Y-&n Frost keeps one more beacon per tier and its beacons last 30% longer
+  and are harder to notice. Blizzard deals 15% more and Polar Vortex is
+  harder to resist. Lightning Ring is no longer a Frost spell.
+
+&+CStar Magus&n
+&+Y-&n New: Blur, better Double Attack, 1H Flaying, &+C'void terrain'&n (no
+  footing and a life drain for &+Y60 seconds&n) and the &+MFlail of Stars&n,
+  an owner-bound Wind Blade that can cast Comet (and Solar Flare at 56).
+  Supernova now works indoors.
+&+Y-&n &+C'Spellstrike'&n (Star Magi and Zealots, level &+Y46&n): up to three of
+  your normal attacks can still land while you cast.
+
+&+CGroups&n
+&+Y-&n Clients using group status (GMCP) no longer see the health and
+  movement of members who are out of the room, or of enemy-side players,
+  matching what &+C'group'&n shows.
+
+&+CHelp&n
+&+Y-&n New topics: &+C'help tailwind'&n, &+C'help tundra terrain'&n,
+  &+C'help void terrain'&n, &+C'help spellstrike'&n, &+C'help beacons'&n,
+  &+C'help flail of stars'&n, &+C'help soul shard'&n and &+C'help troll skin'&n.
+&+Y-&n More searches find their topics: &+C'help sunk'&n, &+C'help frag ship'&n,
+  &+C'help deputy'&n, &+C'help drugs'&n, &+C'help ruiner skills'&n and
+  &+C'help ilienze flaming sword'&n.
 
 &+R12/17/26&n &+L-&n &+YPets that sleep, blades that burn&n
 &+W----------------------------------------------------------------------&n
