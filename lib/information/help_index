@@ -19883,8 +19883,10 @@ Cumulative:     N/A
 Duration:       Dependant on proficiency of caster.
 Type of spell:  Generic
 
-This spell creates a invisible force field that blocks any exit that it has
-been cast on, no-one can pass through this obstacle no matter what.
+This spell creates an invisible force field across one exit. It stops NPCs,
+including charmed pets moving on their own. Players can walk through it, but
+nobody is led through: a follower stops at the wall and must step through
+alone.
 ===========================================================================
 See also: "WALL OF STONE", "WALL OF IRON", "WALL OF ICE", "WALL OF FLAMES",
           "LIGHTING CURTAIN"
@@ -30304,3 +30306,14 @@ Flail of Stars
 A Star Magus's Wind Blade becomes the Flail of Stars, bound to its owner.
 Its hits can cast Comet, or from level 56 Comet or Solar Flare, about 1 in
 60 hits. Read 'help wind blade' and 'help star magus'.
+#
+Wizards Eye Wizard's Eye
+Read 'help wizard eye' for the spell.
+#
+Luring
+Luring, or ranging, means drawing a monster to you from another room. Read
+'help range' for the ways to do it.
+#
+Planar Directions
+Read 'help planes' for the planes and how to travel between them, and
+'help plane shift' for the names the spell accepts.

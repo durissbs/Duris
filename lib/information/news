@@ -4,10 +4,30 @@
 &+R                   PWIPE HAPPENED &+YOCT 28TH 1800 UTC!&n
 &+G                     A NEW SEASON OF BLOOD BEGINS&n
 &+W======================================================================&n
-&+WUpdated: December 19, 2026&n
+&+WUpdated: December 22, 2026&n
 
-Welcome back! Ethermancers are reworked, with new spells for each path.
+Welcome back! Read the news once for your whole account.
 Newest first. The full archive is on the website.
+
+&+R12/22/26&n &+L-&n &+YOne read for all your characters&n
+&+W----------------------------------------------------------------------&n
+
+&+CNews&n
+&+Y-&n Reading the news on one character now clears the &+C(news)&n prompt marker
+  for your whole account. It returns when the news changes.
+&+Y-&n &+C'news'&n always shows one page at a time, even with paging off, and
+  leaves your paging setting alone.
+&+Y-&n New: &+C'news read'&n marks the news as read without showing it.
+
+&+CWall of Force&n
+&+Y-&n Any player can walk through a wall of force again, not just its caster.
+  It still stops NPCs, including charmed pets moving on their own.
+&+Y-&n Nobody is led through: if you are following someone, you stop at the
+  wall and must step through yourself.
+
+&+CHelp&n
+&+Y-&n More searches find their topics: &+C'help wizards eye'&n,
+  &+C'help luring'&n and &+C'help planar directions'&n.
 
 &+R12/19/26&n &+L-&n &+YThe Ethermancer rework&n
 &+W----------------------------------------------------------------------&n
