@@ -46,6 +46,9 @@ ONLINE_RACEWAR_BARTENDER_ID = "0066_racewar_bartender_settlement"
 ONLINE_RACEWAR_BARTENDER_APPLY = "cf9283e4f14e84fc052cf966757cc4f26a4a5cb294595da056abe8c88124188c"
 ONLINE_RACEWAR_BARTENDER_VERIFY = "7ca4511c2e85e15154bce27ff939ad372940ff21cf9f9a7c04b23db83532ab4b"
 ONLINE_RACEWAR_BARTENDER_TABLES = ("zone_touch_outcome_participant",)
+ONLINE_ACCOUNT_NEWS_ID = "0067_account_news_ack"
+ONLINE_ACCOUNT_NEWS_APPLY = "64e904ba7f31190cc15538c9ac2925ede5c612acc973c03f76a74b5b563c78a4"
+ONLINE_ACCOUNT_NEWS_VERIFY = "0a754d4a63bcf330ebc8e78abbcc5545dc78ada41dbec7a3a2fb09d95728592e"
 ONLINE_RACEWAR_ANALYTICS_TABLES = ("combat_outcome_participant", "zone_touch_outcome",
                                    "zone_touch_outcome_participant", "session_audit_outcome",
                                    "epic_ledger")
@@ -452,7 +455,8 @@ class MysqlExecutor:
                  online_racewar_analytics: bool = False,
                  online_racewar_observation: bool = False,
                  online_pvp_encounters: bool = False,
-                 online_racewar_bartender: bool = False):
+                 online_racewar_bartender: bool = False,
+                 online_account_news: bool = False):
         environment = os.environ.get("ENVIRONMENT", "").casefold()
         host = os.environ.get("DB_HOST", "")
         database = os.environ.get("DB_NAME", "")
@@ -505,7 +509,7 @@ class MysqlExecutor:
                 online_chest_frag, online_quest_reward_count, online_item_fields,
                 online_zone_story_parts, online_save_intent, online_racewar_analytics,
                 online_racewar_observation, online_pvp_encounters,
-                online_racewar_bartender)) > 1:
+                online_racewar_bartender, online_account_news)) > 1:
             raise MigrationContractError("select only one reviewed online migration")
         for enabled, count, pair in (
                 (online_player_updates, 43, ONLINE_PLAYER_UPDATES),
@@ -527,8 +531,12 @@ class MysqlExecutor:
                 online_artifact_rejections or online_outbox_expectations or online_pwipe_roster or
                 online_world_quest or online_quest_reward_count or online_zone_story_parts or
                 online_save_intent or online_racewar_analytics or online_racewar_observation or
-                online_pvp_encounters or online_racewar_bartender):
-            if online_racewar_bartender:
+                online_pvp_encounters or online_racewar_bartender or online_account_news):
+            if online_account_news:
+                reviewed = (ONLINE_ACCOUNT_NEWS_ID, ONLINE_ACCOUNT_NEWS_APPLY,
+                            ONLINE_ACCOUNT_NEWS_VERIFY)
+                count, self.online_table = 68, "accounts"
+            elif online_racewar_bartender:
                 reviewed = (ONLINE_RACEWAR_BARTENDER_ID, ONLINE_RACEWAR_BARTENDER_APPLY,
                             ONLINE_RACEWAR_BARTENDER_VERIFY)
                 count, self.online_table = 67, ONLINE_RACEWAR_BARTENDER_TABLES[0]
@@ -853,7 +861,7 @@ class MysqlExecutor:
             if (self.online_artifact_pvp or
                     reviewed.migration_id in {ONLINE_ARTIFACT_REJECTIONS_ID, ONLINE_PWIPE_ROSTER_ID,
                                              ONLINE_WORLD_QUEST_ID, ONLINE_QUEST_REWARD_COUNT_ID,
-                                             ONLINE_SAVE_INTENT_ID} or
+                                             ONLINE_SAVE_INTENT_ID, ONLINE_ACCOUNT_NEWS_ID} or
                     (self.online_divine_boon and migration.sequence == 49)):
                 # Strengthen only the sealed statements to LOCK=NONE. NOCOPY
                 # permits the unique index but refuses a clustered-table rebuild.
@@ -1014,6 +1022,9 @@ def main() -> int:
     online.add_argument("--online-racewar-bartender", action="store_true",
                         help="apply only reviewed 0066 on MariaDB 11.8 using online INSTANT DDL; "
                              "requires production confirmation and backup")
+    online.add_argument("--online-account-news", action="store_true",
+                        help="apply only reviewed 0067 on MariaDB 11.8 using online INSTANT DDL; "
+                             "requires production confirmation and backup")
     parser.add_argument("command", choices=("inspect", "adopt", "run"))
     parser.add_argument("--kind", choices=("fresh_bootstrap", "verified_legacy_adoption"))
     arguments = parser.parse_args()
@@ -1028,7 +1039,8 @@ def main() -> int:
                 arguments.online_quest_reward_count or arguments.online_item_fields or
                 arguments.online_zone_story_parts or arguments.online_save_intent or
                 arguments.online_racewar_analytics or arguments.online_racewar_observation or
-                arguments.online_pvp_encounters or arguments.online_racewar_bartender) and \
+                arguments.online_pvp_encounters or arguments.online_racewar_bartender or
+                arguments.online_account_news) and \
                 arguments.command != "run":
             raise MigrationContractError("online migration option requires run")
         if arguments.command == "inspect":
@@ -1057,7 +1069,8 @@ def main() -> int:
                                  arguments.online_racewar_analytics,
                                  arguments.online_racewar_observation,
                                  arguments.online_pvp_encounters,
-                                 arguments.online_racewar_bartender)
+                                 arguments.online_racewar_bartender,
+                                 arguments.online_account_news)
         if arguments.command == "adopt":
             if arguments.kind is None:
                 raise MigrationContractError("adopt requires --kind")

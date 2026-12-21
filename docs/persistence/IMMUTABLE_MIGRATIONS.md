@@ -1,5 +1,18 @@
 # Immutable Migration Ledger
 
+## Account news acknowledgement (0067)
+
+`0067_account_news_ack` adds `accounts.last_read_news_hash VARBINARY(64) NOT NULL
+DEFAULT ''`, the account-wide marker for the last news edition read.
+
+`run --online-account-news` accepts only the sealed 68-step manifest ending at this
+migration, with every earlier step applied, on MariaDB 11.8 with `accounts` in InnoDB.
+The running server names its `accounts` columns, so new rows keep the empty default
+until the new server starts. The runner strengthens the sealed ALTER to
+`ALTER ONLINE TABLE`, requires INSTANT DDL, and bounds metadata and row-lock waits to
+one second, with the same production safeguards as the options below. Apply it during
+the restart countdown, just before installing the new server.
+
 ## Racewar bartender settlement (0066)
 
 `0066_racewar_bartender_settlement` supports
