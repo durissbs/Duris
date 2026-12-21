@@ -6571,8 +6571,12 @@ int wall_generic(P_obj obj, P_char ch, int cmd, char *arg)
 		return FALSE;
 
 	case WALL_OF_FORCE:
+		/* Players walk through on their own; NPCs are stopped. Nobody is led
+		 * through: AFF5_FOLLOWING is set only while a leader's move is replayed
+		 * for a follower (cmd/actmove.c). The caster's own passage is unchanged. */
 		if ((IS_PC(ch) && GET_PID(ch) == obj->value[5]) ||
-		    (IS_NPC(ch) && GET_RNUM(ch) == obj->value[5]))
+		    (IS_NPC(ch) && GET_RNUM(ch) == obj->value[5]) ||
+		    (IS_PC(ch) && !IS_AFFECTED5(ch, AFF5_FOLLOWING)))
 		{
 			act("&+L$n&+L passes right through $p&+L.", TRUE, ch, obj, 0, TO_ROOM);
 			act("&+LYou pass right through $p&+L.", TRUE, ch, obj, 0, TO_CHAR);
