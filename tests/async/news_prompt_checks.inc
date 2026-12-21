@@ -24,10 +24,13 @@ static void news_prompt_matrix()
 		make_prompt(&desc);
 		return drain(&desc);
 	};
-	const auto read = [&]()
+	const auto read = [&](const char *argument = "")
 	{
-		command_action = [](P_char ch) { do_news(ch, writable_arg(""), 0); };
-		process_with_paging(&actor, writable_arg("news"));
+		command_action = [arg = std::string(argument)](P_char ch) mutable { do_news(ch, arg.data(), 0); };
+		if (IS_SET(actor.specials.act, PLR_PAGING_ON))
+			process_with_paging(&actor, writable_arg("news"));
+		else
+			command_interpreter(&actor, writable_arg("news"));
 		std::string shown = drain(&desc);
 		while (desc.showstr_count)
 		{
@@ -39,14 +42,12 @@ static void news_prompt_matrix()
 	assert(publish_news("first news\n"));
 	assert(has_unread_news(&actor) && has_unread_news(&other));
 	assert(prompt().find("(news)") != std::string::npos);
-	assert(read().find("News file is too long; use 'toggle paging on' to read it.") !=
-		       std::string::npos &&
-	       has_unread_news(&actor));
+	const int before = save_calls;
+	assert(read().find("first news") != std::string::npos);
+	assert(!IS_SET(actor.specials.act, PLR_PAGING_ON));
 	do_toggle(&actor, writable_arg("paging on"), 0);
 	assert(IS_SET(actor.specials.act, PLR_PAGING_ON));
 	drain(&desc);
-	const int before = save_calls;
-	assert(read().find("first news") != std::string::npos);
 	assert(!has_unread_news(&actor) && has_unread_news(&other));
 	assert(saved_owner == &actor && save_calls == before + 1);
 	assert(prompt().find("(news)") == std::string::npos);
@@ -73,14 +74,19 @@ static void news_prompt_matrix()
 		pages += "A" + std::to_string(line) + "\n";
 	assert(publish_news(pages));
 	pc.screen_length = 2;
-	process_with_paging(&actor, writable_arg("news"));
+	REMOVE_BIT(actor.specials.act, PLR_PAGING_ON);
+	command_action = [](P_char ch) { do_news(ch, writable_arg(""), 0); };
+	command_interpreter(&actor, writable_arg("news"));
 	assert(desc.showstr_count && !has_unread_news(&actor));
+	assert(!IS_SET(actor.specials.act, PLR_PAGING_ON));
 	assert(std::string(desc.showstr_head).find("A1") != std::string::npos);
 	assert(publish_news("B\n") && has_unread_news(&actor));
 	assert(prompt().find("(news)") == std::string::npos);
 	show_string(&desc, writable_arg("q"));
 	drain(&desc);
 	assert(prompt().find("(news)") != std::string::npos);
+	assert(!IS_SET(actor.specials.act, PLR_PAGING_ON));
+	SET_BIT(actor.specials.act, PLR_PAGING_ON);
 
 	for (unsigned mask : { unsigned(PROMPT_HIT), unsigned(PROMPT_HIT | PROMPT_TWOLINE),
 			       unsigned(PROMPT_TWOLINE), unsigned(PROMPT_TWOLINE | PROMPT_STATUS) })
@@ -338,6 +344,67 @@ static void news_prompt_matrix()
 	assert(publish_news(""));
 	assert(read().find("unavailable") != std::string::npos && save_calls == saved);
 	assert(!has_unread_news(&actor));
+	// Each account has one acknowledgement; separate accounts stay independent.
+	acct_entry account{}, sibling{}, unrelated{};
+	descriptor_data other_desc{}, unrelated_desc{};
+	char_data stranger{};
+	pc_only_data stranger_pc{};
+	stranger.only.pc = &stranger_pc;
+	stranger_pc.pid = 44;
+	stranger.desc = &unrelated_desc;
+	unrelated_desc.character = &stranger;
+	unrelated_desc.account = &unrelated;
+	desc.account = &account;
+	other.desc = &other_desc;
+	other_desc.character = &other;
+	other_desc.account = &sibling;
+	sibling_account = &sibling;
+	REMOVE_BIT(actor.specials.act, PLR_PAGING_ON);
+	assert(publish_news("account edition A\n"));
+	assert(has_unread_news(&actor) && has_unread_news(&other) && has_unread_news(&stranger));
+	const int writes = account_save_calls;
+	assert(read("invalid").find("Usage:") != std::string::npos);
+	assert(has_unread_news(&actor) && account_save_calls == writes);
+	const auto marked = read("read");
+	assert(marked.find("News marked as read.") != std::string::npos &&
+	       marked.find("account edition A") == std::string::npos);
+	assert(!desc.showstr_count && !IS_SET(actor.specials.act, PLR_PAGING_ON));
+	assert(!has_unread_news(&actor) && !has_unread_news(&other) && has_unread_news(&stranger));
+	assert(account_save_calls == writes + 1);
+	assert(std::string(account.acct_last_read_news_hash) == current_news().fingerprint);
+	assert(!*other_pc.last_read_news_hash);
+	read("read");
+	assert(account_save_calls == writes + 1);
+	assert(publish_news("account edition B\n"));
+	assert(has_unread_news(&actor) && has_unread_news(&other));
+	account_save_ok = false;
+	const auto old_account_hash = std::string(account.acct_last_read_news_hash);
+	assert(read("read").find("Unable to save") != std::string::npos);
+	assert(!has_unread_news(&actor) && has_unread_news(&other));
+	assert(std::string(account.acct_last_read_news_hash) == old_account_hash);
+	account_save_ok = true;
+	read("read"); // A legacy per-character read can still populate the account.
+	assert(!has_unread_news(&other) && has_unread_news(&stranger));
+	assert(publish_news("account edition C\n"));
+	save_result = player_save_pipeline_result::unavailable;
+	assert(read("read").find("Unable to save") != std::string::npos);
+	assert(has_unread_news(&actor) && has_unread_news(&other));
+	save_result = player_save_pipeline_result::queued;
+	// The descriptor's account is used even when the original PC is switched.
+	desc.character = &body;
+	desc.original = &actor;
+	body.desc = &desc;
+	actor.desc = nullptr;
+	do_news(&body, writable_arg("read"), 0);
+	assert(!has_unread_news(&body) && !has_unread_news(&other));
+	assert(has_unread_news(&stranger));
+	drain(&desc);
+	desc.original = nullptr;
+	desc.character = &actor;
+	actor.desc = &desc;
+	desc.account = nullptr;
+	sibling_account = nullptr;
+
 	for (const std::string &value : { std::string(), std::string(64, 'a'), std::string(63, 'a'),
 					  std::string(64, 'G'), std::string("a\0bad", 5) })
 	{

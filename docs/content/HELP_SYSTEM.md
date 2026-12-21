@@ -141,8 +141,8 @@ docs/lib/information/hints.txt ---------> pages
 - motd/wizmotd are cached at boot and re-read by the immortal `page` command
   (level 60+, `src/cmd/actcomm.c`). Database news also publishes on the existing
   one-minute mud-info refresh. Its content
-  fingerprint drives the per-character `(news)` prompt marker, cleared by opening
-  the news with paging enabled. Imported help pages reach players at the next automatic
+  fingerprint drives the account-wide `(news)` prompt marker, cleared by opening
+  `news` (automatically paged) or typing `news read`. Imported help pages reach players at the next automatic
   refresh, or at once with `page help`; credits, FAQ and wizlist with `page info`
   ([information-cache.md](../operations/information-cache.md)).
 - Content is hex-encoded into `DELETE`+`INSERT` SQL so arbitrary text survives;

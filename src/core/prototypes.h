@@ -853,7 +853,7 @@ void parse_name(P_desc, char *);
 void perform_complex(P_char, P_char, P_obj, P_obj, char *, int, int);
 void perform_to_all(const char *, P_char);
 void send_to_all(const char *);
-bool send_paged_text(P_char ch, const std::string &text, int log);
+bool send_paged_text(P_char ch, const std::string &text, int log, bool force_paging = false);
 void send_to_char_f(P_char ch, const char *fmt, ...);
 void send_to_char_f(P_char ch, const OutputContext &context, const char *fmt, ...);
 void send_to_char(const char *, P_char);
@@ -2146,7 +2146,8 @@ void event_patrol_move(P_char ch, P_char vict, P_obj obj, void *data);
 
 /* modify.c */
 
-void page_string_real(struct descriptor_data *d, char *str, std::span<const OutputLink> links = {});
+void page_string_real(struct descriptor_data *d, char *str, std::span<const OutputLink> links = {},
+		      bool force_paging = false);
 int replace_str(char **, char *, char *, int, int);
 void format_text(char **, int, struct descriptor_data *, int);
 void parse_action(int, char *, struct descriptor_data *);

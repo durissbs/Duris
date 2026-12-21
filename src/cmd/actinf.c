@@ -9278,7 +9278,7 @@ void do_cheaters(P_char ch, char * /*argument*/, int /*cmd*/)
 	buf = file_to_string(CHEATERS_FILE);
 	send_to_char(buf, ch);
 }
-void do_news(P_char ch, char * /*argument*/, int /*cmd*/)
+void do_news(P_char ch, char *argument, int /*cmd*/)
 {
 	if (!ch || !ch->desc || !ch->desc->character)
 		return;
@@ -9286,15 +9286,30 @@ void do_news(P_char ch, char * /*argument*/, int /*cmd*/)
 	P_char owner = GET_PLYR(recipient);
 	if (!owner || !IS_PC(owner) || !owner->only.pc)
 		return;
-	if (!IS_SET(recipient->specials.act, PLR_PAGING_ON))
+	char arg[MAX_INPUT_LENGTH];
+	const char *rest = one_argument(argument ? argument : "", arg);
+	while (rest && isspace(static_cast<unsigned char>(*rest)))
+		++rest;
+	const bool mark_read = rest && !strcmp(arg, "read") && !*rest;
+	if (!rest || (*arg && !mark_read) || *rest)
 	{
-		send_to_char("&+WNews file is too long; use 'toggle paging on' to read it.\n", ch);
+		send_to_char("Usage: news [read]\r\n", recipient);
 		return;
 	}
 	const auto &news = current_news();
 	if (news.text.empty())
 	{
 		send_to_char("News is currently unavailable.\r\n", recipient);
+		return;
+	}
+	if (mark_read)
+	{
+		if (acknowledge_news(recipient, news.fingerprint))
+			send_to_char("News marked as read.\r\n", recipient);
+		else
+			send_to_char(
+				"Unable to save your news acknowledgement. Please try 'news read' again.\r\n",
+				recipient);
 		return;
 	}
 	constexpr size_t max_news_bytes = 50000;
@@ -9314,7 +9329,7 @@ void do_news(P_char ch, char * /*argument*/, int /*cmd*/)
 			length = 0;
 	}
 	const std::string display = header + news.text.substr(0, length) + footer;
-	if (!send_paged_text(recipient, display, LOG_NONE))
+	if (!send_paged_text(recipient, display, LOG_NONE, true))
 	{
 		send_to_char("News could not fit in the command output; it remains unread.\r\n",
 			     recipient);

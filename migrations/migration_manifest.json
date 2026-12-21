@@ -848,6 +848,16 @@
       "compatibility": "mysql8-mariadb10",
       "apply_checksum": "cf9283e4f14e84fc052cf966757cc4f26a4a5cb294595da056abe8c88124188c",
       "verify_checksum": "7ca4511c2e85e15154bce27ff939ad372940ff21cf9f9a7c04b23db83532ab4b"
+    },
+    {
+      "id": "0067_account_news_ack",
+      "sequence": 68,
+      "description": "Persist the last-read news fingerprint across account characters",
+      "apply": "immutable/0067_account_news_ack.sql",
+      "verify": "immutable/0067_account_news_ack.sh",
+      "compatibility": "mysql8-mariadb10",
+      "apply_checksum": "64e904ba7f31190cc15538c9ac2925ede5c612acc973c03f76a74b5b563c78a4",
+      "verify_checksum": "0a754d4a63bcf330ebc8e78abbcc5545dc78ada41dbec7a3a2fb09d95728592e"
     }
   ],
   "engine_verifiers": [

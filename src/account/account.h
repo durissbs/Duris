@@ -96,6 +96,7 @@ struct acct_entry
 	unsigned long int acct_flags2;
 	unsigned long int acct_flags3;
 	unsigned long int acct_flags4;
+	char acct_last_read_news_hash[65]; // SHA-256 hex; empty means unread.
 	uint64_t persistence_revision;
 
 	struct acct_entry *next;

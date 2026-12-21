@@ -78,9 +78,9 @@ constexpr const char *RUNTIME_TABLE_SQL_LIST =
 	"'zone_story_quest_state_part','zone_touch_outcome','zone_touch_outcome_participant',"
 	"'zone_touches','zone_trophy','zones'";
 constexpr const char *RUNTIME_MYSQL8_METADATA_FINGERPRINT =
-	"60791b3d821cd84bf535b7c07cce24793c0f422b19a8ea6c686eded34c3a7031";
+	"d06ad107f2490360ddacb4740653a73213890458c41c682c4c64230e79f088f0";
 constexpr const char *RUNTIME_MARIADB10_11_METADATA_FINGERPRINT =
-	"5279001c5ffbb1188322ea608ca522c26572bb48416d5a6b6ab3976a3ad45305";
+	"0c6725792dd8d413d9bc78508b3542985eee8dc7526b872c8d257e3d8e806c15";
 /* Includes the six telemetry stores introduced by migration 0014, the two
  * rollup stores introduced by migration 0017, the five Collector authority
  * stores introduced by migration 0018, corpse catalog authority introduced by
@@ -122,15 +122,16 @@ constexpr const char *RUNTIME_MARIADB10_11_METADATA_FINGERPRINT =
  * Migration 0063 keeps outcome factions and adds the racewar analytics tables.
  * Migration 0066 adds the bartender epic account-day cap and receipts, the staff
  * assistance override and the per-participant stone assistance column.
+ * Migration 0067 persists the account news acknowledgement.
  * Fingerprints are measured on MySQL 8 and MariaDB 10.11. */
-constexpr const char *RUNTIME_MIGRATION_HEAD_ID = "0066_racewar_bartender_settlement";
-constexpr unsigned RUNTIME_MIGRATION_HEAD_SEQUENCE = 67;
+constexpr const char *RUNTIME_MIGRATION_HEAD_ID = "0067_account_news_ack";
+constexpr unsigned RUNTIME_MIGRATION_HEAD_SEQUENCE = 68;
 constexpr const char *RUNTIME_MIGRATION_APPLY_CHECKSUM =
-	"cf9283e4f14e84fc052cf966757cc4f26a4a5cb294595da056abe8c88124188c";
+	"64e904ba7f31190cc15538c9ac2925ede5c612acc973c03f76a74b5b563c78a4";
 constexpr const char *RUNTIME_MIGRATION_VERIFY_CHECKSUM =
-	"7ca4511c2e85e15154bce27ff939ad372940ff21cf9f9a7c04b23db83532ab4b";
+	"0a754d4a63bcf330ebc8e78abbcc5545dc78ada41dbec7a3a2fb09d95728592e";
 constexpr const char *RUNTIME_MIGRATION_HISTORY_CHECKSUM =
-	"264e3cbcc88f2cba545257ca39f035838ce78180377a9b6257f40216ecba737d";
+	"1bb7a6702ae3803d008be1dbec5430cb167bb9053c0159e41fc595a079d6dbf8";
 constexpr const char *LOOKUP_DATASET_NAME = "race_class";
 constexpr unsigned LOOKUP_DATASET_VERSION = 1;
 constexpr const char *RUNTIME_DB_CHARACTER_SET = "utf8mb4";

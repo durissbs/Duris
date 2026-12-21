@@ -979,23 +979,25 @@ bool sql_save_account(struct acct_entry *acc)
 	const std::string password = escape_str(acc->acct_password ? acc->acct_password : "");
 	const std::string confirmation =
 		escape_str(acc->acct_confirmation ? acc->acct_confirmation : "");
+	const std::string news_hash = escape_str(acc->acct_last_read_news_hash);
 	std::vector<std::string> statements;
 	// A queued capture may outlive its owner deletion. Refuse to resurrect
 	// the ship; dependent row writes then fail in the same writer transaction.
 	statements.push_back(sql_format(
 		"insert into accounts (account_name, email, password, confirmation_code, "
 		"confirmed, confirmation_sent, blocked, last_login, last_good_char, last_evil_char, "
-		"flags1, flags2, flags3, flags4) values ('%s', '%s', '%s', '%s', %d, %d, %d, FROM_UNIXTIME(NULLIF(%ld,0)), FROM_UNIXTIME(NULLIF(%ld,0)), FROM_UNIXTIME(NULLIF(%ld,0)), %lu, %lu, %lu, %lu) "
+		"flags1, flags2, flags3, flags4, last_read_news_hash) values ('%s', '%s', '%s', '%s', %d, %d, %d, FROM_UNIXTIME(NULLIF(%ld,0)), FROM_UNIXTIME(NULLIF(%ld,0)), FROM_UNIXTIME(NULLIF(%ld,0)), %lu, %lu, %lu, %lu, '%s') "
 		"on duplicate key update email='%s', password='%s', confirmation_code='%s', "
 		"confirmed=%d, confirmation_sent=%d, blocked=%d, last_login=FROM_UNIXTIME(NULLIF(%ld,0)), last_good_char=FROM_UNIXTIME(NULLIF(%ld,0)), last_evil_char=FROM_UNIXTIME(NULLIF(%ld,0)), "
-		"flags1=%lu, flags2=%lu, flags3=%lu, flags4=%lu",
+		"flags1=%lu, flags2=%lu, flags3=%lu, flags4=%lu, last_read_news_hash='%s'",
 		name.c_str(), email.c_str(), password.c_str(), confirmation.c_str(),
 		acc->acct_confirmed, acc->acct_confirmation_sent, acc->acct_blocked, acc->acct_last,
 		acc->acct_good, acc->acct_evil, acc->acct_flags1, acc->acct_flags2,
-		acc->acct_flags3, acc->acct_flags4, email.c_str(), password.c_str(),
-		confirmation.c_str(), acc->acct_confirmed, acc->acct_confirmation_sent,
-		acc->acct_blocked, acc->acct_last, acc->acct_good, acc->acct_evil, acc->acct_flags1,
-		acc->acct_flags2, acc->acct_flags3, acc->acct_flags4));
+		acc->acct_flags3, acc->acct_flags4, news_hash.c_str(), email.c_str(),
+		password.c_str(), confirmation.c_str(), acc->acct_confirmed,
+		acc->acct_confirmation_sent, acc->acct_blocked, acc->acct_last, acc->acct_good,
+		acc->acct_evil, acc->acct_flags1, acc->acct_flags2, acc->acct_flags3,
+		acc->acct_flags4, news_hash.c_str()));
 	statements.push_back(
 		sql_format("DELETE FROM account_ips WHERE account_name='%s'", name.c_str()));
 	for (struct acct_ip *ip = acc->acct_unique_ips; ip; ip = ip->next)
@@ -1199,6 +1201,9 @@ P_acct account_from_rows(const account_rows &rows)
 	acc->acct_flags2 = row[11] ? strtoul(row[11], NULL, 10) : 0;
 	acc->acct_flags3 = row[12] ? strtoul(row[12], NULL, 10) : 0;
 	acc->acct_flags4 = row[13] ? strtoul(row[13], NULL, 10) : 0;
+	if (row.fields.size() > 14 && row.fields[14] && row.fields[14]->size() == 64 &&
+	    row.fields[14]->find_first_not_of("0123456789abcdef") == std::string::npos)
+		memcpy(acc->acct_last_read_news_hash, row.fields[14]->c_str(), 65);
 
 	struct acct_ip **ip_tail = &acc->acct_unique_ips;
 	for (const sql_row &ip_row : rows.ips)
@@ -1262,7 +1267,7 @@ bool sql_load_account(const char *name, std::function<void(bool ok, P_acct loade
 				    sql_format(
 					    "select account_name, email, password, confirmation_code, confirmed, confirmation_sent, "
 					    "blocked, UNIX_TIMESTAMP(last_login), UNIX_TIMESTAMP(last_good_char), "
-					    "UNIX_TIMESTAMP(last_evil_char), flags1, flags2, flags3, flags4 "
+					    "UNIX_TIMESTAMP(last_evil_char), flags1, flags2, flags3, flags4, last_read_news_hash "
 					    "from accounts where account_name='%s'",
 					    account.c_str()),
 				    &rows->account))

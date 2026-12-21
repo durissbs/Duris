@@ -5194,12 +5194,17 @@ static void process_line(P_desc t, char *in)
  */
 
 static char send_to_char_f_buf[MAX_STRING_LENGTH];
-bool send_paged_text(P_char ch, const std::string &text, int log)
+bool send_paged_text(P_char ch, const std::string &text, int log, bool force_paging)
 {
-	const size_t before = output_length;
+	if (!ch || !ch->desc)
+		return false;
+	const bool capture = executing_ch == ch && IS_SET(ch->specials.act, PLR_PAGING_ON);
+	const bool one_shot = force_paging && log == LOG_NONE && !capture &&
+			      !ch->desc->showstr_count && ch->desc->connected == CON_PLAYING;
+	const size_t before = capture ? output_length : 0;
 	const size_t separator = before && !text.empty() ? 1 : 0;
-	if (!ch || !ch->desc || executing_ch != ch || !IS_SET(ch->specials.act, PLR_PAGING_ON) ||
-	    strlen(command_output) != output_length ||
+	if ((!capture && !one_shot) || (capture && strlen(command_output) != output_length) ||
+	    before + separator >= MAX_COMMAND_OUTPUT ||
 	    text.size() >= MAX_COMMAND_OUTPUT - before - separator)
 		return false;
 	std::string frozen;
@@ -5210,6 +5215,13 @@ bool send_paged_text(P_char ch, const std::string &text, int log)
 		return false;
 	if (!frozen.empty())
 		links = rebase_output_links(text.c_str(), message, links);
+	if (one_shot)
+	{
+		// Use the same pager without changing the character's persisted preference.
+		std::string display(message);
+		page_string_real(ch->desc, display.data(), links, true);
+		return true;
+	}
 	OutputContext context;
 	context.links = links;
 	context.links_prepared = true;

@@ -39,8 +39,8 @@ def run(image):
             assert result.returncode == 0, result.stderr[-2000:]
             return result.stdout.strip()
 
-        manifest = runner.load_manifest()
-        manifest = replace(manifest, migrations=tuple(
+        full_manifest = runner.load_manifest()
+        manifest = replace(full_manifest, migrations=tuple(
             step for step in manifest.migrations if step.sequence <= 43))
         assert manifest.migrations[-1].migration_id == '0043_news_acknowledgement'
         previous = replace(manifest, migrations=manifest.migrations[:-1])
@@ -97,6 +97,42 @@ def run(image):
                 sql('ALTER TABLE player_data MODIFY last_read_news_hash ' + canonical, database)
             executor.verify(step)
             print(image + ': ' + database + ' runner, defaults, rerun, row preservation and drift passed', flush=True)
+        # The account-wide acknowledgement is additive to the sealed character migration.
+        manifest = replace(full_manifest, migrations=tuple(
+            step for step in full_manifest.migrations if step.sequence <= 68))
+        assert manifest.migrations[-1].migration_id == '0067_account_news_ack'
+        previous = replace(manifest, migrations=manifest.migrations[:-1])
+        database = 'account_news_upgrade_test'
+        sql('CREATE DATABASE ' + database + ' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci')
+        sql((ROOT / 'migrations/bootstrap_multithread_safe.sql').read_text(), database)
+        os.environ.update(DB_NAME=database, DB_ALLOWED_TARGETS='127.0.0.1/' + database)
+        executor = runner.MysqlExecutor(previous)
+        executor.acquire_lock()
+        try:
+            executor.adopt('fresh_bootstrap')
+        finally:
+            executor.release_lock()
+        runner.run_pending(previous, executor)
+        sql("INSERT INTO accounts(account_name,password) VALUES('Newsaccount','fixture')", database)
+        sql("ALTER TABLE accounts ADD COLUMN last_read_news_hash VARBINARY(63) NOT NULL DEFAULT ''", database)
+        executor = runner.MysqlExecutor(manifest)
+        try:
+            runner.run_pending(manifest, executor)
+        except runner.MigrationContractError:
+            pass
+        else:
+            raise AssertionError('incompatible account news column was recorded')
+        assert sql('SELECT applied_count FROM mud_schema_migration_state', database) == '67'
+        sql('ALTER TABLE accounts DROP COLUMN last_read_news_hash', database)
+        runner.run_pending(manifest, executor)
+        assert sql('SELECT LENGTH(last_read_news_hash) FROM accounts', database) == '0'
+        sql("UPDATE accounts SET last_read_news_hash=REPEAT('a',64)", database)
+        executor.apply(manifest.migrations[-1])
+        executor.verify(manifest.migrations[-1])
+        runner.run_pending(manifest, executor)
+        assert sql('SELECT applied_count FROM mud_schema_migration_state', database) == '68'
+        assert sql('SELECT last_read_news_hash FROM accounts', database) == 'a' * 64
+        print(image + ': account news runner, upgrade, replay and row preservation passed', flush=True)
     finally:
         subprocess.run(['docker', 'rm', '-fv', name], stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, check=True)
