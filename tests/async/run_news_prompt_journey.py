@@ -22,6 +22,7 @@ from run_world_quest_dual_backend import setup_run_root
 
 ROOT = journey.ROOT
 PLAYER, ACCOUNT = 'Newsreader', 'Newsplayer'
+ALT = 'Newsalt'
 GOD, GOD_ACCOUNT = 'Newswarden', 'Newsstaff'
 
 
@@ -80,11 +81,9 @@ def run(binary, backend):
                 return client.expect('> ', timeout=30)
 
             def read_news(client, version):
-                command(client, 'toggle paging yes')
                 client.send('news')
                 client.expect('NEWS-' + version, timeout=30)
                 client.expect('> ', timeout=30)
-                command(client, 'toggle paging no')
                 assert '(news)' not in prompt(client), 'news was still unread after display'
 
             def save(client, name=PLAYER):
@@ -93,6 +92,9 @@ def run(binary, backend):
 
             def stored():
                 return sql("SELECT last_read_news_hash FROM player_data WHERE name='" + PLAYER + "'")
+
+            def stored_account():
+                return sql("SELECT last_read_news_hash FROM accounts WHERE account_name='" + ACCOUNT + "'")
 
             def publish(version):
                 text = 'NEWS-' + version + '\n'
@@ -115,6 +117,7 @@ def run(binary, backend):
                 save(player)
                 assert stored() == hashlib.sha256(b'NEWS-A\n').hexdigest()
                 stop()
+                assert stored_account() == hashlib.sha256(b'NEWS-A\n').hexdigest()
                 sql("UPDATE player_data SET level=62,highest_level=62 WHERE name='" + GOD + "'")
                 # Distinct neighbors expose shifted SQL domain columns on every reload.
                 sql("UPDATE player_data SET spells_memmed_extra=31,copper=101,silver=202,"
@@ -128,6 +131,18 @@ def run(binary, backend):
                 player.expect('ACCOUNT MENU', timeout=60)
                 player.close()
                 clients.remove(player)
+                alt = journey.MudClient(plain)
+                clients.append(alt)
+                journey.create_character(alt, expected_room=None, account=ACCOUNT,
+                                         character=ALT, existing_account=True)
+                command(alt, 'toggle paging no')
+                assert '(news)' not in prompt(alt), 'new alt did not inherit the account acknowledgement'
+                assert '(news)' in prompt(god), 'unrelated account lost its marker'
+                alt.send('quit')
+                alt.expect('ACCOUNT MENU', timeout=60)
+                alt.close()
+                clients.remove(alt)
+                evidence['account_wide_new_alt'] = 'passed'
                 player = login()
                 assert '(news)' not in prompt(player)
                 process.send_signal(signal.SIGUSR1)
@@ -145,7 +160,11 @@ def run(binary, backend):
                 god.send('page')
                 god.expect('Done.', timeout=30)
                 assert '(news)' in prompt(player)
-                read_news(player, 'B')
+                player.send('news read')
+                marked = player.expect('News marked as read.', timeout=30)
+                assert 'NEWS-B' not in marked
+                player.expect('> ', timeout=30)
+                assert '(news)' not in prompt(player)
                 god.send('page')
                 god.expect('Done.', timeout=30)
                 assert '(news)' not in prompt(player), 'unchanged reload marked news unread'
@@ -163,12 +182,13 @@ def run(binary, backend):
                            "FROM player_data WHERE name='" + PLAYER + "'").strip() == '101\t202\t303\t404\t505\t606\t707'
                 evidence['domain_balances_after_load_save'] = 'passed'
                 stop()
+                assert stored_account() == hashlib.sha256(b'NEWS-C\n').hexdigest()
                 boot()
                 player = login()
                 assert '(news)' not in prompt(player)
                 evidence['updated_acknowledgement_restart'] = 'passed'
                 evidence['status'] = 'passed'
-                print(backend + ': unread/read, independent characters, reload, reconnect, copyover and restart passed', flush=True)
+                print(backend + ': unread/read, account-wide alt, unrelated account, reload, reconnect, copyover and restart passed', flush=True)
             finally:
                 for client in clients:
                     client.close()

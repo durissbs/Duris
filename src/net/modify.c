@@ -1912,12 +1912,14 @@ void page_string(struct descriptor_data *d, char *str, int /*keep_internal*/)
 		send_to_char(str, d->character);
 }
 
-void page_string_real(struct descriptor_data *d, char *str, std::span<const OutputLink> links)
+void page_string_real(struct descriptor_data *d, char *str, std::span<const OutputLink> links,
+		      bool force_paging)
 {
 	char *s;
 	int i, pages;
 
-	if (!IS_SET(d->character->specials.act, PLR_PAGING_ON) || d->connected == CON_MAIN_MENU)
+	if ((!force_paging && !IS_SET(d->character->specials.act, PLR_PAGING_ON)) ||
+	    d->connected == CON_MAIN_MENU)
 	{
 		/* added CON_MAIN_MENU to disable paging when doing 'who' from menu. -JAB */
 		write_linked_output(str, &d->output, links);

@@ -3391,6 +3391,8 @@ static void copy_account(P_acct to, const struct acct_entry *from)
 	to->acct_flags2 = from->acct_flags2;
 	to->acct_flags3 = from->acct_flags3;
 	to->acct_flags4 = from->acct_flags4;
+	memcpy(to->acct_last_read_news_hash, from->acct_last_read_news_hash,
+	       sizeof(to->acct_last_read_news_hash));
 	to->persistence_revision = from->persistence_revision;
 }
 
@@ -3527,6 +3529,7 @@ void clear_account(P_acct acct)
 	acct->acct_flags2 = 0;
 	acct->acct_flags3 = 0;
 	acct->acct_flags4 = 0;
+	acct->acct_last_read_news_hash[0] = '\0';
 	acct->persistence_revision = 0;
 
 	acct->next = NULL;

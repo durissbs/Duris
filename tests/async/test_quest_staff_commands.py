@@ -40,6 +40,7 @@ static std::string output;
 static char command_output[MAX_COMMAND_OUTPUT + 1];
 static size_t output_length;
 static P_char executing_ch;
+void page_string_real(P_desc, char *, std::span<const OutputLink>, bool) { abort(); }
 void send_to_char(const char *text, P_char) { output += text; }
 void send_to_char(const char *text, P_char, int, const OutputContext &) {
     output += text;

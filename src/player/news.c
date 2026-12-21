@@ -1,4 +1,5 @@
 #include "player/news.h"
+#include "account/account.h"
 #include "flatfile/flatfile_help_catalog.h"
 #include "core/prototypes.h"
 #include "core/files.h"
@@ -20,6 +21,13 @@ P_char news_owner(P_char recipient)
 		return nullptr;
 	P_char owner = GET_PLYR(recipient);
 	return owner && IS_PC(owner) && owner->only.pc ? owner : nullptr;
+}
+
+P_acct news_account(P_char recipient, P_char owner)
+{
+	// While switched, the descriptor belongs to the controlled body.
+	P_desc descriptor = recipient->desc ? recipient->desc : owner->desc;
+	return descriptor ? descriptor->account : nullptr;
 }
 }
 
@@ -76,8 +84,11 @@ bool load_news_file(const std::string &root, std::string *error)
 bool has_unread_news(P_char recipient)
 {
 	P_char owner = news_owner(recipient);
-	return owner && !published.fingerprint.empty() &&
-	       published.fingerprint != owner->only.pc->last_read_news_hash;
+	if (!owner || published.fingerprint.empty() ||
+	    published.fingerprint == owner->only.pc->last_read_news_hash)
+		return false;
+	P_acct account = news_account(recipient, owner);
+	return !account || published.fingerprint != account->acct_last_read_news_hash;
 }
 
 bool acknowledge_news(P_char recipient, const std::string &fingerprint)
@@ -85,17 +96,36 @@ bool acknowledge_news(P_char recipient, const std::string &fingerprint)
 	P_char owner = news_owner(recipient);
 	if (!owner || GET_PID(owner) <= 0 || fingerprint.size() != 64)
 		return false;
-	if (fingerprint == owner->only.pc->last_read_news_hash)
-		return true;
-	char before[65];
-	memcpy(before, owner->only.pc->last_read_news_hash, sizeof(before));
-	memcpy(owner->only.pc->last_read_news_hash, fingerprint.c_str(), fingerprint.size() + 1);
-	const int room = owner->in_room == NOWHERE ? NOWHERE : world[owner->in_room].number;
-	const auto result =
-		player_save_pipeline_request(owner, PLAYER_COMPONENT_STATUS, RENT_CRASH, room);
-	if (result == player_save_pipeline_result::queued ||
-	    result == player_save_pipeline_result::coalesced)
-		return true;
-	memcpy(owner->only.pc->last_read_news_hash, before, sizeof(before));
-	return false;
+	if (fingerprint != owner->only.pc->last_read_news_hash)
+	{
+		char before[65];
+		memcpy(before, owner->only.pc->last_read_news_hash, sizeof(before));
+		memcpy(owner->only.pc->last_read_news_hash, fingerprint.c_str(),
+		       fingerprint.size() + 1);
+		const int room = owner->in_room == NOWHERE ? NOWHERE : world[owner->in_room].number;
+		const auto result = player_save_pipeline_request(owner, PLAYER_COMPONENT_STATUS,
+								 RENT_CRASH, room);
+		if (result != player_save_pipeline_result::queued &&
+		    result != player_save_pipeline_result::coalesced)
+		{
+			memcpy(owner->only.pc->last_read_news_hash, before, sizeof(before));
+			return false;
+		}
+	}
+
+	// A successful account write also updates the account's other live sessions.
+	P_acct account = news_account(recipient, owner);
+	if (account && fingerprint != account->acct_last_read_news_hash)
+	{
+		char before[65];
+		memcpy(before, account->acct_last_read_news_hash, sizeof(before));
+		memcpy(account->acct_last_read_news_hash, fingerprint.c_str(),
+		       fingerprint.size() + 1);
+		if (write_account(account) < 0)
+		{
+			memcpy(account->acct_last_read_news_hash, before, sizeof(before));
+			return false;
+		}
+	}
+	return true;
 }

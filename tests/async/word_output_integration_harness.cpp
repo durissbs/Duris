@@ -98,6 +98,20 @@ bool collector_service_player_busy(P_char)
 static player_save_pipeline_result save_result = player_save_pipeline_result::queued;
 static P_char saved_owner;
 static int save_calls;
+static P_acct sibling_account;
+static bool account_save_ok = true;
+static int account_save_calls;
+int write_account(P_acct account)
+{
+	++account_save_calls;
+	if (!account_save_ok)
+		return -1;
+	if (sibling_account)
+		memcpy(sibling_account->acct_last_read_news_hash, account->acct_last_read_news_hash,
+		       sizeof(account->acct_last_read_news_hash));
+	return 1;
+}
+
 player_save_pipeline_result
 player_save_pipeline_request(P_char owner, player_component_mask_t components, int, int)
 {

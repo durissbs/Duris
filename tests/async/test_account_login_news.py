@@ -30,6 +30,6 @@ assert (new_account.index("if (account_recovery_enabled())")
         < new_account.index("else")
         < new_account.index("display_account_login_pages(reader);")
         < new_account.index("STATE(reader) = CON_ACCT_RMOTD;"))
-assert 'send_paged_text(recipient, display, LOG_NONE)' in extract_function("actinf.c", "void do_news(")
+assert 'send_paged_text(recipient, display, LOG_NONE, true)' in extract_function("actinf.c", "void do_news(")
 
 print("account login news regression passed")

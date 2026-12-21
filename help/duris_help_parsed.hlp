@@ -18624,10 +18624,11 @@ News - Last Edited: 2007-04-22 22:12:53 by Unknown
 ==================================================
 This command will show you the current edition of the Duris News, a
 publication dedicated to news and useful information about this world.
-The (news) marker in your prompt means this character has unread news.
-Type news with paging enabled to dismiss it. Opening the news is enough;
-you do not have to read to the last page. The marker returns when the news
-content changes. Your other characters track their own reading separately.
+The (news) marker in your prompt means your account has unread news.
+Type news to view it; paging is used for this command even if disabled.
+Opening the news is enough; you do not have to read to the last page.
+Type news read to mark it as read without displaying it. Reading on one
+character clears the marker for your account until the news content changes.
 	See also:motd ,gmotd
 
 #0
