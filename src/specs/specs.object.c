@@ -1349,8 +1349,19 @@ int item_switch(P_obj obj, P_char ch, int cmd, char *arg)
 	{
 		return FALSE;
 	}
-	REMOVE_BIT(world[in_room].dir_option[door]->exit_info, EX_BLOCKED);
 	back = world[in_room].dir_option[door]->to_room;
+	if (!IS_SET(world[in_room].dir_option[door]->exit_info, EX_SECRET) &&
+	    (back < 0 || back > top_of_world))
+	{
+		send_to_char(
+			"This item is broken (exit destination doesn't exist).  Talk to a god!\n",
+			ch);
+		wizlog(MINLVLIMMORTAL,
+		       "item_switch: The switch '%s' (%d) targets an invalid exit destination!",
+		       obj->short_description, OBJ_VNUM(obj));
+		return TRUE;
+	}
+	REMOVE_BIT(world[in_room].dir_option[door]->exit_info, EX_BLOCKED);
 
 	if (IS_SET(world[in_room].dir_option[door]->exit_info, EX_SECRET))
 	{
@@ -1382,7 +1393,10 @@ int item_switch(P_obj obj, P_char ch, int cmd, char *arg)
 	}
 	else
 	{
-		REMOVE_BIT(world[back].dir_option[(int)rev_dir[door]]->exit_info, EX_BLOCKED);
+		// One-way exits have no matching door to unblock.
+		auto *reverse = world[back].dir_option[rev_dir[door]];
+		if (reverse && reverse->to_room == in_room)
+			REMOVE_BIT(reverse->exit_info, EX_BLOCKED);
 
 		if (obj->value[3] == 1)
 		{

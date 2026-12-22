@@ -1603,6 +1603,12 @@ P_obj materialize_object(const planned_object &planned)
 		for (int index = 0; index < NUMB_OBJ_VALS; ++index)
 			object->value[index] = item.values[index];
 		normalize_legacy_trap(object, item.vnum);
+		// The previous stock red book was already normalized, but unlimited.
+		// Repair only the authored floor switch, not other copies or spent traps.
+		if (!planned.detached && object == root && planned.room_vnum == 43601 &&
+		    item.vnum == 43503 && object->type == ITEM_SWITCH && object->trap_eff == 257 &&
+		    object->trap_dam == 16 && object->trap_level == 50 && object->trap_charge == -1)
+			object->trap_charge = 1;
 	}
 	if (!planned.detached)
 		obj_to_room(root, planned.room_rnum);

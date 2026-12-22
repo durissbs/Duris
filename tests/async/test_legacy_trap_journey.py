@@ -309,8 +309,21 @@ def run(binary, backend):
                 command(builder, "affectpurge " + journey.CHARACTER + " all")
                 assert "Inside the Gates of Kimordril" in command(actor, "east")
 
-                # A later non-glyph remains blocking after a down glyph, including an unlimited trap.
+                # Earth book blocks one descent. The next attempt can pass once the stun ends.
                 home(); blocker = load(43503); floor(blocker)
+                inspect(blocker, (257, 16, 1, 50))
+                command(actor, "down")
+                assert "Guard Post" in command(actor, "look")
+                inspect(blocker, (257, 16, 0, 50))
+                time.sleep(2.2)
+                assert "Inside the Gates of Kimordril" in command(actor, "down")
+                command(builder, "purge " + blocker)
+
+                # Keep unlimited non-glyph coverage independent of Earth's authored charge.
+                home(); blocker = load(43503)
+                command(builder, "trapset " + blocker + " charge -1")
+                floor(blocker)
+                inspect(blocker, (257, 16, -1, 50))
                 glyph = load(91025); floor(glyph)
                 command(actor, "down")
                 assert "Guard Post" in command(actor, "look")

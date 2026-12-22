@@ -97,6 +97,7 @@ P_char get_linked_char(P_char ch, ush_int type)
 int real_room(int vnum)
 {
     if ((vnum == 60005 || vnum == 0) && rooms[1].number == vnum) return 1;
+    if (vnum == 43601 && rooms[0].number == vnum) return 0;
     return vnum == 100 ? 0 : vnum == 200 ? 1 : -1;
 }
 
@@ -409,7 +410,7 @@ static std::vector<unsigned char> frame(world_recovery_record_type type,
 }
 
 static std::vector<unsigned char> object_generation(
-    const std::vector<std::vector<world_recovery_item_snapshot>>& trees)
+    const std::vector<std::vector<world_recovery_item_snapshot>>& trees, int room = 100)
 {
     world_recovery_header header = {};
     memcpy(header.magic, "WR12", 4);
@@ -422,7 +423,7 @@ static std::vector<unsigned char> object_generation(
     std::vector<unsigned char> blob(WORLD_RECOVERY_WIRE_HEADER_BYTES);
     for (const auto& tree : trees)
     {
-        world_recovery_object_record object = {100, static_cast<uint32_t>(tree.size())};
+        world_recovery_object_record object = {room, static_cast<uint32_t>(tree.size())};
         std::vector<unsigned char> native(sizeof(object) +
                                           tree.size() * sizeof(tree.front()));
         memcpy(native.data(), &object, sizeof(object));
@@ -1400,6 +1401,65 @@ int main()
             }
         }
     }
+    // The previous stock book's mask is already normalized. Capture and restore it
+    // through both real world owners, including a second restore of the repaired state.
+    object_indexes[0].virtual_number=43503;
+    struct book_case { int room, mask, type, charge, level, expected; };
+    for (const auto &test : std::array{
+             book_case{43601, 257, 16, -1, 50, 1},
+             book_case{43601, 257, 16, 0, 50, 0},
+             book_case{43601, 257, 16, 1, 50, 1},
+             book_case{43601, 257, 16, 5, 50, 5},
+             book_case{43601, 257, 16, -1, 51, -1},
+             book_case{43601, 257, 15, -1, 50, -1},
+             book_case{43601, 259, 16, -1, 50, -1},
+             book_case{100, 257, 16, -1, 50, -1},
+         }) {
+        rooms[0].number=test.room;
+        for (bool file_copyover : {false, true}) {
+            obj_data book{};
+            book.obj_uid=951; book.R_num=0; book.type=ITEM_SWITCH;
+            book.loc_p=LOC_ROOM; book.loc.room=0;
+            book.value[0]=270; book.value[1]=43601; book.value[2]=DIR_DOWN;
+            book.name=const_cast<char *>("book red");
+            book.short_description=const_cast<char *>("a red book");
+            book.description=const_cast<char *>("A red book protrudes from the shelf.");
+            book.trap_eff=test.mask; book.trap_dam=test.type;
+            book.trap_charge=test.charge; book.trap_level=test.level;
+            P_obj source=&book;
+            for (int pass=0;pass<2;++pass) {
+                P_obj restored=nullptr;
+                if (file_copyover) {
+                    FILE *file=std::tmpfile(); assert(file);
+                    assert(write_obj_entry(file,source,buffer)); std::rewind(file);
+                    if (source!=&book) extract_obj(source,FALSE);
+                    restored=read_obj_entry(file); std::fclose(file);
+                } else {
+                    const int size=world_recovery_write_object_to_buffer(
+                        source,test.room,buffer.data(),buffer.size());
+                    assert(size>0);
+                    world_recovery_object_record record{};
+                    std::memcpy(&record,buffer.data(),sizeof(record));
+                    assert(record.item_count==1);
+                    world_recovery_item_snapshot saved{};
+                    std::memcpy(&saved,buffer.data()+sizeof(record),sizeof(saved));
+                    if (source!=&book) extract_obj(source,FALSE);
+                    const auto generation=object_generation({{saved}},test.room);
+                    assert(world_recovery_restore(generation.data(),generation.size(),300,77,nullptr));
+                    restored=object_list;
+                }
+                assert(restored && OBJ_ROOM(restored) && restored->loc.room==0);
+                assert(restored->trap_eff==test.mask && restored->trap_dam==test.type &&
+                       restored->trap_charge==test.expected && restored->trap_level==test.level);
+                assert(restored->value[0]==270 && restored->value[1]==43601 &&
+                       restored->value[2]==DIR_DOWN);
+                source=restored;
+            }
+            extract_obj(source,FALSE);
+            assert(!object_list);
+        }
+    }
+    rooms[0].number=100;
     object_indexes[0].virtual_number=1000;
     return 0;
 }
