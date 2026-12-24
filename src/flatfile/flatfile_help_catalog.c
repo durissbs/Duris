@@ -15,6 +15,7 @@
 #include "flatfile/flatfile_help_catalog.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cerrno>
 #include <cstdint>
 #include <fcntl.h>
@@ -195,10 +196,68 @@ std::string join_content(const std::vector<std::string> &source, size_t begin, s
 	return trim(result);
 }
 
+// Help text without colour codes, for comparing a heading with its page name.
+std::string uncoloured(const std::string &value)
+{
+	std::string result;
+	for (size_t index = 0; index < value.size(); ++index)
+	{
+		if (value[index] == '&' && index + 1 < value.size())
+		{
+			const char next = value[index + 1];
+			if (std::isalpha(static_cast<unsigned char>(next)))
+			{
+				++index;
+				continue;
+			}
+			if ((next == '+' || next == '-') && index + 2 < value.size())
+			{
+				index += 2;
+				continue;
+			}
+			if (next == '=' && index + 3 < value.size())
+			{
+				index += 3;
+				continue;
+			}
+		}
+		result.push_back(value[index]);
+	}
+	return trim(result);
+}
+
+bool underline(const std::string &line, char mark)
+{
+	const std::string value = uncoloured(line);
+	return value.size() >= 3 && value.find_first_not_of(mark) == std::string::npos;
+}
+
+// The game draws its own frame, so a leading "PAGE NAME" + underline is removed.
+std::string drop_heading(const std::string &title, const std::string &text)
+{
+	const size_t first_end = text.find('\n');
+	if (first_end == std::string::npos)
+		return text;
+	const size_t second_end = text.find('\n', first_end + 1);
+	const std::string head = canonical(uncoloured(text.substr(0, first_end)));
+	const std::string rule =
+		text.substr(first_end + 1, second_end == std::string::npos ?
+						   std::string::npos :
+						   second_end - first_end - 1);
+	const std::string name = canonical(title);
+	if ((!underline(rule, '=') && !underline(rule, '-')) ||
+	    (head != name && head != "duris " + name && head.rfind(name + " -", 0) != 0))
+		return text;
+	return second_end == std::string::npos ? std::string() : trim(text.substr(second_end + 1));
+}
+
 bool publish(flatfile_help_entry entry,
 	     std::unordered_map<std::string, flatfile_help_entry> *entries)
 {
-	if (!entries || !valid_entry(entry))
+	if (!entries)
+		return false;
+	entry.text = drop_heading(entry.title, entry.text);
+	if (!valid_entry(entry))
 		return false;
 	try
 	{
@@ -274,9 +333,26 @@ bool parse_parsed_help(const std::string &contents,
 			const size_t marker_at = heading.find(marker);
 			const std::string title = trim(heading.substr(
 				0, marker_at == std::string::npos ? heading.size() : marker_at));
-			const std::string text = join_content(source, first + 1, end, false);
-			if (!title.empty() && text.size() > 10 &&
-			    !publish({ title, text }, entries))
+			// The header line carries the credit; keep it as data, not as text.
+			flatfile_help_entry entry{ title, join_content(source, first + 1, end, false) };
+			const bool publishable = !title.empty() && entry.text.size() > 10;
+			if (marker_at != std::string::npos || heading == title)
+			{
+				size_t body = first + 2;
+				if (body < end && separator(source[body]))
+					++body;
+				entry.text = join_content(source, body, end, false);
+			}
+			if (marker_at != std::string::npos)
+			{
+				const std::string credit =
+					trim(heading.substr(marker_at + marker.size()));
+				const size_t by = credit.find(" by ");
+				entry.last_update = trim(credit.substr(0, by));
+				if (by != std::string::npos)
+					entry.last_update_by = trim(credit.substr(by + 4));
+			}
+			if (publishable && !entry.text.empty() && !publish(std::move(entry), entries))
 				return false;
 		}
 		begin = end + 1;

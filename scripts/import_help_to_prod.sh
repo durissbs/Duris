@@ -481,15 +481,65 @@ for filename in "${!HELP_FILES[@]}"; do
     PAGE_TITLES_WRITTEN+=("$title")
 
     tmpfile=$(mktemp "$TEMP_DIR/content.XXXXXX")
-    now=$(date '+%Y-%m-%d %H:%M:%S')
 
-    # Use hex encoding for content with DELETE then INSERT
-    {
-        echo "DELETE FROM pages WHERE title = '$title';"
-        echo -n "INSERT INTO pages (title, text, last_update, last_update_by, category_id) VALUES ('$title', X'"
-        od -An -v -tx1 "$filepath" | tr -d ' \n'
-        echo "', '$now', 'zusuk-import-db', 0);"
-    } > "$tmpfile"
+    # One frame per page and its last known credit, never the import time.
+    python3 - "$title" "$filepath" > "$tmpfile" <<'PY_PAGE'
+import re
+import sys
+
+def load_credits():
+    credits = {}
+    try:
+        with open('help/help_credits.tsv', 'r', encoding='utf-8', errors='ignore') as f:
+            for line in f:
+                fields = line.rstrip('\n').split('\t')
+                if len(fields) == 4 and not line.startswith('#'):
+                    credits[(fields[0], fields[1].lower())] = (fields[2], fields[3])
+    except FileNotFoundError:
+        pass
+    return credits
+
+def credit_for(credits, source, title):
+    return credits.get((source, title.lower()), credits.get((source, '*'), (None, 'Unknown')))
+
+def drop_heading(title, content):
+    """Remove a leading 'PAGE NAME' + underline: the game draws its own frame."""
+    lines = content.split('\n')
+    while lines and not lines[0].strip():
+        lines = lines[1:]
+    if len(lines) > 1:
+        plain = [re.sub(r'&(?:[+\-]?[a-zA-Z]|=[a-zA-Z]{2})', '', line).strip() for line in lines[:2]]
+        head, name = plain[0].lower(), title.lower()
+        if re.fullmatch(r'={3,}|-{3,}', plain[1]) and (
+                head in (name, 'duris ' + name) or head.startswith(name + ' -')):
+            return '\n'.join(lines[2:]).strip()
+    return '\n'.join(lines).strip()
+
+def split_header(title, content):
+    """Return (body, date, editor); the embedded header and underline are removed."""
+    lines = content.split('\n')
+    match = re.match(r'^.*? - Last Edited:\s*(.*?)(?: by (.*))?$', lines[0].strip())
+    date = match.group(1).strip() if match else None
+    editor = (match.group(2) or '').strip() or 'Unknown' if match else None
+    if match or lines[0].strip() == title:
+        lines = lines[1:]
+        if lines and lines[0].strip() and not lines[0].strip().strip('='):
+            lines = lines[1:]
+    return drop_heading(title, '\n'.join(lines).strip()), date, editor
+
+def sql_string(value):
+    return 'NULL' if not value else "'" + value.replace("'", "''") + "'"  # NO_BACKSLASH_ESCAPES
+
+title, path = sys.argv[1], sys.argv[2]
+with open(path, 'rb') as f:
+    content = f.read().decode('utf-8', errors='surrogateescape')
+body = drop_heading(title, content)
+date, editor = credit_for(load_credits(), 'file', title)
+print(f"DELETE FROM pages WHERE title = {sql_string(title)};")
+print("INSERT INTO pages (title, text, last_update, last_update_by, category_id) VALUES "
+      f"({sql_string(title)}, X'{body.encode('utf-8', errors='surrogateescape').hex()}', "
+      f"{sql_string(date)}, {sql_string(editor)}, 0);")
+PY_PAGE
 
     if [ $DRY_RUN -eq 1 ]; then
         echo "  WOULD IMPORT: '$title' from $filename ($(wc -c < "$filepath") bytes)"
@@ -785,19 +835,65 @@ def parse_help_index(filename):
 
     return help_entries
 
+def load_credits():
+    credits = {}
+    try:
+        with open('help/help_credits.tsv', 'r', encoding='utf-8', errors='ignore') as f:
+            for line in f:
+                fields = line.rstrip('\n').split('\t')
+                if len(fields) == 4 and not line.startswith('#'):
+                    credits[(fields[0], fields[1].lower())] = (fields[2], fields[3])
+    except FileNotFoundError:
+        pass
+    return credits
+
+def credit_for(credits, source, title):
+    return credits.get((source, title.lower()), credits.get((source, '*'), (None, 'Unknown')))
+
+def drop_heading(title, content):
+    """Remove a leading 'PAGE NAME' + underline: the game draws its own frame."""
+    lines = content.split('\n')
+    while lines and not lines[0].strip():
+        lines = lines[1:]
+    if len(lines) > 1:
+        plain = [re.sub(r'&(?:[+\-]?[a-zA-Z]|=[a-zA-Z]{2})', '', line).strip() for line in lines[:2]]
+        head, name = plain[0].lower(), title.lower()
+        if re.fullmatch(r'={3,}|-{3,}', plain[1]) and (
+                head in (name, 'duris ' + name) or head.startswith(name + ' -')):
+            return '\n'.join(lines[2:]).strip()
+    return '\n'.join(lines).strip()
+
+def split_header(title, content):
+    """Return (body, date, editor); the embedded header and underline are removed."""
+    lines = content.split('\n')
+    match = re.match(r'^.*? - Last Edited:\s*(.*?)(?: by (.*))?$', lines[0].strip())
+    date = match.group(1).strip() if match else None
+    editor = (match.group(2) or '').strip() or 'Unknown' if match else None
+    if match or lines[0].strip() == title:
+        lines = lines[1:]
+        if lines and lines[0].strip() and not lines[0].strip().strip('='):
+            lines = lines[1:]
+    return drop_heading(title, '\n'.join(lines).strip()), date, editor
+
+def sql_string(value):
+    return 'NULL' if not value else "'" + value.replace("'", "''") + "'"  # NO_BACKSLASH_ESCAPES
+
 entries = parse_help_index(os.environ["IMPORT_HELP_INDEX_FILE"])
-now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+credits = load_credits()
 
 success_count = 0
 error_count = 0
 
 for title, content in entries:
+    content = drop_heading(title, content)
+    date, editor = credit_for(credits, 'index', title)
+
     # Create SQL with hex encoding
     content_hex = content.encode('utf-8').hex()
 
     sql = f"""DELETE FROM pages WHERE title = '{title.replace("'", "''")}';
 INSERT INTO pages (title, text, last_update, last_update_by, category_id)
-VALUES ('{title.replace("'", "''")}', 0x{content_hex}, '{now}', 'zusuk-import-db', 0);"""
+VALUES ('{title.replace("'", "''")}', 0x{content_hex}, {sql_string(date)}, {sql_string(editor)}, 0);"""
 
     with open(os.environ["IMPORT_SQL_FILE"], "a", encoding="utf-8") as staged:
         staged.write(sql + "\n")
@@ -946,14 +1042,61 @@ def parse_parsed_help(filename):
 
     return help_entries
 
+def load_credits():
+    credits = {}
+    try:
+        with open('help/help_credits.tsv', 'r', encoding='utf-8', errors='ignore') as f:
+            for line in f:
+                fields = line.rstrip('\n').split('\t')
+                if len(fields) == 4 and not line.startswith('#'):
+                    credits[(fields[0], fields[1].lower())] = (fields[2], fields[3])
+    except FileNotFoundError:
+        pass
+    return credits
+
+def credit_for(credits, source, title):
+    return credits.get((source, title.lower()), credits.get((source, '*'), (None, 'Unknown')))
+
+def drop_heading(title, content):
+    """Remove a leading 'PAGE NAME' + underline: the game draws its own frame."""
+    lines = content.split('\n')
+    while lines and not lines[0].strip():
+        lines = lines[1:]
+    if len(lines) > 1:
+        plain = [re.sub(r'&(?:[+\-]?[a-zA-Z]|=[a-zA-Z]{2})', '', line).strip() for line in lines[:2]]
+        head, name = plain[0].lower(), title.lower()
+        if re.fullmatch(r'={3,}|-{3,}', plain[1]) and (
+                head in (name, 'duris ' + name) or head.startswith(name + ' -')):
+            return '\n'.join(lines[2:]).strip()
+    return '\n'.join(lines).strip()
+
+def split_header(title, content):
+    """Return (body, date, editor); the embedded header and underline are removed."""
+    lines = content.split('\n')
+    match = re.match(r'^.*? - Last Edited:\s*(.*?)(?: by (.*))?$', lines[0].strip())
+    date = match.group(1).strip() if match else None
+    editor = (match.group(2) or '').strip() or 'Unknown' if match else None
+    if match or lines[0].strip() == title:
+        lines = lines[1:]
+        if lines and lines[0].strip() and not lines[0].strip().strip('='):
+            lines = lines[1:]
+    return drop_heading(title, '\n'.join(lines).strip()), date, editor
+
+def sql_string(value):
+    return 'NULL' if not value else "'" + value.replace("'", "''") + "'"  # NO_BACKSLASH_ESCAPES
+
 entries = parse_parsed_help(HELP_FILE)
 print(f"Parsed {len(entries)} help entries")
 
-now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+credits = load_credits()
 success_count = 0
 error_count = 0
 
 for title, content in entries:
+    content, date, editor = split_header(title, content)
+    if date is None:
+        date, editor = credit_for(credits, 'parsed', title)
+
     # Create SQL with hex encoding
     content_hex = content.encode('utf-8').hex()
 
@@ -962,7 +1105,7 @@ for title, content in entries:
 
     sql = f"""DELETE FROM pages WHERE title = '{safe_title}';
 INSERT INTO pages (title, text, last_update, last_update_by, category_id)
-VALUES ('{safe_title}', 0x{content_hex}, '{now}', 'zusuk-import-db', 0);"""
+VALUES ('{safe_title}', 0x{content_hex}, {sql_string(date)}, {sql_string(editor)}, 0);"""
 
     with open(os.environ["IMPORT_SQL_FILE"], "a", encoding="utf-8") as staged:
         staged.write(sql + "\n")

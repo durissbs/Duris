@@ -1,11 +1,9 @@
-CHAOS CRAFT POUCH
------------------
 A compact, persistent source of crafting materials for Chaos characters.
 The pouch is a real item, but it does not contain a pile of individual
 material objects. It keeps a durable scoreboard of the materials you have
 collected and the materials you have supplied to Chaos crafting actions.
 
-This help page describes the pouch only. Ordinary characters and ordinary
+This page describes the pouch only. Ordinary characters and ordinary
 crafting keep their normal rules when no active Chaos craft pouch is present.
 
 
@@ -88,7 +86,7 @@ Those checks still apply, and a failed craft or forge does not make the pouch
 vanish.
 
 Material use is reflected in the scoreboard as generated history. The
-collected history remains visible separately, so the page can show both what
+collected history remains visible separately, so the display can show both what
 was put into the pouch and what the pouch has supplied to crafting.
 
 
@@ -147,3 +145,5 @@ feature, legacy inventory-material behavior is unchanged. The pouch never
 changes the individual statistics of an item merely by being present; it only
 supplies eligible material requirements to commands that already pass their
 normal rules.
+===========================================================================
+See also: [[Chaos Pouch]]

@@ -7,9 +7,9 @@ Not sure how tough a monster is? Use the consider command to get a rough idea of
 Remember to use your skills! Type "skills" to see what special techniques you may be able to use.
 Make sure you remember how to leave a zone you're in.  Mobs trying to hunt you down cannot leave their zone.
 Rogues can check an enemy's health without breaking hide by using the 'glance' command.
-Is a dragon about?  Kneel before they enter the room to keep from fleeing from their ROAR!
+Is a dragon about?  Its ROAR can send you fleeing, and kneeling will not stop it. A bard's song of dragons protects you, as does anything that makes you fearless.
 Typing "aggr 0" will make you automatically attack any aggressive monsters that enter the room. Type "aggr off" to turn this off.
-Some races and classes can cast 'faerie fire', which will hinder rogues from hiding.  It will also increase your ability to hit your foes.
+Some races and classes can cast 'faerie fire', which will hinder rogues from hiding.  It also weakens the target's armor, so it is easier to hit.
 Be sure to have a raft or canoe handy in case you need to cross water.  Or you can mount an animal that can swim.
 To regain hitpoints faster, try to 'rest' or 'recline'. Sleeping will increase the heal rate even further.
 Battle Alert highlights attacks with -=[ ]=- markers and is on by default. Use 'toggle battle' to turn it off or back on.

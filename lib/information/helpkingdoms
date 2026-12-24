@@ -7,16 +7,16 @@ Syntax:   kingdom <subcommand>
 THIS IS THE LONG ONE. Two help entries cover kingdoms, and they are not
 the same text:
 
-  help kingdom    the short entry - what a kingdom is, the subcommand
+  [[Kingdom]]         the short entry - what a kingdom is, the subcommand
                   list, and the few rules that catch people out.
-  help kingdoms   this file - the whole rulebook: the ring order, where
+  [[Kingdoms]]        this file - the whole rulebook: the ring order, where
                   a hall may stand, the arrears ladder, dormancy,
                   guards, and the resource economy in full.
 
-Read the short one to play. Read this one when you want to know exactly
-what the game will do. THIS FILE IS AUTHORITATIVE: the short entry is a
-summary of it and nothing else, so where the two ever differ, this text
-is right and the short entry is stale.
+Read the short one (help kingdom) to play. Read this one when you want
+to know exactly what the game will do. THIS FILE IS AUTHORITATIVE: the
+short entry is a summary of it and nothing else, so where the two ever
+differ, this text is right and the short entry is stale.
 
 A guild that has raised a guildhall may go further and become a KINGDOM:
 a guild that holds land. Territory is measured in map squares, it is
@@ -260,9 +260,12 @@ level already paid for. It can put a guard on the bench: the roster
 keeps everyone bought, and only as many as the land permits take the
 field, the rest returning when the ground does.
 
-THE GARRISON PATROLS. Guards walk the realm's own squares and will not
-step off them, so they cannot be lured across a border by someone
-standing outside it. They see invisible, sense life, see in the dark
+THE GARRISON PATROLS. Guards walk the realm's own squares on patrol and
+keep to them. A guard that is attacked, however, hunts its attacker and
+can be drawn out of the realm; a strayed guard is replaced at the next
+upkeep refresh. An ordinary guard may be a warrior, paladin, antipaladin,
+berserker, mercenary, ranger, cleric, shaman, druid, sorcerer, necromancer
+or rogue. They have haste. They see invisible, sense life, see in the dark
 and by ultravision, fly and swim, cannot be summoned, charmed,
 paralysed or frightened, and stand under a globe of invulnerability and
 stoneskin. They are aggressive to the opposing racewar side. Strike one
@@ -452,10 +455,11 @@ supply in full is marked 'out of materials' and cannot be bought until
 more is harvested.
 
 STORE GEAR IS BOUND TO ITS BUYER. It is soulbound - only the buyer may
-wear it, and it cannot be given, dropped or passed to an alt - and no
-shop will buy it. It carries no magical effects of any kind: no haste,
-no sanctuary, no procs, only armour, hit points, mana, attributes,
-hitroll and damroll.
+wear it. It can still be given, dropped, looted or sold, but nobody else
+can wear it; it cannot be given to a creature or salvaged, and a shop
+values it at only a tenth of its price. It carries no magical effects of
+any kind: no haste, no sanctuary, no procs, only armour, hit points, mana,
+attributes, hitroll and damroll.
 
 
 SUBCOMMANDS
@@ -482,6 +486,9 @@ kingdom guards     - how large a garrison the realm may field.
 kingdom roster     - every guard bought: number, class, level, and what
                      the next promotion would cost.
 kingdom hire       - raise a new guard. Takes a class. (leader)
+kingdom respec     - re-school one guard at its present rank, for 1,000
+                     prestige; 'kingdom champion respec' re-swears the
+                     champion. (leader)
 kingdom promote    - raise one guard to the next realm tier, naming it
                      by its number on the roster; add a class to
                      re-school it at the same time. (leader)
@@ -495,14 +502,15 @@ kingdom prospect   - would a realm stand where you are? If not, why not,
                      one lies. NEEDS NO GUILD - it is the verb for
                      deciding whether to found one at all.
 kingdom help       - a short built-in summary, with your server's own
-                     prices filled in. 'help kingdom' is the short help
-                     entry; 'help kingdoms' is this text.
+                     prices filled in. [[Kingdom]] is the short help
+                     entry; [[Kingdoms]] is this text.
 
 'kingdom c', 'kingdom s', 'kingdom h' and 'kingdom p' are ambiguous - c
 is shared by claim and convert, s by status and survey, h by help,
 harvest and hire, p by prospect and promote - and each will ask which
 you meant rather than guess; claim and convert in particular both spend
-the treasury's money.
+the treasury's money. 'r', 're' and 'res' (roster and respec) and 'pr' and
+'pro' (promote and prospect) are ambiguous the same way.
 
 
 WHO MAY USE IT, AND WHEN
@@ -520,5 +528,5 @@ character or one on parole has no realm to speak for, and nothing they
 gather is banked either. Converting, claiming, abandoning and building
 are the leader's alone, as above. Buying in the guild store asks only
 full membership.
-
-See also: KINGDOM, SOCIETY, GUILDHALL
+===========================================================================
+See also: [[Kingdom]], [[Society]], [[Guildhall]]
