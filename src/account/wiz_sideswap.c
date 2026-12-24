@@ -610,7 +610,12 @@ bool swap_character(const sideswap_request &request, sideswap_target &target)
 	}
 
 	if (GET_ASSOC(ch))
+	{
 		GET_ASSOC(ch)->secede(ch);
+		// Staff moved them, so they don't wait to join a new guild.
+		if (!GET_ASSOC(ch))
+			SET_NO_THANKS(GET_A_BITS(ch));
+	}
 
 	if (!request.money)
 	{
