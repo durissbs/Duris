@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Exercise quest inspection dispatch, permissions, help, and paging via Telnet.
 
-Requires a fresh flat-file server binary. Uses synthetic accounts, a private
-authored world and temporary state, without reading the checkout's .env.
+Run through the disposable MariaDB wrapper with a current server binary. Uses
+synthetic accounts and a private authored world, without reading the checkout's
+.env.
 """
 import argparse
+from contextlib import ExitStack
 import hashlib
 import json
 from pathlib import Path
@@ -14,6 +16,7 @@ import tempfile
 import test_mariadb_combat_journey as journey
 from run_item_pilot_journey import Server
 from run_paladin_balance_journey import command
+from test_flight_network_journey import authority
 
 ROOT = journey.ROOT
 
@@ -70,13 +73,12 @@ S
 
 def run(binary):
     (ROOT / "bin/tests").mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="quest-staff-journey-", dir=ROOT / "bin/tests") as directory:
-        root = Path(directory)
-        runtime, state = root / "runtime", root / "state"
-        runtime.mkdir(); state.mkdir(mode=0o700)
-        (state / "domains").mkdir(mode=0o700)
+    with tempfile.TemporaryDirectory(prefix="quest-staff-journey-", dir=ROOT / "bin/tests") as directory, ExitStack() as stack:
+        runtime = Path(directory) / "runtime"
+        runtime.mkdir()
         configure(runtime)
-        server = Server(binary, runtime, state, "quest-staff")
+        environment, sql = stack.enter_context(authority("mariadb", runtime))
+        server = Server(binary, runtime, None, "quest-staff", environment)
         result = {"binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "checks": []}
         try:
             server.start()
@@ -90,7 +92,7 @@ def run(binary):
             mortal.send("save"); mortal.expect(f"Saving {journey.CHARACTER}.")
             mortal.send("quit"); mortal.expect("ACCOUNT MENU", timeout=45)
             server.stop()
-            journey.make_overlord(state, journey.CHARACTER)
+            journey.make_overlord(sql, journey.CHARACTER)
             server.start()
             staff = server.client = journey.reconnect_character(server.port)
             command(staff, "vis 0")

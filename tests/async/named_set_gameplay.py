@@ -18,6 +18,10 @@ EFFECT_NAMES = {token:name for name,token in re.findall(r'(?:SPELL_CREATE(?:_MSG
 SET_TIERS = {}
 for match in re.finditer(r'^\s*\{\s*(\d+),\s*(\{.*?\})\s*\},', (journey.ROOT/"src/item/named_sets.c").read_text(), re.M|re.S):
     SET_TIERS[int(match[1])] = [(int(n), EFFECT_NAMES[token], int(_definitions[token])) for n,token in re.findall(r'\{\s*(\d+),\s*(\w+)\s*\}',match[2])]
+# The three Ceothia producers share one catalog row (named_set_family_zone in named_sets.h).
+SET_FAMILY = {811:808, 814:808}
+for _member, _row in SET_FAMILY.items():
+    SET_TIERS[_member] = SET_TIERS[_row]
 _rooms = {1325:132500,740:74000,827:82701,13:1300,44:4401,204:20400,808:80800,
     811:81100,814:81400,990:99001,300:30000,1350:135001,87:8700,370:37000,
     676:67600,824:82400,159:15900,455:45500,883:88300,1424:142400}

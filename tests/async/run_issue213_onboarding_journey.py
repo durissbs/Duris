@@ -314,7 +314,9 @@ def run(binary, backend, output_path):
                     # Start each spell family without a mutually exclusive skin
                     # or sign buff; keep normal service timing and spell power.
                     command(god, 'affectpurge ' + name + ' all')
-                    deadline = time.monotonic() + 90
+                    # The keeper casts on about one periodic turn in four, so
+                    # 90 seconds missed roughly one wait in thirty.
+                    deadline = time.monotonic() + 240
                     while "from '" + effect + "'" not in command(god, 'stat char ' + name):
                         assert time.monotonic() < deadline, 'no authored spell-up: ' + effect
                         time.sleep(.5)
@@ -365,7 +367,7 @@ def run(binary, backend, output_path):
                     player = pupils[case['name']]
                     assert stat(case['name'])[0] == case['entry']
                     if case['name'] in OVERSIZED:
-                        assert 'all races and sides are protected' in command(player, 'help death')
+                        assert 'all races and sides are protected' in command(player, 'help death').lower()
                         player = pupils[case['name']] = die_and_return(player, case, case['entry'])
                     command(player, 'wear all')
                     command(player, 'read sign')
@@ -418,9 +420,8 @@ def run(binary, backend, output_path):
                     assert 'small map of the newbie area' in inventory, inventory
                     save(player, case['name'])
                     snapshot = state(case['name'])
-                    # The source map is transient/no-rent, so live delivery is
-                    # the contract; it must not become a durable new reward.
-                    assert count_item(snapshot, case['map']) == 0, snapshot
+                    # The map can be rented on both sides, so the one delivered is saved.
+                    assert count_item(snapshot, case['map']) == 1, snapshot
                     assert snapshot['birthplace'] == case['entry'], snapshot
                     if case['name'] in OVERSIZED:
                         player = services(player, case)

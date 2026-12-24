@@ -215,21 +215,31 @@ def run(backend, binary):
                 target = None
                 while target is None:
                     status = command(god, 'world persistence')
-                    eligible = {side: {int(z) for faction, z in re.findall(
-                        r'divine_target side=(good|evil) zone=(\d+)', status) if faction == side}
-                        for side in ('good', 'evil')}
-                    shared = eligible['good'] & eligible['evil']
-                    target = next((z for z in SEED if z['number'] in shared and stone_site(z) is not None), None)
-                    assert target or time.monotonic() < deadline, 'No shared reachable payable stone: ' + status
+                    # Zones are picked by level, so one list serves both sides.
+                    eligible = {int(z) for z in re.findall(r'divine_target zone=(\d+)', status)}
+                    target = next((z for z in SEED if z['number'] in eligible and stone_site(z) is not None), None)
+                    assert target or time.monotonic() < deadline, 'No payable stone: ' + status
                     if target is None:
                         time.sleep(.5)
                 routes = re.search(r'divine_routes count=(\d+) of (\d+)', status)
                 assert routes and tuple(map(int, routes.groups())) == (90, 90), status
                 print('Loaded route catalogue: ' + routes.group(0), flush=True)
                 print('Loaded targets: ' + '; '.join(re.findall(
-                    r'divine_targets side=\w+ experience=\d+ epic=\d+', status)), flush=True)
-                # No mortal population is present: create one waiting Epic objective
-                # and a cargo route through the real hourly selector, without test RNG.
+                    r'divine_targets experience=\d+ epic=\d+', status)), flush=True)
+                # An idle server aims one Epic objective at accounts active in the last
+                # 15 minutes, so a mortal of the target's level plays and leaves first.
+                level = int(re.search(rf"divine_target zone={target['number']} level=(\d+)", status).group(1))
+                recent = create('Boonrecent', 'Boonrecent')
+                command(god, f'advance Boonrecent {max(1, min(50, level))}')
+                command(recent, 'drop all')
+                save(recent, 'Boonrecent')
+                # A mortal's quit is a camp, which takes over two minutes.
+                recent.send('quit')
+                recent.expect('ACCOUNT MENU', timeout=300)
+                recent.close()
+                clients.remove(recent)
+                # With nobody online, the hour brings that Epic objective and a cargo
+                # route through the real hourly selector, without test RNG.
                 clock_file.write_text(str(epoch + 3600))
                 deadline = time.monotonic() + 15
                 while True:
@@ -243,7 +253,7 @@ def run(backend, binary):
                 zone, payout = target['number'], target['epic_payout']
                 room, carrier = stone_site(target)
                 side = 0
-                exp_zones = [int(z) for faction, z in re.findall(r'divine_exp side=(good|evil) zone=(\d+)', status) if faction == ('evil' if side else 'good') and int(z) != zone]
+                exp_zones = [int(z) for z in re.findall(r'divine_exp zone=(\d+)', status) if int(z) != zone]
                 assert exp_zones, 'No eligible experience target: ' + status
                 exp_zone = exp_zones[0]
                 exp_room, exp_mob, exp_keyword = experience_site(exp_zone)

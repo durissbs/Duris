@@ -660,6 +660,12 @@ def recover_player_corpse(port: int, sql, reset_coins: bool = False) -> None:
         client.send(f"look in {CHARACTER}")
         corpse = client.expect("a banana", timeout=10)
         require(CHARACTER in corpse, "player corpse did not contain the saved loot marker")
+        # A newbie who comes back carrying nothing gets the starter kit again. The
+        # intended recovery is to wear it and stow the rest in the kit's bag.
+        client.send("wear all")
+        client.expect("You wield", timeout=20)
+        client.send("put all bag")
+        client.expect("items into a small leather bag.", timeout=20)
         # A player's coins go into the corpse at death, and the death saved the empty
         # wallet (persistence reset phase 2 step 4).
         require(inspect_authority(sql)["wallet"] == [0, 0, 0, 0],
