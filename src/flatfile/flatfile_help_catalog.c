@@ -240,10 +240,9 @@ std::string drop_heading(const std::string &title, const std::string &text)
 		return text;
 	const size_t second_end = text.find('\n', first_end + 1);
 	const std::string head = canonical(uncoloured(text.substr(0, first_end)));
-	const std::string rule =
-		text.substr(first_end + 1, second_end == std::string::npos ?
-						   std::string::npos :
-						   second_end - first_end - 1);
+	const std::string rule = text.substr(first_end + 1, second_end == std::string::npos ?
+								    std::string::npos :
+								    second_end - first_end - 1);
 	const std::string name = canonical(title);
 	if ((!underline(rule, '=') && !underline(rule, '-')) ||
 	    (head != name && head != "duris " + name && head.rfind(name + " -", 0) != 0))
@@ -334,7 +333,8 @@ bool parse_parsed_help(const std::string &contents,
 			const std::string title = trim(heading.substr(
 				0, marker_at == std::string::npos ? heading.size() : marker_at));
 			// The header line carries the credit; keep it as data, not as text.
-			flatfile_help_entry entry{ title, join_content(source, first + 1, end, false) };
+			flatfile_help_entry entry{ title,
+						   join_content(source, first + 1, end, false) };
 			const bool publishable = !title.empty() && entry.text.size() > 10;
 			if (marker_at != std::string::npos || heading == title)
 			{
@@ -352,7 +352,8 @@ bool parse_parsed_help(const std::string &contents,
 				if (by != std::string::npos)
 					entry.last_update_by = trim(credit.substr(by + 4));
 			}
-			if (publishable && !entry.text.empty() && !publish(std::move(entry), entries))
+			if (publishable && !entry.text.empty() &&
+			    !publish(std::move(entry), entries))
 				return false;
 		}
 		begin = end + 1;
