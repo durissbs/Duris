@@ -14,7 +14,7 @@ import time
 import test_mariadb_combat_journey as journey
 from named_set_gameplay import NamedSetGame, score, save, selector, expect_max_hp
 
-from named_set_gameplay import WEAR_CASES as CASES, SET_TIERS
+from named_set_gameplay import WEAR_CASES as CASES, SET_FAMILY, SET_TIERS
 
 zone = int(sys.argv[1]) if len(sys.argv) == 2 else 1325
 generation_room, pieces, effect, spell = CASES[zone]
@@ -35,7 +35,8 @@ def constitution():
 def expect_set(count):
     expected={name:count>=threshold for threshold,name,spell_id in SET_TIERS.get(zone,[])
               if spell_id not in (78,)} # Conjure Elemental has a pet, not a timed wearer buff.
-    deadline=time.monotonic()+20
+    # Stone skin and ironwood return at most once a minute, also after a reboot.
+    deadline=time.monotonic()+90
     while True:
         active_form = form_case and count >= pieces
         text=score(client)[1] if active_form else expect_max_hp(client,baseline+max(0,count-2)*5)
@@ -62,7 +63,7 @@ def check_report():
         client.send("")
     else:
         raise AssertionError("report pagination did not finish")
-    row = re.search(r"(?m)^\s*#" + str(zone) + r"\s+.*$", text)
+    row = re.search(r"(?m)^\s*#" + str(SET_FAMILY.get(zone, zone)) + r"\s+.*$", text)
     assert (row and effect in row[0].lower()) if zone in SET_TIERS else not row, (zone,row,text)
 
 
