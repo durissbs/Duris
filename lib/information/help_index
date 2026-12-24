@@ -38546,3 +38546,731 @@ Read the [[planes]] page for the planes and how to travel between them, and
 [[plane shift]] for the names the spell accepts.
 ===========================================================================
 See also: [[Planes]], [[Plane Shift]], [[Directions]]
+#
+"CONJURE GREATER AIR" (Spell)
+===========================================================================
+Syntax:         cast 'conjure greater air'
+
+A greater form of the Ethermancer's elemental conjuring. It summons a large
+air elemental of the Warrior / Swashbuckler kind. The elemental's level follows
+the caster's level, up to 55. Only one elemental may serve at a time.
+
+Tempestmagus Ethermancers may cast it at circle 11, from level 51.
+===========================================================================
+See also: [[Ethermancer]], [[Conjure air]], [[Conjure elemental]]
+#
+"CONJURE GREATER ICE" (Spell)
+===========================================================================
+Syntax:         cast 'conjure greater ice'
+
+A greater form of the Ethermancer's elemental conjuring. It summons a large
+ice elemental of the Warrior / Guardian kind. The elemental's level follows
+the caster's level, up to 55. Only one elemental may serve at a time.
+
+Frostmagus Ethermancers may cast it at circle 11, from level 51.
+===========================================================================
+See also: [[Ethermancer]], [[Conjure ice]], [[Conjure elemental]]
+#
+"CONJURE GREATER VOID" (Spell)
+===========================================================================
+Syntax:         cast 'conjure greater void'
+
+A greater form of the Ethermancer's elemental conjuring. It summons a large
+void elemental of the Warrior / Swordsman kind. The elemental's level follows
+the caster's level, up to 55. Only one elemental may serve at a time.
+
+Starmagus Ethermancers may cast it at circle 11, from level 51.
+===========================================================================
+See also: [[Ethermancer]], [[Conjure void]], [[Conjure elemental]]
+#
+"ANTI-GOOD" (Innate)
+===========================================================================
+A passive Anti-Paladin innate from level 1. It grants protection from good
+and lets the Anti-Paladin detect good and evil. There is no activation
+command.
+===========================================================================
+See also: [[Anti-Paladin]], [[Anti-Evil]], [[Detect Good]]
+#
+"VULNERABLE TO FIRE" (Innate)
+===========================================================================
+A passive weakness. Fire spells do more damage to you, and a fire shield or
+protection from fire changes by how much. A troll's regeneration is also
+reduced for a short while after each burn.
+
+Trolls, Gargoyles, Shades, Revenants, Shadow Beasts, Wights and Phantoms
+have it.
+===========================================================================
+See also: [[Troll]], [[Harpy gargoyle]], [[Innate]]
+#
+"VULNERABLE TO COLD" (Innate)
+===========================================================================
+A passive weakness. Cold spells do more damage to you, and you must also
+save against being slowed by them.
+
+Thri-Kreen have it.
+===========================================================================
+See also: [[Thri-Kreen]], [[Innate]]
+#
+"VULNERABLE TO SUN" (Innate)
+===========================================================================
+A passive weakness. Direct sunlight burns you, though it never takes you
+below 1 hit point. You are spared at twilight, in a swamp or forest, on
+Bloodlust day and under a globe of darkness. In direct sun, outside a globe,
+you regain no mana, and no hit points unless the room is magically dark.
+
+Drow Elves, Duergar, Ogres, Trolls, Githyanki and several other races of
+the dark have it.
+===========================================================================
+See also: [[Drow Elf]], [[Duergar Dwarf]], [[Troll]], [[Innate]]
+#
+"EYELESS" (Innate)
+===========================================================================
+A passive innate. You see the map to a fixed range whatever the light, and
+you cannot be blinded, dazzled or gazed at.
+
+Dreadlords and Avengers have it, as do some races.
+===========================================================================
+See also: [[Dreadlord]], [[Avenger]], [[Innate]]
+#
+"FRIGHTENING PRESENCE" (Innate)
+===========================================================================
+A passive innate. Each round, an attacker you are not fighting may flee from
+you; one above your level is less likely to. Elites, guardians, dreadlords,
+the fearless, the indomitable and greater races of level 51 and up resist it,
+and so can a berserker with indomitable rage.
+
+Shadowlord Dreadlords gain it at level 46.
+===========================================================================
+See also: [[Dreadlord]], [[Shadowlord]], [[Innate]]
+#
+"BLINDSINGING" (Innate)
+===========================================================================
+A passive innate that lets a Bard play with an instrument he cannot see,
+if his skill with that instrument is at least 70.
+
+Minstrel Bards have it.
+===========================================================================
+See also: [[Bard]], [[Instrument]], [[Innate]]
+#
+"DECEPTIVE FLEE" (Innate)
+===========================================================================
+A passive innate. When you flee, those in the room see you leave through
+other exits as well, so they cannot tell which way you went.
+
+Deceiver Illusionists gain it at level 31.
+===========================================================================
+See also: [[Illusionist]], [[Innate]]
+#
+"SUMMON WARG" (Innate)
+===========================================================================
+Syntax:         innate summon warg
+
+Calls a mount to ride, normally a warg. It arrives after a short delay.
+You may have only one, and the innate needs a rest between calls. You must be
+outdoors or in the underworld on the prime plane, and it will not come to a
+locker, a single file room or the ocean.
+
+Orcs gain it at level 16.
+===========================================================================
+See also: [[Orc]], [[Mount]], [[Innate]]
+#
+"NATURAL MOVEMENT" (Innate)
+===========================================================================
+A passive innate: you pass without trace at all times.
+
+Huntsman Rangers gain it at level 46.
+===========================================================================
+See also: [[Ranger]], [[Pass without trace]], [[Innate]]
+#
+"DUAL WIELDING MASTER" (Innate)
+===========================================================================
+A passive innate that adds hitroll while you hold a weapon in each main
+hand. The bonus grows with your level.
+
+Rangers gain it at level 41.
+===========================================================================
+See also: [[Ranger]], [[Innate]]
+#
+"SUMMON HOST" (Innate)
+===========================================================================
+Syntax:         innate summon host
+
+A Medium Theurgist can call an embalmed, soulless corpse into the room,
+even without the exhume skill. There is a wait before it can be done again.
+
+Medium Theurgists gain it at level 31.
+===========================================================================
+See also: [[Theurgist]], [[Exhume]], [[Innate]]
+#
+"ALLY" (Innate)
+===========================================================================
+Syntax:         innate ally
+
+With this innate a Theurgist can choose whether death blows summon allies
+to fight for him. It is the counterpart of the Necromancer's spawn.
+
+Templar Theurgists gain it at level 41.
+===========================================================================
+See also: [[Theurgist]], [[Spawn]], [[Innate]]
+#
+"CALMING" (Innate)
+===========================================================================
+A passive Monk innate. Aggressive creatures wait longer before attacking you,
+may pass you over when choosing a target, may leave you be altogether, and
+have a harder time switching to you. Elites ignore the extra wait. It does
+not work in enemy hometowns. Charisma helps.
+
+Monks have it from level 1.
+===========================================================================
+See also: [[Monk]], [[Charisma]], [[Innate]]
+#
+"IMPROVED HEALING" (Innate)
+===========================================================================
+A passive innate that strengthens a Shaman's healing: restoration gives its
+full amount, wellness and the mendings give more, and greater mending cast
+above level 46 also cures disease and plague.
+
+Spiritualist Shamans gain it at level 36.
+===========================================================================
+See also: [[Shaman]], [[Spiritualist]], [[Innate]]
+#
+"LEAP" (Innate)
+===========================================================================
+A passive innate that gives a chance to avoid an attacker altogether. The
+chance compares your agility, load and level with the attacker's. You must
+be standing and not gazed at.
+
+Thri-Kreen gain it at level 21; Harpies and Gargoyles have it from level 1.
+===========================================================================
+See also: [[Thri-Kreen]], [[Harpy]], [[Innate]]
+#
+"SHADE MOVEMENT" (Innate)
+===========================================================================
+Syntax:         innate shade movement
+
+Hides you and lets you walk unseen through shadows for a time. It refuses in
+full sunlight or if already in effect. Stepping into light or twilight, or
+any command other than a movement, ends it.
+
+Shades gain it at level 21.
+===========================================================================
+See also: [[Shade]], [[Innate]]
+#
+"PROJECT IMAGE" (Innate)
+===========================================================================
+Syntax:         innate project image [direction]
+
+Makes an illusory image of you where you stand; give a direction to send it
+walking. It causes a short lag and needs no rest between uses.
+
+Shadow Beasts have it.
+===========================================================================
+See also: [[Shadow Beast]], [[Innate]]
+#
+"SPELL ABSORB" (Innate)
+===========================================================================
+A passive innate. A spell that strikes you may refill your highest spent
+spell circle. Larger spells are absorbed more often. It works only for
+users of spell slots, never on your own spells or unshruggable ones.
+
+Eladrin and Liches gain it at level 21.
+===========================================================================
+See also: [[Eladrin]], [[Lich]], [[Spell Slots]], [[Innate]]
+#
+"UNDEAD FEALTY" (Innate)
+===========================================================================
+A passive innate: undead far enough below your level will not attack you
+first.
+
+Eladrin gain it at level 30; Liches have it from level 1.
+===========================================================================
+See also: [[Eladrin]], [[Lich]], [[Innate]]
+#
+"WARCALLERS FURY" (Innate)
+===========================================================================
+A passive innate. You deal more damage to a target that is alone, less of a
+bonus as more players of its group are present. Other holders grouped with
+you add to it.
+
+Orogs gain it at level 21.
+===========================================================================
+See also: [[Orog]], [[Innate]]
+#
+"REPLY" (Command)
+===========================================================================
+Syntax:         reply <message>
+
+Sends a tell to the last person who sent you one. If nobody has, you are
+told so.
+===========================================================================
+See also: [[Say tell whisper ask]], [[Communications utilities channels]], [[Toggle]]
+#
+"DICE" (Command)
+===========================================================================
+Syntax:         dice <number> <sides>
+
+Rolls up to 5 dice of up to 100 sides each. You and everyone in the room see
+each result.
+===========================================================================
+See also: [[Commands]]
+#
+"MORE" (Command)
+===========================================================================
+Syntax:         more <command>
+
+Runs a command with paging turned on for that one time, so long output stops
+at each screen even if you keep paging off.
+===========================================================================
+See also: [[Paging]], [[Toggle]]
+#
+"MAPGLYPHS" (Command)
+===========================================================================
+Syntax:         mapglyphs [preset]
+                mapglyphs <name> [symbol]
+
+Chooses the symbols your map is drawn with. The presets are 0 (ascii),
+1 (cp437), 2 (diagonal arrows) and 3 (diagonal double arrows). You may also
+set one symbol by its name; leave the symbol off to reset it.
+===========================================================================
+See also: [[Map]], [[Toggle]]
+#
+"PROTOCOL" (Command)
+===========================================================================
+Syntax:         protocol
+
+Shows the status of your own connection: whether it is Telnet, SSL/TLS or
+WebSocket, and whether MCCP compression and GMCP are on.
+===========================================================================
+See also: [[Protocols]], [[GMCP]], [[Terminal]]
+#
+"MAKE" (Command)
+===========================================================================
+Syntax:         make lock <container or door>
+                make key <container or door>
+
+With a lock template you can fit a closed, unlocked container or door with
+a workable lock; for a door you must also hold its key. With a blank key,
+and a pick held, you can fashion a key for a container (not for a door);
+the pick may break in the attempt.
+===========================================================================
+See also: [[Pick Lock]], [[Open close lock unlock]]
+#
+"MAIL" (Command)
+===========================================================================
+Syntax:         mail                 collect mail waiting for you
+                mail <name>          write to a player
+
+You must be where there is a postmaster. Sending needs level 2 or higher and
+the price of a stamp.
+===========================================================================
+See also: [[Commands]]
+#
+"EMPTY" (Command)
+===========================================================================
+Syntax:         empty <container1> <container2>
+
+Moves everything in the first container into the second. Both must be open
+and within reach, and the things must fit.
+===========================================================================
+See also: [[Get take]], [[Put]]
+#
+"GATHER" (Command)
+===========================================================================
+Syntax:         gather               pick up arrows lying here
+                gather <corpse>      take arrows from a corpse
+
+While wearing a quiver, puts your own arrows that fit it back into it, until
+it is full.
+===========================================================================
+See also: [[Archery]], [[Range weapons]]
+#
+"RELOAD" (Command)
+===========================================================================
+Syntax:         reload <weapon> <ammo>
+
+Loads a ranged weapon that takes ammunition. You must be holding the weapon,
+and the ammunition, from your inventory, must be of the kind it uses.
+===========================================================================
+See also: [[Range weapons]], [[Archery]]
+#
+"COVER" (Command)
+===========================================================================
+Syntax:         cover
+
+Tries to take cover from flying attackers. It does not work indoors, while
+mounted or while you are flying. Your chance depends on the terrain: good in
+forests and cities, poor in open fields and nearly none on water or in air.
+===========================================================================
+See also: [[Archery]], [[Fly]]
+#
+"APPOINT" (Command)
+===========================================================================
+Syntax:         appoint <member>
+
+The leader of a group hands the lead to another member.
+===========================================================================
+See also: [[Group]], [[Gsay]]
+#
+"SURNAME" (Command)
+===========================================================================
+Syntax:         surname              list the titles you have
+                surname <number or name>
+
+Chooses which of your earned titles is shown with your name.
+===========================================================================
+See also: [[Serf]], [[Tough Guy]], [[WHO]]
+#
+"PRESTIGE" (Command)
+===========================================================================
+Syntax:         prestige
+
+Lists the guilds by prestige, highest first. Guilds with little prestige are
+left off the list.
+===========================================================================
+See also: [[Guild guilds associations clans]]
+#
+"ALLIANCE" (Command)
+===========================================================================
+Syntax:         alliance                    show your guild's ally
+                alliance propose <leader>   offer an alliance
+                alliance accept <leader>
+                alliance revoke
+                alliance sever confirm
+
+Only guild leaders may use it. An offer is made to the leader of another
+guild who is in the room, on your own racewar side, and lapses after a
+minute unless accepted. Allied guilds can talk on the acc channel.
+===========================================================================
+See also: [[ACC]], [[Guild guilds associations clans]]
+#
+"OFFENSIVE" (Command)
+===========================================================================
+Syntax:         offensive off        stop all your attacks
+                offensive            return to normal
+
+While off, all your attacks fail until you turn it back on.
+===========================================================================
+See also: [[Kill]], [[Disengage]]
+#
+"DIVINECLAIM" (Command)
+===========================================================================
+Syntax:         divineclaim list
+                divineclaim summon <number>
+                divineclaim dismiss <number>
+
+Lists the divine rewards granted to your account, and summons or dismisses
+one by its number.
+===========================================================================
+See also: [[Commands]]
+#
+"ITEMMANA" (Command)
+===========================================================================
+Syntax:         itemmana <item>
+
+Shows the mana pool of a carried or worn item that has one: how much it holds,
+how fast it refills, and whether its paid powers are available.
+===========================================================================
+See also: [[Commands]]
+#
+"COLLECTOR" (Command)
+===========================================================================
+Syntax:         collector list
+                collector inspect <number>
+                collector buy <number>
+
+Where the Collector of Antiquities is present, lists your available
+antiquities, inspects one, or buys one back with coins you carry. You cannot
+consult him while fighting.
+===========================================================================
+See also: [[Auction Info]]
+#
+"POLL" (Command)
+===========================================================================
+Syntax:         poll                         list the polls
+                poll view <id>
+                poll vote <id> <option(s)>
+                poll results <id>
+
+You must be at least level 30 to take part, one vote per account. Detailed
+results can be seen after a poll closes.
+===========================================================================
+See also: [[Commands]]
+#
+"REFINE" (Command)
+===========================================================================
+Syntax:         refine <salvaged material>
+
+Turns two pieces of the same salvaged material into one of the next quality.
+You also need exactly one piece of mined ore, or 50 platinum. It can fail,
+and then the materials are lost. The highest quality cannot be refined.
+===========================================================================
+See also: [[Salvage]], [[Forge]]
+#
+"RELIC" (Command)
+===========================================================================
+Syntax:         relic
+
+Shows the relic point totals of the goodies, evils and undead, both overall
+and for the current boot.
+===========================================================================
+See also: [[Racewars]]
+#
+"VIS" (Command)
+===========================================================================
+Syntax:         vis                  say whether you are invisible
+                vis 0                become visible
+
+Ends your own invisibility.
+===========================================================================
+See also: [[Invisibility]], [[Concealment]]
+#
+"RETURN" (Command)
+===========================================================================
+Syntax:         return
+
+Returns you from wraithform to your usual form. A shapechanged character uses
+'shape me' instead.
+===========================================================================
+See also: [[Wraithform]], [[Shapechange]]
+#
+"BLOOD" (Command)
+===========================================================================
+Syntax:         blood
+
+Shows your current Addicted to Blood experience bonus and your Bloodlust
+damage bonus against creatures, with the time left on each.
+===========================================================================
+See also: [[Achievements]]
+#
+"WILL" (Command)
+===========================================================================
+Syntax:         will '<power>' [target]
+
+Users of mana, such as Psionicists, use 'will' to manifest a power. It cannot
+be done while berserk.
+===========================================================================
+See also: [[Psionicist]], [[Cast]]
+#
+"PROJECTS" (Command)
+===========================================================================
+Syntax:         projects
+
+Shows the current list of projects.
+===========================================================================
+See also: [[News]]
+#
+"CHEATER" (Command)
+===========================================================================
+Syntax:         cheater
+
+Shows the record of punished cheaters.
+===========================================================================
+See also: [[Rules]], [[Policies]]
+#
+"EXPKKK" (Command)
+===========================================================================
+Syntax:         expkkk
+
+Shows your current experience, the amount needed for the next level, what
+remains, and the percentage reached.
+===========================================================================
+See also: [[Experience xp exp levels]]
+#
+"ARENA" (Command)
+===========================================================================
+Syntax:         arena
+
+While you are in the arena, shows its statistics, the side scores and whether
+it is open.
+===========================================================================
+See also: [[Racewars]], [[Frags]]
+#
+"PERUSE" (Command)
+===========================================================================
+Syntax:         peruse <item>
+
+In a shop, has the shopkeeper identify one of his wares, for a fee, before
+you buy it.
+===========================================================================
+See also: [[Shops shopkeeper]], [[Identify]]
+#
+"TRAIN" (Command)
+===========================================================================
+Syntax:         train
+
+At the sage of a Nexus Stone held by your side, spends epic points to raise
+the attribute that stone governs. A stone without stat training is refused,
+and so is an attribute already at 100.
+===========================================================================
+See also: [[Nexus]], [[Attributes]]
+#
+"HARVEST" (Command)
+===========================================================================
+Syntax:         harvest
+
+At a harvest node, works it for material items of your own. You need a
+gathering bag, sold by the guild shops, and must be standing and not too
+tired. 'kingdom harvest' banks the yield to your realm instead. It works
+only where the Kingdom system is switched on.
+===========================================================================
+See also: [[Kingdom]], [[Map Objects]]
+#
+"OFFER" (Command)
+===========================================================================
+Syntax:         offer <amount> <coin type>
+
+At a blackjack table, places your wager and starts a game. It is refused if a
+game is already in progress or you do not have the coins.
+===========================================================================
+See also: [[Commands]]
+#
+"SACRILEGIOUS POWER" (Innate)
+===========================================================================
+A passive innate of the undead. You take less damage from holy spells: three
+quarters of normal from level 46, half from level 51 and a quarter from
+level 56.
+
+Vampires gain it at level 46.
+===========================================================================
+See also: [[Vampire]], [[Innate]]
+#
+"FOCUS" (Command)
+===========================================================================
+Syntax:         focus
+
+Shadow Beasts use it to see their spell slots and, when any are spent, to
+begin recovering them.
+===========================================================================
+See also: [[Shadow Beast]], [[Spell Slots]]
+#
+"DRAIN" (Command)
+===========================================================================
+Syntax:         drain <victim>
+
+An Illithid feeds on a helpless victim in the room. When the feeding ends the
+victim dies, and the Illithid's mana is restored and its hunger and thirst
+eased.
+===========================================================================
+See also: [[Illithid]], [[Absorbe]]
+#
+"ABSORBE" (Command)
+===========================================================================
+Syntax:         absorbe <victim>
+
+An Illithid feeds on a helpless victim in the room. When the feeding ends the
+victim dies, and the Illithid's hit points are restored.
+===========================================================================
+See also: [[Illithid]], [[Drain]]
+#
+"SQUIDRAGE" (Command)
+===========================================================================
+Syntax:         squidrage
+
+An Illithid who is not a caster, a Mind Flayer or a Psionicist may rage
+against the Elder Brain from level 41, gaining a set of psionic protections
+and enhancements that grows with level. You must rest a long while before
+trying again.
+===========================================================================
+See also: [[Illithid]]
+#
+"LAYHAND" (Command)
+===========================================================================
+The layhand command uses the Lay hands ability.
+===========================================================================
+See also: [[Lay hands]]
+#
+"FEIGNDEATH" (Command)
+===========================================================================
+The feigndeath command uses the Feign death skill.
+===========================================================================
+See also: [[Feign death]]
+#
+"DEATHSDOOR" (Command)
+===========================================================================
+The deathsdoor command uses Deaths Door.
+===========================================================================
+See also: [[Deaths Door]]
+#
+"DRAGONROAR" (Command)
+===========================================================================
+The dragonroar command uses the Dragon roar skill.
+===========================================================================
+See also: [[Dragon Roar]]
+#
+"DRAGONBREATH" (Command)
+===========================================================================
+The dragonbreath command uses the Dragon breath skill.
+===========================================================================
+See also: [[Dragon Breath]]
+#
+"DRAGONSTRIKE" (Command)
+===========================================================================
+The dragonstrike command uses the Dragon strike skill.
+===========================================================================
+See also: [[Dragon Strike]]
+#
+"TARGET" (Command)
+===========================================================================
+For those with the battle orders skill, target gives battle orders.
+===========================================================================
+See also: [[Battle orders]]
+#
+"DESTROY" (Command)
+===========================================================================
+The destroy command attacks, the same as hit.
+===========================================================================
+See also: [[KILL HIT MURDER]]
+#
+":" (Command)
+===========================================================================
+A colon is short for emote.
+===========================================================================
+See also: [[Emote]]
+#
+"PRACTISE" (Command)
+===========================================================================
+Practise is another spelling of the practice command.
+===========================================================================
+See also: [[Practice]]
+#
+"INFO" (Command)
+===========================================================================
+The info command is the same as help.
+===========================================================================
+See also: [[Help]]
+#
+"QUI" (Command)
+===========================================================================
+Typing qui does not quit: you must write quit in full.
+===========================================================================
+See also: [[Quit]]
+#
+"NE" (Command)
+===========================================================================
+Ne is short for northeast.
+===========================================================================
+See also: [[North]]
+#
+"NW" (Command)
+===========================================================================
+Nw is short for northwest.
+===========================================================================
+See also: [[North]]
+#
+"SE" (Command)
+===========================================================================
+Se is short for southeast.
+===========================================================================
+See also: [[North]]
+#
+"SW" (Command)
+===========================================================================
+Sw is short for southwest.
+===========================================================================
+See also: [[North]]
+#
+"AURA_OF_BATTLELUST" (Innate)
+===========================================================================
+This is the command name of the innate Aura of Battle Lust.
+===========================================================================
+See also: [[Aura of Battle Lust]]
