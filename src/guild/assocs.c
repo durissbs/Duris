@@ -1151,14 +1151,25 @@ void Guild::kick(P_char kicker, char *char_name)
 		send_to_char("Who?!\n", kicker);
 		return;
 	}
+	// The same checks do_society makes for a target it can see.
+	if (A_GET_RANK(kicker) < A_OFFICER)
+	{
+		send_to_char("You rank is too low. Forget it.\n", kicker);
+		return;
+	}
+	if (IS_DEBT(GET_A_BITS(kicker)) && !IS_TRUSTED(kicker))
+	{
+		send_to_char("Pay your dues! Let's see some cash...\n", kicker);
+		return;
+	}
 
 	pMembers = members;
 	// If at the head of the list
 	if (!strcmp(members->name, char_name))
 	{
-		if (GET_RK_BITS(members->bits) > GET_RK_BITS(GET_A_BITS(kicker)))
+		if (GET_RK_BITS(members->bits) >= GET_RK_BITS(GET_A_BITS(kicker)))
 		{
-			send_to_char("You can't kick a superior?!\n", kicker);
+			send_to_char("You can only kick out people below your rank!\n", kicker);
 			return;
 		}
 
@@ -1180,9 +1191,9 @@ void Guild::kick(P_char kicker, char *char_name)
 			send_to_char_f(kicker, "'%s' is not on your guild list.\n", char_name);
 			return;
 		}
-		if (GET_RK_BITS(pMembers->next->bits) > GET_RK_BITS(GET_A_BITS(kicker)))
+		if (GET_RK_BITS(pMembers->next->bits) >= GET_RK_BITS(GET_A_BITS(kicker)))
 		{
-			send_to_char("You can't kick a superior?!\n", kicker);
+			send_to_char("You can only kick out people below your rank!\n", kicker);
 			return;
 		}
 		// Remove them from the list.
@@ -2326,6 +2337,14 @@ void do_society(P_char member, char *argument, int /*cmd*/)
 			act("Try joining a guild first.", FALSE, member, NULL, NULL, TO_CHAR);
 			return;
 		}
+		// An applicant already points at the guild and may still hold an old rank, but
+		// can only pay an entrance fee.
+		if (command != SOC_CMD_HELP && command != SOC_CMD_DEPOSIT &&
+		    !IS_MEMBER(GET_A_BITS(member)))
+		{
+			send_to_char("How about joining an association first?\n", member);
+			return;
+		}
 	}
 
 	// Pull second argument as PC victim if appropriate.
@@ -2526,9 +2545,19 @@ void do_society(P_char member, char *argument, int /*cmd*/)
 		guild->ostracize(member, rest);
 		break;
 	case SOC_CMD_PUNISH:
+		if (guild != GET_ASSOC(victim) || !IS_MEMBER(GET_A_BITS(victim)))
+		{
+			act("$N is not in your guild.", FALSE, member, NULL, victim, TO_CHAR);
+			return;
+		}
 		guild->punish(member, victim);
 		break;
 	case SOC_CMD_RANK:
+		if (guild != GET_ASSOC(victim))
+		{
+			act("$N is not in your guild.", FALSE, member, NULL, victim, TO_CHAR);
+			return;
+		}
 		guild->rank(member, victim, rest);
 		break;
 	case SOC_CMD_SECEDE:
@@ -2541,6 +2570,11 @@ void do_society(P_char member, char *argument, int /*cmd*/)
 		guild->secede(member);
 		break;
 	case SOC_CMD_TITLE:
+		if (guild != GET_ASSOC(victim))
+		{
+			act("$N is not in your guild.", FALSE, member, NULL, victim, TO_CHAR);
+			return;
+		}
 		guild->title(member, victim, rest);
 		break;
 	case SOC_CMD_TOGGLE:
@@ -2815,6 +2849,12 @@ void Guild::fine(P_char member, char *target, int p, int g, int s, int c)
 		{
 			if (!strcmp(pMembers->name, target))
 			{
+				if (A_RANK_BITS(pMembers->bits) >= A_RANK_BITS(mem_bits))
+				{
+					send_to_char("You can only fine people below your rank!\n",
+						     member);
+					return;
+				}
 				new_debt = pMembers->debt + fine_in_copper;
 				if (new_debt < 0)
 				{
@@ -2851,7 +2891,7 @@ void Guild::fine(P_char member, char *target, int p, int g, int s, int c)
 	// If all then we walk through each member...
 	for (pMembers = members; pMembers != NULL; pMembers = pMembers->next)
 	{
-		if (A_RANK_BITS(pMembers->bits) >= A_LEADER)
+		if (A_RANK_BITS(pMembers->bits) >= A_RANK_BITS(mem_bits))
 			continue;
 
 		new_debt = pMembers->debt + fine_in_copper;
@@ -3000,36 +3040,59 @@ void Guild::ostracize(P_char member, char *target)
 	member_count++;
 }
 
-// Puts them on parole.
+// First punish puts them on parole, the second makes them an enemy.
+// do_society has checked that both are members of this guild.
 void Guild::punish(P_char member, P_char victim)
 {
 	P_member pMembers;
 	char *vict_name = GET_NAME(victim);
+	bool enemy = false;
+
+	// Only leaders and gods can punish.
+	if (!GT_DEPUTY(GET_A_BITS(member)))
+	{
+		send_to_char("This is too serious, let the ones at the top handle it.\n", member);
+		return;
+	}
+	if (GT_DEPUTY(GET_A_BITS(victim)) && !IS_TRUSTED(member))
+	{
+		send_to_char("Sorry, you would need a god to punish that person.\n", member);
+		return;
+	}
+	if (IS_ENEMY(GET_A_BITS(victim)))
+	{
+		send_to_char("They're already a declared enemy.\n", member);
+		return;
+	}
 
 	// Set bits in member list.
 	for (pMembers = members; pMembers != NULL; pMembers = pMembers->next)
 	{
 		if (!strcmp(vict_name, pMembers->name))
 		{
-			if (IS_PAROLE(pMembers->bits))
-			{
-				send_to_char("They're already on parole.\n", member);
-				return;
-			}
-			SET_PAROLE(pMembers->bits);
+			enemy = IS_PAROLE(pMembers->bits);
+			SET_M_BITS(pMembers->bits, A_RK_MASK, enemy ? A_ENEMY : A_PAROLE);
 			break;
 		}
 	}
 	// Set bits on victim.
-	SET_PAROLE(GET_A_BITS(victim));
+	SET_M_BITS(GET_A_BITS(victim), A_RK_MASK, enemy ? A_ENEMY : A_PAROLE);
 	// Save character
 	writeCharacter(victim, RENT_CRASH, victim->in_room);
 	// Save guild.
 	save();
 
 	// Send messages.
-	act("You put $N on parole.", FALSE, member, NULL, victim, TO_CHAR);
-	act("$n put you on parole.", FALSE, member, NULL, victim, TO_VICT);
+	if (enemy)
+	{
+		act("You declare $N an enemy.", FALSE, member, NULL, victim, TO_CHAR);
+		act("$n declares you an enemy.", FALSE, member, NULL, victim, TO_VICT);
+	}
+	else
+	{
+		act("You put $N on parole.", FALSE, member, NULL, victim, TO_CHAR);
+		act("$n put you on parole.", FALSE, member, NULL, victim, TO_VICT);
+	}
 }
 
 // Raise or lower someone's rank.
@@ -3058,6 +3121,13 @@ void Guild::rank(P_char member, P_char victim, char *rank_change)
 		send_to_char(
 			"They need to be an actual member of the guild first (maybe &+wsoc enroll&n?).\n",
 			member);
+		return;
+	}
+
+	// Deputies can't lift enemy status.
+	if (IS_ENEMY(vict_bits) && !GT_DEPUTY(memb_bits))
+	{
+		send_to_char("You can't promote a declared enemy!\n", member);
 		return;
 	}
 
@@ -3149,7 +3219,8 @@ void Guild::secede(P_char member)
 	GET_ASSOC(member) = NULL;
 	GET_NB_LEFT_GUILD(member) += 1;
 	GET_TIME_LEFT_GUILD(member) = time(NULL);
-	SET_NO_THANKS(GET_A_BITS(member));
+	// do_society lifts this once guild.secede.delay.days have passed.
+	SET_BANNED(GET_A_BITS(member));
 	clear_title(member);
 
 	send_to_char("You are on your own once more.\n", member);
