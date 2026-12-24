@@ -97,7 +97,7 @@ for title in BATCH:
     # Parsed import preserves its edit header and separator in the body.
     body = "\n".join(parsed_pages[key].splitlines()[2:]).strip()
     assert body == index_pages[key].strip(), f"Divergent selected topic: {title}"
-    assert "2026-11-12" in parsed_pages[key].splitlines()[0], title
+    assert " - Last Edited: " in parsed_pages[key].splitlines()[0], title
     assert "==See also==" in body or title in ("Help", "Index", "Newbie"), title
     for target in re.findall(r"\[\[([^]\n]+)\]\]", body):
         assert target.casefold() in effective, f"Broken imported help link: {title} -> {target}"

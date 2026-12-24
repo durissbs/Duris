@@ -700,7 +700,11 @@ string wiki_help_single(string str, OutputLinks *links)
 	return_str = "&+c";
 	return_str += row[0];
 	return_str += "&N - Last Edited: &+w";
-	return_str += row[3];
+	// A header that recorded only a day is stored as midnight; show the day.
+	string edited = row[3];
+	if (edited.size() > 9 && edited.ends_with(" 00:00:00"))
+		edited.erase(edited.size() - 9);
+	return_str += edited;
 	return_str += "&n by &+w";
 	return_str += (row[4] == NULL) ? "Unknown" : row[4];
 

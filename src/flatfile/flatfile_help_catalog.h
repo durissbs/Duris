@@ -23,6 +23,8 @@ struct flatfile_help_entry
 {
 	std::string title;
 	std::string text;
+	std::string last_update{};
+	std::string last_update_by = "Unknown";
 };
 
 struct flatfile_help_catalog
